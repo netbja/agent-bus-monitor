@@ -159,7 +159,10 @@ func Refuse(these ...string) error {
 			live, err = append(live, named...), errors.Join(err, eerr)
 		}
 	}
-	if err = errors.Join(err, up.err); err != nil {
+	if began == "" { // else the mark it began with says what the processes above would
+		err = errors.Join(err, up.err)
+	}
+	if err != nil {
 		return fmt.Errorf("%s: this is a test run, and what the live broker has is unknown: %w", strings.Join(these, ", "), err)
 	}
 	for _, path := range these {
@@ -220,6 +223,7 @@ var above = sync.OnceValue(func() run { return lineage("/proc", os.Getppid()) })
 // /proc has the one each process above was started with. Linux alone has it.
 func lineage(proc string, pid int) (r run) {
 	var first run // the outermost test binary's, which go test gave its own environment
+	marked := false
 	for hops := 0; pid > 1 && hops < 256; hops++ {
 		dir := filepath.Join(proc, strconv.Itoa(pid))
 		b, unread := os.ReadFile(filepath.Join(dir, "environ"))
@@ -234,13 +238,19 @@ func lineage(proc string, pid int) (r run) {
 		exe, err := os.Readlink(filepath.Join(dir, "exe"))
 		if v := getenv(Env); v != "" {
 			live, err := paths(v)
-			r.test, r.live, r.err = true, append(r.live, live...), errors.Join(r.err, err)
+			r.test, r.live, r.err, marked = true, append(r.live, live...), errors.Join(r.err, err), true
 			first = run{} // it is in a marked run, and its home may be a test's
 		} else if testRunner(filepath.Join(dir, "cmdline")) {
-			r.test, r.live, r.err = true, append(r.live, of(getenv)...), errors.Join(r.err, unread)
+			r.test, r.live = true, append(r.live, of(getenv)...)
+			if !marked { // the mark below came from it; a sandbox hides the environment of those outside
+				r.err = errors.Join(r.err, unread)
+			}
 			first = run{}
 		} else if err == nil && testBinary.MatchString(exe) {
-			first = run{test: true, live: of(getenv), err: unread}
+			first = run{test: true, live: of(getenv)}
+			if !marked {
+				first.err = unread
+			}
 		}
 		stat, err := os.ReadFile(filepath.Join(dir, "stat"))
 		if err != nil {

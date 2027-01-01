@@ -151,6 +151,8 @@ func TestLineage(t *testing.T) {
 		"a shell that replaced itself":   {[]proc{ab(custom, "run", "--cap", "--test-broker", "--", "sh")}, run{test: true, live: at("/custom")}},
 		"a test's home under the runner": {[]proc{test("HOME=/mine"), ab(custom, "--project", "p", "run", "--test-broker", "--", "sh")}, run{test: true, live: at("/custom")}},
 		"a runner that cannot be read":   {[]proc{ab(nil, "run", "--test-broker", "--", "sh")}, run{test: true, err: os.ErrNotExist}},
+		"a runner outside a sandbox":     {[]proc{{exe: "/bin/sh", env: []string{Env + "=" + Value("/live")}}, ab(nil, "run", "--test-broker", "--", "bwrap")}, run{test: true, live: []string{"/live"}}},
+		"a test outside a sandbox":       {[]proc{{exe: "/bin/sh", env: []string{Env + "=" + Value("/live")}}, {exe: "/tmp/x.test"}}, run{test: true, live: []string{"/live"}}},
 		"a run without a test broker":    {[]proc{ab(custom, "run", "--cap", "--", "x", "run", "--test-broker")}, run{}},
 		"a report that names it":         {[]proc{ab(custom, "report", "coder", "--test-broker")}, run{}},
 		"a test that cannot be read":     {[]proc{{exe: "/tmp/x.test", env: nil}}, run{test: true, err: os.ErrNotExist}},
@@ -251,5 +253,27 @@ func TestRefusesWhatWasLiveAtTheStart(t *testing.T) {
 		if err := Refuse(filepath.Join(custom, "demo.db")); !errors.Is(err, ErrLive) {
 			t.Errorf("%s=%q: %v", Env, v, err)
 		}
+	}
+}
+
+// In a sandbox the environment of the processes outside is hidden. The mark says what is
+// live: the test's own paths are not refused for it, and without a mark all are.
+func TestInASandbox(t *testing.T) {
+	alone(t, run{test: true, err: os.ErrPermission})
+	old := began
+	defer func() { began = old }()
+	live, mine := t.TempDir(), t.TempDir()
+	began = Value(live)
+	t.Setenv(Env, began)
+	if err := Refuse(mine); err != nil {
+		t.Errorf("its own: %v", err)
+	}
+	if err := Refuse(live); !errors.Is(err, ErrLive) {
+		t.Errorf("the live one: %v", err)
+	}
+	began = ""
+	t.Setenv(Env, "")
+	if err := Refuse(mine); !errors.Is(err, os.ErrPermission) {
+		t.Errorf("without a mark: %v", err)
 	}
 }
