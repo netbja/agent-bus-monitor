@@ -14,6 +14,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/holderdrain"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
+	"github.com/netbja/agent-bus-monitor/termhost/fake"
 )
 
 // drainCmdWorld is holder drain's command with a test bus and no holder: the
@@ -64,7 +65,7 @@ func (w *drainCmdWorld) deps() holderDrainDeps {
 		Caller:  func(context.Context, string) string { w.asked++; return w.caller },
 		Drain: func(_ context.Context, b *bus.Bus, p string, _ io.Writer) (holderdrain.Deps, error) {
 			w.opened++
-			return holderdrain.Deps{Project: p, Build: w.build, Bus: b, Now: time.Now}, nil
+			return holderdrain.Deps{Project: p, Build: w.build, Host: fake.New(), Bus: b, Now: time.Now}, nil
 		},
 		StateDir: func(string) string { return w.dir },
 		Ready: func(_ context.Context, _ holderdrain.Deps, _ *bus.Bus, remedy bool, _ func() bool, _ io.Writer) error {
