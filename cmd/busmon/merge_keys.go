@@ -328,9 +328,6 @@ func (m Model) drawMergeDialog(g *grid) {
 				hint = keys
 			}
 			buttons := Line{dialogButton(mergeButton, !d.cancel), S(RoleText, "  "), dialogButton(cancelButton, d.cancel)}
-			if buttons.Width() < r.W-4 { // FitLine fills a row as its last cell: a selected button would run to the edge
-				buttons = append(buttons, S(RoleText, " "))
-			}
 			lines = append(lines, Line{{Text: mergeQuestion(d.it), Role: RoleText}}, nil, buttons)
 		} else {
 			lines = append(lines, Line{S(RoleText, mergeQuestion(d.it)+" Type "+guardrailWord)},

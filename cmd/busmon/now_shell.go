@@ -125,7 +125,7 @@ func (m Model) alertLine(width int) Line {
 		last := l[len(l)-1]
 		l = append(l, Seg{Text: " " + GlyphNone + " +" + textfmt.Count(n, "alert") + " (F5)", Role: RoleDim, Pill: last.Pill})
 	}
-	return FitLine(l, width)
+	return FillLine(l, width) // a pause's is a band
 }
 
 // masterName is the pilot, master by default.

@@ -241,7 +241,13 @@ func appendSegment(l Line, text string, style Seg) Line {
 }
 
 // FitLine pads AFTER the ellipsis, consistently with Fit. It never mutates l.
-func FitLine(l Line, w int) Line {
+func FitLine(l Line, w int) Line { return fitLine(l, w, false) }
+
+// FillLine is FitLine of a band: its last cell's background goes on to the row's
+// end, where FitLine's padding never has a button's.
+func FillLine(l Line, w int) Line { return fitLine(l, w, true) }
+
+func fitLine(l Line, w int, band bool) Line {
 	if w <= 0 {
 		return nil
 	}
@@ -266,10 +272,14 @@ func FitLine(l Line, w int) Line {
 		out = appendSegment(out, GlyphEllipsis, last)
 		used++
 	}
-	// The padding keeps the last cell's colour but never its reverse nor a
-	// bar's track: a cursor cell at a row's end would light the rest of the
-	// row (A1), a bar's track would run to the edge (the U page's Agents).
+	// The padding keeps the last cell's colour but never its reverse, a bar's
+	// track nor a button's background: a cursor cell at a row's end would light
+	// the rest of the row (A1), a bar's track would run to the edge (the U page's
+	// Agents), and so would the last button (button-row-highlight).
 	last.Reverse, last.Track, last.Lift, last.QR, last.Ink = false, false, 0, false, colorDefault
+	if !band {
+		last.Pill, last.Off = false, false
+	}
 	return appendSegment(out, strings.Repeat(" ", w-used), last)
 }
 
