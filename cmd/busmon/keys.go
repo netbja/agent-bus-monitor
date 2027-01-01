@@ -95,7 +95,7 @@ const (
 	ActAskPrev
 	ActAskPick
 	ActComposeOpen    // open the compose window
-	ActChatNext       // the chat: Tab, its next state (Compose, History, the pending card; chat-v3-plan C5)
+	ActChatNext       // the chat: Tab, its next place (the input, the messages, the card)
 	ActChatPrev       // the chat: Shift+Tab, its state before
 	ActChatPick       // the chat: Ctrl+A, the agent selector
 	ActComposeAsk     // the window: answer the open question in its panel
@@ -203,7 +203,7 @@ const (
 	ActCleanupAsk     // Cleanup: enter, the directive to master, no table yet
 	ActWorktree       // F: the task's worktree over the view (busmon-worktree-overlay)
 	// The chat's states (chat-v3-plan §2.2, §4; their tables in chat_keys.go).
-	ActChatReview // Compose: Ctrl+R, review the focused pending item
+	ActChatReview // Compose: ↓ on an empty input, or Ctrl+R: to the card
 	ActChatReply  // History: R, the reply into an empty composer
 	ActChatRead   // History: m, mark the report read
 	ActChatOther  // Decision: o, the free answer
@@ -441,22 +441,23 @@ var (
 		// Alt+Enter as input.enter_sends has it (setEnterSends); the text
 		// area handles it, never the table.
 		{Keys: "Enter", Hint: "new line", Help: "a new line: Alt+Enter and Ctrl+J always, Enter too while input.enter_sends is off", Act: ActNone, match: never},
-		{Keys: "Ctrl+A", Hint: "agent", Help: "the agent selector: the team with each agent's state and unread, then @all; type to filter, Enter switches to that agent's own draft, Esc keeps this one (a click on the header's agent name opens it too); a text that is only @prefix is its filter", Act: ActChatPick, match: keyIs(keyCtrlA)},
-		{Keys: "tab", Hint: "focus", Help: "the chat's next state: Compose, History (the newest message selected), the focused pending card (a report is selected, a question's panel takes the keyboard), Compose; never another agent", Act: ActChatNext, match: keyIs(keyTab)},
-		{Keys: "shift-tab", Help: "the chat's state before (tab the next)", Act: ActChatPrev, match: keyIs(keyBacktab)},
-		{Keys: "Ctrl+R", Hint: "review", Help: "review the focused pending item in the chat: a report is selected in the messages, a question's panel takes the keyboard (Decision; down on an empty input too), any other card opens its page (the chat comes back after)", Act: ActChatReview, match: keyIs(keyCtrlR)},
-		{Keys: "Ctrl+T", Help: "the next pending item, its question shown above the input; after the open-question hint: answer in its question panel", Act: ActComposeAsk, match: keyIs(keyCtrlT)},
+		{Keys: "Ctrl+A", Help: "the agent selector: the team with each agent's state and unread, then @all; type to filter, Enter switches to that agent's own draft, Esc keeps this one (a click on the header's agent name opens it too); a text that is only @prefix is its filter", Act: ActChatPick, match: keyIs(keyCtrlA)},
+		{Keys: GlyphDownArrow, Hint: "decide", Help: "on an empty input: go to the card of what waits for you, over the input (unfolded first; with no room for it, its page opens)", Act: ActChatReview, match: never},
+		{Keys: "tab", Hint: "messages", Help: "the chat's next place: the input, the messages (the newest selected), the card of what waits for you, the input; never another agent", Act: ActChatNext, match: keyIs(keyTab)},
+		{Keys: "shift-tab", Help: "the chat's place before (tab the next): from the input, the card, a draft kept", Act: ActChatPrev, match: keyIs(keyBacktab)},
+		{Keys: "Ctrl+R", Help: "go to the card of what waits for you, as down on an empty input, also with a draft", Act: ActChatReview, match: keyIs(keyCtrlR)},
+		{Keys: "Ctrl+T", Help: "the same as ctrl+r; after the open-question hint: answer in its question panel", Act: ActComposeAsk, match: keyIs(keyCtrlT)},
 		{Keys: "Ctrl+V", Help: "paste the clipboard's image (saved 0600 under the cache's agentbus/attachments, its path inserted once; nothing uploaded), else its text (speech-to-text tools paste this way)", Act: ActPasteImage, match: keyIs(keyCtrlV)},
 		{Keys: "Ctrl+Z", Help: "undo the last edit: a paste whole, a run of typing or of deleting (until the window closes)", Act: ActUndo, match: keyIs(keyCtrlZ)},
 		{Keys: "Ctrl+Y", Help: "redo what undo took back (also ctrl+shift+z where the terminal tells it apart)", Act: ActRedo, match: keyIs(keyCtrlY)},
 		{Keys: "Ctrl+L", Help: "empty the text you are writing, a pasted block or an image's path included (ctrl+z brings it back); the thread, the recipient, the mode and an attached row stay, nothing is sent", Act: ActClearText, match: keyIs(keyCtrlL)},
-		{Keys: "esc", Hint: "draft", Help: "put off the question shown above the input; with none, close the window, the draft kept (beside the page the chat stays: the keyboard goes to the page)", Act: ActClose, match: keyIs(keyEscape)},
+		{Keys: "esc", Hint: "draft", Help: "fold the card of what waits for you (it still waits); with none, or folded, close the window, the draft kept (beside the page the chat stays: the keyboard goes to the page)", Act: ActClose, match: keyIs(keyEscape)},
 		escEscBinding,
 		// status-summary §4.1, §4.2: the context chip on the person's key
 		// (compose.context_key, setContextKey), the mode on Ctrl+N; after esc, so a narrow
 		// row cuts them first (the frame shows the mode).
-		{Keys: "Ctrl+O", Hint: "context", Help: "attach the row selected under the window as a chip; only its id is sent (compose.context_key; backspace at the text's start removes it)", Act: ActComposeContext, match: func(k Key) bool { return k.Code == contextKey }},
-		{Keys: "Ctrl+N", Hint: "mode", Help: "the message's mode: directive, question (an answer only, no work), or note (read at the next wake, no task)", Act: ActComposeMode, match: keyIs(keyCtrlN)},
+		{Keys: "Ctrl+O", Help: "attach the row selected under the window as a chip; only its id is sent (compose.context_key; backspace at the text's start removes it)", Act: ActComposeContext, match: func(k Key) bool { return k.Code == contextKey }},
+		{Keys: "Ctrl+N", Help: "the message's mode: directive, question (an answer only, no work), or note (read at the next wake, no task)", Act: ActComposeMode, match: keyIs(keyCtrlN)},
 		// Help only: the window's own keys move and select (tea_compose.go), never through the table.
 		{Keys: "shift+" + arrows + GlyphArrowL + GlyphArrowR + " home end", Help: "select text: del or backspace removes it, typing replaces it, esc or a plain move clears it", match: never},
 		{Keys: "pgup pgdn", Help: "a page up or down (with shift: extend the selection)", match: never},

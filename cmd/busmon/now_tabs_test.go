@@ -189,12 +189,12 @@ func TestNowAnswerRecordsAsForYou(t *testing.T) {
 	}
 
 	// from master's chat (an ask with no task has no Board card, board-redesign
-	// §3.1): T focuses its card, Ctrl+R gives its card the keyboard
-	// (chat-v3-plan C4), o the free answer's window, the send key answers it
+	// §3.1): T shows its card, In my own words opens
+	// the free answer's window, the send key answers it
 	viaNow := ask()
-	m := keys(t, shell(), 'T', kCtrlR, 'o')
+	m := tap(t, cardPick(t, keys(t, shell(), 'T'), "In my own words…"), kEnter)
 	if c := m.ui.compose; c == nil || c.kind != composeAnswer || m.ui.chatAway == nil {
-		t.Fatalf("o on the ask's card in master's chat did not open its answer window: flash %q", m.ui.flash)
+		t.Fatalf("In my own words on the ask's card in master's chat did not open its answer window: flash %q", m.ui.flash)
 	}
 	m = typeText(t, m, "the dev branch")
 	m, cmd := pressCmd(t, m, kCtrlS)

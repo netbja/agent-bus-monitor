@@ -199,7 +199,7 @@ func tWalksTheLine(t *testing.T, cols int, kind string) {
 			return "window ask:" + m.rd.top().ask.id
 		}
 		if c := m.ui.compose; c != nil && c.chat != nil {
-			return "chat " + inboxFocus(c.chat, m.inboxOpen())
+			return "chat " + shownItem(m)
 		}
 		if m.ui.focus != PanelNow {
 			return "off the Board"

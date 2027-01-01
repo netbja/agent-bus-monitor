@@ -129,8 +129,8 @@ func TestEscEscFromTheMessagesAndAReport(t *testing.T) {
 	for _, w := range []int{236, 150} {
 		pass := escTime(t)
 		report := func() Model {
-			m, _ := reviewShell(t)
-			m = keys(t, resized(t, m, w, 45), kCtrlR)
+			m, id := reviewShell(t)
+			m = pickReport(t, resized(t, m, w, 45), id)
 			if m.ui.compose == nil || m.ui.compose.focus != chatHistory {
 				t.Fatalf("%d: fixture: no report selected:\n%s", w, screen(m))
 			}
@@ -163,14 +163,30 @@ func TestEscThatDoesNotCount(t *testing.T) {
 			}
 		}
 	}
-	for _, gap := range []time.Duration{0, 100 * time.Millisecond} { // over the page: the question put off, then the input's one Esc
-		pass := escTime(t)
-		m := decisionChat(t, &fakeWriter{}, closeDraft)
-		m = keys(t, m, kEsc)
-		wantChat(t, m, "the question put off", true)
-		m = keys(t, m, kCtrlR)
-		m = escPair(t, m, pass, gap)
-		wantNoChat(t, m, "the question put off, then Esc")
+}
+
+// §4.4: Esc on the card, and the one that folds it, are each the first of a pair: Esc
+// Esc closes the chat from both, over the page and beside it, and sends nothing.
+func TestEscEscClosesFromTheCard(t *testing.T) {
+	for _, w := range []int{236, 140} {
+		for name, at := range map[string][]any{"the card": {kCtrlR}, "the input over it": {}} {
+			for _, gap := range []time.Duration{0, 100 * time.Millisecond} {
+				fw := &fakeWriter{}
+				m := resized(t, decisionChat(t, fw, closeDraft), w, 45)
+				m = keys(t, m, at...)
+				if chatCardText(m) == nil {
+					t.Fatalf("fixture: %d: no card:\n%s", w, screen(m))
+				}
+				pass := escTime(t)
+				one := keys(t, m, kEsc)
+				wantChat(t, one, fmt.Sprint(w, ", ", name, ": one Esc"), true)
+				m = escPair(t, one, pass, gap)
+				wantNoChat(t, m, fmt.Sprint(w, ", ", name, ": Esc Esc"))
+				if len(sentOf(fw)) != 0 {
+					t.Errorf("sent %q", sentOf(fw))
+				}
+			}
+		}
 	}
 }
 
@@ -200,8 +216,8 @@ func TestCClosesFromTheMessages(t *testing.T) {
 		wantChat(t, joined, "alt+c", true)
 		wantNoChat(t, keys(t, m, 'c'), fmt.Sprint(w, ": c in the messages"))
 	}
-	m, _ := reviewShell(t)
-	if m = keys(t, m, kCtrlR, 'c'); m.chatState() != nil {
+	m, id := reviewShell(t)
+	if m = keys(t, pickReport(t, m, id), 'c'); m.chatState() != nil {
 		t.Error("c in a report left the chat open")
 	}
 	m = keys(t, closeShell(t, 150), 'c')

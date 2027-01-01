@@ -246,7 +246,7 @@ func TestEnvelopeLeavesWhatTheChatShowed(t *testing.T) {
 
 	first := envReport(time.Minute, "master", "first-one")
 	m = envNext(t, envShell(t, 150, 45, first, envReport(2*time.Minute, "master", "second-one")), "click")
-	if m = keys(t, m, kCtrlR); m.ui.compose.focus != chatHistory || !chatShows(m, "master", "hidden-") {
+	if m = pickReport(t, m, first.ID); m.ui.compose.focus != chatHistory || !chatShows(m, "master", "hidden-") {
 		t.Fatalf("fixture: no report selected:\n%s", screen(m))
 	}
 	if m = envNext(t, m, "click"); !chatShows(m, "master", "second-one") || m.ui.compose.focus != chatCompose || m.ui.compose.chat.sel != "" {
@@ -329,21 +329,20 @@ func TestEnvelopeWithNothingUnread(t *testing.T) {
 	}
 }
 
-// §C 4: every way the chat unfolds a long report reads it, with its notice's
-// receipt; folding it again leaves it read. Selecting it reads nothing.
+// §C 4: every way the chat unfolds a long report that asks nothing reads it, with its
+// notice's receipt; folding it again leaves it read. Selecting it reads nothing. One
+// that waits for the person is a card: unfolding it reads nothing.
 func TestChatUnfoldingReadsTheReport(t *testing.T) {
 	for name, c := range map[string]struct {
 		sel    []any
 		unfold func(*testing.T, Model) Model
 	}{
-		"a click":           {nil, func(t *testing.T, m Model) Model { return clickText(t, m, "report-one") }},
-		"enter in history":  {[]any{kTab}, nil},
-		"ctrl+r then enter": {[]any{kCtrlR}, nil},
-		"tab to the card":   {[]any{kBacktab}, nil},
+		"a click":          {nil, func(t *testing.T, m Model) Model { return clickText(t, m, "report-one") }},
+		"enter in history": {[]any{kTab}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			rep := envReport(time.Minute, "master", "report-one")
-			rep.Needs, rep.Full = bus.NeedsRead, rep.Full+"\n\n"+manyLines(30)
+			rep.Full = rep.Full + "\n\n" + manyLines(30)
 			notice := bus.Event{ID: idAt(shellNow, 2*time.Minute), Kind: "cmd", Type: bus.CmdDirective, From: "master", Target: "charlie", Ref: rep.ID,
 				Message: "Report " + rep.ID + " for you (full text: agentbus reports " + rep.ID + "): report-one"}
 			m := openChat(t, envShell(t, 150, 45, rep, notice), "master")
@@ -368,6 +367,9 @@ func TestChatUnfoldingReadsTheReport(t *testing.T) {
 			if r := m.feed.unread.read; !r[rep.ID] || !r[notice.ID] || activityUnread(m.feed.feed) != 0 {
 				t.Errorf("unfolded, not read: the report %v, its notice %v, %d unread", r[rep.ID], r[notice.ID], activityUnread(m.feed.feed))
 			}
+			if acts := m.cache_().Acts; len(acts) != 0 {
+				t.Errorf("a report that asks nothing left a line: %+v", acts)
+			}
 			if m = clickText(t, m, "report-one"); m.ui.compose.chat.whole[key] || activityUnread(m.feed.feed) != 0 {
 				t.Errorf("folded again: unfolded %v, %d unread", m.ui.compose.chat.whole[key], activityUnread(m.feed.feed))
 			}
@@ -375,30 +377,37 @@ func TestChatUnfoldingReadsTheReport(t *testing.T) {
 	}
 }
 
-// Another agent's report, unfolded in master's thread, is read and stays on
-// screen, though its card clears.
+func TestChatUnfoldingAReportThatWaitsReadsNothing(t *testing.T) {
+	for _, needs := range []string{bus.NeedsRead, bus.NeedsAnswer} {
+		for _, agent := range []string{"master", "docs"} {
+			rep := envReport(-time.Minute, agent, "report-one")
+			rep.Needs, rep.Full = needs, rep.Full+"\n\n"+manyLines(30)
+			m := openChat(t, envShell(t, 150, 45, rep), "master")
+			m = keys(t, pickReport(t, m, rep.ID), kEnter)
+			if c := m.ui.compose; !c.chat.whole[c.chat.sel] || activityUnread(m.feed.feed) != 1 || len(m.chatItems(c.chat)) != 1 {
+				t.Errorf("%s's, needs %s: unfolded %v, %d unread, %d on the card", agent, needs, c.chat.whole[c.chat.sel], activityUnread(m.feed.feed), len(m.chatItems(c.chat)))
+			}
+		}
+	}
+}
+
+// Another agent's report, unfolded in master's chat and then read on its card, stays on
+// screen, whole, though its card goes.
 func TestChatUnfoldedReportOfAnotherAgentStays(t *testing.T) {
 	rep := envReport(-time.Minute, "docs", "notes-to-read")
 	rep.Needs, rep.Full = bus.NeedsRead, rep.Full+"\n\n"+manyLines(30)
 	m := openChat(t, envShell(t, 150, 45, rep), "master")
-	card, ok := inboxCardOf(&m, "report", "")
-	if !ok {
-		t.Fatalf("no card: %+v", m.inboxOpen())
-	}
-	m = keys(t, inboxFocusOn(t, m, card.key), kCtrlR, kEnter)
+	m = keys(t, pickReport(t, m, rep.ID), kEnter)
+	m = tap(t, m, kTab, kEnter) // from the messages to its card, then its button
 	st := bnShared(t)
 	m = step(t, m, pollMsg{snap: takeSnapshot(st, shellNow), at: shellNow}) // the poll after it
-	if !m.feed.unread.read[rep.ID] || m.ui.compose.focus != chatHistory || count(paneText(m), "hidden-notes-to-read") != 1 || !strings.Contains(strings.Join(threadLines(m), "\n"), "line30") {
+	if pane := strings.Join(threadLines(m), "\n"); !m.feed.unread.read[rep.ID] || chatCardText(m) != nil || !strings.Contains(pane, "line30") {
 		t.Fatalf("read %v, state %v:\n%s", m.feed.unread.read[rep.ID], m.ui.compose.focus, screen(m))
-	}
-	if m = keys(t, m, kEsc); m.ui.compose.focus != chatCompose {
-		t.Errorf("Esc: state %v", m.ui.compose.focus)
 	}
 }
 
-// Unfolding a report reads it, so its card clears and the next one, a
-// question here, opens under the thread: the report's head is placed over
-// that card at once, and the next poll moves nothing, however it was
+// With a question's card under the thread, a report unfolded is read and its head
+// placed over that card at once: the next poll moves nothing, however it was
 // unfolded, for a report the thread has room for and for one it has not.
 // Nor does it move a plain message the envelope goes to.
 func TestChatWhatIsOpenedStaysOverTheNextPoll(t *testing.T) {
@@ -411,23 +420,15 @@ func TestChatWhatIsOpenedStaysOverTheNextPoll(t *testing.T) {
 		t.Fatalf("History never came to the report:\n%s", screen(m))
 		return m
 	}
-	card := func(ks ...any) func(*testing.T, Model, string) Model {
-		return func(t *testing.T, m Model, id string) Model {
-			return keys(t, inboxFocusOn(t, m, "report:report:"+id), ks...)
-		}
-	}
 	click := func(t *testing.T, m Model, _ string) Model { return clickText(t, m, "the-one") }
 	for _, c := range []struct {
 		name, agent, asks string
 		envelope          bool
 		open              func(*testing.T, Model, string) Model // nil: the envelope is the whole gesture
 	}{
-		{"ctrl+r", "master", "master", false, card(kCtrlR, kEnter)},
-		{"tab to the card", "master", "master", false, card(kBacktab, kEnter)},
 		{"enter in history", "master", "master", false, history},
 		{"a click on its head", "master", "master", false, click},
 		{"the envelope, then a click", "master", "master", true, click},
-		{"another agent's, ctrl+r", "docs", "master", false, card(kCtrlR, kEnter)},
 		{"a plain message, the envelope", "master", "coder", true, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -437,7 +438,7 @@ func TestChatWhatIsOpenedStaysOverTheNextPoll(t *testing.T) {
 					body += fmt.Sprintf("\n\nbody %02d", i)
 				}
 				ev := envReport(-10*time.Minute, c.agent, "the-one")
-				ev.Full, ev.Needs = ev.Full+body, bus.NeedsRead
+				ev.Full += body
 				if c.open == nil {
 					ev, want = envPlain(-10*time.Minute, c.agent, "the-one"+body), "the-one"
 				}
@@ -470,7 +471,7 @@ func TestChatWhatIsOpenedStaysOverTheNextPoll(t *testing.T) {
 				if m = poll(m, 3*time.Second); head(m) != at {
 					t.Errorf("%d paragraphs: at row %d once opened, row %d after the poll (-1: gone)", lines, at, head(m))
 				}
-				if f := inboxFocus(m.ui.compose.chat, m.inboxOpen()); f != "ask:"+ask.ID {
+				if f := shownItem(m); c.asks == c.agent && f != "ask:"+ask.ID {
 					t.Errorf("%d paragraphs: %q waits next, want the question", lines, f)
 				}
 			}

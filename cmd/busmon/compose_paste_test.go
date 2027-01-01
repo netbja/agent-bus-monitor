@@ -93,12 +93,10 @@ func TestComposeFooterCtrlAndClick(t *testing.T) {
 	x := len([]rune(row[:strings.Index(row, "Ctrl+S send")]))
 	fw := &fakeWriter{}
 	m.cfg.w = fw
-	pick := len([]rune(row[:strings.Index(row, "Ctrl+A agent")]))
-	if cmd := m.composeClick(pick+1, fy); cmd != nil || len(fw.sent) != 0 || m.ui.compose.focus != chatPick || m.ui.compose.recipient() != "master" {
-		t.Fatalf("a click on Ctrl+A agent: sent %v, state %v, recipient %q", fw.sent, m.ui.compose.focus, m.ui.compose.recipient())
+	next := len([]rune(row[:strings.Index(row, "Tab messages")]))
+	if cmd := m.composeClick(next+1, fy); cmd != nil || len(fw.sent) != 0 || m.ui.compose.recipient() != "master" {
+		t.Fatalf("a click on Tab messages: sent %v, state %v, recipient %q", fw.sent, m.ui.compose.focus, m.ui.compose.recipient())
 	}
-	m = keys(t, m, kEsc)
-	m.ui.compose.to.set("@master")
 	cmd := m.composeClick(x+2, fy)
 	if cmd == nil {
 		t.Fatalf("a click on Ctrl+S send did nothing (flash %q)", m.ui.flash)

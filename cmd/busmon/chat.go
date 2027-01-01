@@ -69,15 +69,15 @@ type chatView struct {
 	fresh   int // messages arrived while scrolled up
 	seq     int
 	askSig  string          // the asks and cards the rows were drawn with (chatAskSig, inboxSig)
-	decide  string          // the question Decision holds (chatQuestion.key); "" none
 	whole   map[string]bool // row key: a long message the person unfolded (folded)
-	focus   string          // the item Ctrl+T focused: master's thread, an inbox card's key (inboxFocus); another's, a question's (chatFocusedQuestion)
-	later   map[string]bool // chatQuestion.key: a question put off with Esc, its panel hidden until it is asked for again
-	// The question the panel shows and since when (chatLayout): a click is
-	// not read as its answer in its first moments.
-	panelKey  string
-	laidPanel int // the panel's height at the last layout
-	panelAt   time.Time
+	focus   string          // the item its card shows (inboxCard.key); gone or "", the oldest
+	// The card over the input (chat_card.go): folded, by Esc or Later; the one on
+	// screen and since when (chatCardSync), a press in its first moments not being read.
+	cardShut bool
+	cardID   string
+	cardAt   time.Time
+	laidPane Rect // the pane and the thread\'s height at the last layout
+	laidH    int
 	// coder2's fields (chat-ui-v2-plan §2), empty until their slices:
 	anchor string // S2: the scroll anchor kept across a resize (chat_scroll.go): the message of the last row shown
 	// the anchor's row in its message as the person left it, kept while
@@ -85,10 +85,14 @@ type chatView struct {
 	// laidBack is back as the last relayout left it.
 	anchorOff, laidBack int
 	sel                 string // the message History selects (a row key)
-	// Decision (step C4): the option selected on the card Decision holds,
-	// and the state it came from.
-	pick       int
-	decideFrom chatFocus
+	// While the card has the keyboard (chatDecision): the card it was given to
+	// (chatCard.id), its item, and the button selected.
+	held, was string
+	pick      int
+	// The last input, as mergeDialog has it, and an Enter in its short wait.
+	keyAt   time.Time
+	undrawn bool
+	wait    int
 }
 
 // chatQuestion is a pending question in the thread (busmon-future §8.4):
@@ -130,7 +134,7 @@ func typedProofQuestion(a bus.Ask, qid string) bool {
 }
 
 // chatAnswer is the input's send on an empty input while a question waits
-// (chat-v3-plan §1.3, §1.4): it acts on nothing, a flash names Ctrl+R. A
+// (chat-v3-plan §1.3, §1.4): it acts on nothing, a flash names the key. A
 // text is always a message: an answer is Decision's (chat_decision.go), the
 // composer's text is never read as one. handled false leaves it to the
 // message path.
@@ -139,30 +143,11 @@ func (m *Model) chatAnswer(c *composeState, body string) (tea.Cmd, bool) {
 	if ch == nil || m.chatAgent(c) != ch.agent || body != "" {
 		return nil, false
 	}
-	if len(m.chatQuestions(ch)) == 0 && (!m.chatInbox(ch) || len(m.inboxOpen()) == 0) {
+	if len(m.chatItems(ch)) == 0 {
 		return nil, false // nothing pending: the message path's "nothing to send"
 	}
-	m.ui.flash, m.ui.flashErr = "nothing to send · Ctrl+R reviews the pending item", false
+	m.ui.flash, m.ui.flashErr = "nothing to send · "+GlyphDownArrow+" goes to what waits for you", false
 	return nil, true
-}
-
-// chatQuestionAct is Ctrl+R on the chat's questions (chat-v3-plan §2.3,
-// C4): in master's thread the focused card's action (inboxAct); else the
-// focused question's panel takes the keyboard (Decision). handled false:
-// nothing waits.
-func (m *Model) chatQuestionAct(c *composeState) (tea.Cmd, bool) {
-	ch := c.chat
-	if m.chatInbox(ch) { // master's thread: the focused card's action (board-redesign §4.1)
-		return m.inboxAct(c)
-	}
-	q, ok := m.chatFocusedQuestion(ch)
-	if !ok {
-		return nil, false
-	}
-	if !panelQuestion(q) {
-		return m.chatDecisionTyped(q), true // its page
-	}
-	return m.chatOpenDecision(c, q, chatCompose), true
 }
 
 // chatLoadMsg is a thread's read: the archive and the live streams.

@@ -2,9 +2,6 @@ package main
 
 import (
 	"slices"
-	"strings"
-
-	tea "charm.land/bubbletea/v2"
 
 	"github.com/netbja/agent-bus-monitor/bus"
 )
@@ -43,31 +40,6 @@ func reportFullText(ev bus.Event) string {
 	return ev.Message
 }
 
-// chatReportOutcomes are the cleared cards of reports the thread draws: the
-// words under them (resolved 09:27) in place of their own line.
-func (m *Model) chatReportOutcomes(ch *chatView) map[string]string {
-	out := map[string]string{}
-	if !m.chatInbox(ch) {
-		return out
-	}
-	for _, c := range m.inboxCards(ch, chatFormAsks(ch)) {
-		id, ok := strings.CutPrefix(c.key, "report:report:")
-		if !ok || c.open || inboxMsgKey(ch, c) == "" {
-			continue
-		}
-		out[id] = cardOutcome(c)
-	}
-	return out
-}
-
-// cardOutcome is a cleared card's word and time; "" for an open one.
-func cardOutcome(c inboxCard) string {
-	if c.open || c.cleared.IsZero() {
-		return c.outcome
-	}
-	return c.outcome + " " + c.cleared.Local().Format("15:04")
-}
-
 // chatShowReport selects report id among the messages, its start in view. It
 // reads nothing: Enter does.
 func (m *Model) chatShowReport(c *composeState, id string) {
@@ -99,30 +71,4 @@ func (m *Model) chatKeyTop(c *composeState, key string) {
 		ch.back = max(0, len(ch.keys)-at-tr.H)
 		m.chatLayout(c)
 	}
-}
-
-// chatReviewKey is Ctrl+R in Compose: the focused pending item. A report
-// is selected in the thread; a question's card takes the keyboard
-// (Decision); any other card opens its page, the chat suspended.
-func (m *Model) chatReviewKey(c *composeState) tea.Cmd {
-	ch := c.chat
-	if ch == nil || m.chatAgent(c) != ch.agent {
-		m.ui.flash, m.ui.flashErr = "nothing to review here", false
-		return nil
-	}
-	if m.chatInbox(ch) {
-		cards := m.inboxOpen()
-		focus := inboxFocus(ch, cards)
-		if id, ok := strings.CutPrefix(focus, "report:report:"); ok {
-			if _, ok := m.chatReportEvent(ch, id); ok {
-				m.chatShowReport(c, id)
-				return nil
-			}
-		}
-	}
-	if cmd, ok := m.chatQuestionAct(c); ok {
-		return cmd
-	}
-	m.ui.flash, m.ui.flashErr = "nothing pending to review", false
-	return nil
 }

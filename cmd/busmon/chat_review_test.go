@@ -48,35 +48,47 @@ func count(lines []string, s string) int {
 	return n
 }
 
-// (11) The send key on an empty input acts on nothing: no page, no options,
-// a flash that names Ctrl+R.
+// (11) The send key on an empty input acts on nothing: no page, no button, a flash
+// that names the key that goes to the card.
 func TestChatSendOnEmptyDoesNothing(t *testing.T) {
 	for _, name := range []string{"a report --needs", "an open ask"} {
 		t.Run(name, func(t *testing.T) {
 			m := inboxShell(t, inboxCaseNamed(t, name))
-			c, decide := m.ui.compose, m.ui.compose.chat.decide
-			m = keys(t, m, kCtrlS)
-			if m.ui.compose != c || m.rd.open() || m.ui.compose.chat.decide != decide || m.ui.compose.focus != chatCompose {
-				t.Fatalf("send on an empty input acted: compose %v reader %v decide %q state %v", m.ui.compose == c, m.rd.open(), m.ui.compose.chat.decide, m.ui.compose.focus)
+			c := m.ui.compose
+			m = tap(t, m, kCtrlS)
+			if m.ui.compose != c || m.rd.open() || c.focus != chatCompose || chatCardText(m) == nil {
+				t.Fatalf("send on an empty input acted: compose %v reader %v state %v", m.ui.compose == c, m.rd.open(), c.focus)
 			}
-			if !strings.Contains(m.ui.flash, "Ctrl+R") {
-				t.Errorf("flash %q does not name Ctrl+R", m.ui.flash)
+			if !strings.Contains(m.ui.flash, GlyphDownArrow+" goes to what waits for you") {
+				t.Errorf("flash %q does not name the key", m.ui.flash)
 			}
 		})
 	}
 }
 
-// (2, 12) Ctrl+R on the pending report: the same window, the report selected
-// among the messages, its body once, its keys in the footer, not read.
-func TestChatCtrlRSelectsTheReport(t *testing.T) {
+// pickReport selects report id among the messages, as Tab and the arrows do.
+func pickReport(t *testing.T, m Model, id string) Model {
+	t.Helper()
+	m = keys(t, m, kTab)
+	c := m.ui.compose
+	for range 60 {
+		if c.chat.sel == reportRowKey(c.chat, id) {
+			return m
+		}
+		m = keys(t, m, kUp)
+	}
+	t.Fatalf("the report is never selected: %q", c.chat.sel)
+	return m
+}
+
+// (2, 12) The report selected among the messages: the same window, its body once, its
+// keys in the footer, not read, though its card waits.
+func TestChatSelectedReportHasItsKeys(t *testing.T) {
 	m, id := reviewShell(t)
 	c := m.ui.compose
-	if n := count(paneText(m), "Board v3 B1"); n != 1 {
-		t.Fatalf("the report's body is drawn on %d rows, want 1:\n%s", n, screen(m))
-	}
-	m = keys(t, m, kCtrlR)
-	if m.ui.compose != c || c.focus != chatHistory || c.chat.sel != "e:report:"+id || m.rd.open() || m.feed.unread.read[id] {
-		t.Fatalf("Ctrl+R: same window %v, state %v on %q, reader %v, read %v", m.ui.compose == c, c.focus, c.chat.sel, m.rd.open(), m.feed.unread.read[id])
+	m = pickReport(t, m, id)
+	if m.ui.compose != c || c.focus != chatHistory || m.rd.open() || m.feed.unread.read[id] {
+		t.Fatalf("same window %v, state %v, reader %v, read %v", m.ui.compose == c, c.focus, m.rd.open(), m.feed.unread.read[id])
 	}
 	pane := paneText(m)
 	if count(pane, "Board v3 B1") != 1 {
@@ -89,21 +101,21 @@ func TestChatCtrlRSelectsTheReport(t *testing.T) {
 	}
 }
 
-// (3, 4) Esc closes one level at a time: the selected report, then the chat.
+// (3, 4) Esc closes one level at a time: the selected report, the card, the chat.
 func TestChatReviewEscLadder(t *testing.T) {
-	m, _ := reviewShell(t)
+	m, id := reviewShell(t)
 	c := m.ui.compose
-	m = keys(t, m, kCtrlR, kEsc)
+	m = keys(t, pickReport(t, m, id), kEsc)
 	if m.ui.compose != c || c.focus != chatCompose || c.chat.sel != "" || c.chat.back != 0 {
 		t.Fatalf("Esc on the report: same window %v state %v sel %q back %d", m.ui.compose == c, c.focus, c.chat.sel, c.chat.back)
 	}
-	m = keys(t, m, kEsc)
+	m = keys(t, m, kEsc, kEsc)
 	if m.ui.compose != nil {
-		t.Fatalf("Esc in Compose did not close the chat")
+		t.Fatalf("Esc in Compose, then on the folded card, did not close the chat")
 	}
 }
 
-// (5, 6, 7, 13) A draft, Ctrl+R, Enter: the report's page, which reads it;
+// (5, 6, 7, 13) A draft, the report selected, Enter: the report's page, which reads it;
 // Esc: the same window, the report selected, its draft and cursor as they were.
 func TestChatReviewFullPageThenEsc(t *testing.T) {
 	m, id := reviewShell(t)
@@ -111,7 +123,7 @@ func TestChatReviewFullPageThenEsc(t *testing.T) {
 	m = keys(t, m, kLeft, kLeft)
 	c := m.ui.compose
 	tail := cursorTail(c)
-	m = keys(t, m, kCtrlR)
+	m = pickReport(t, m, id)
 	if m.feed.unread.read[id] {
 		t.Fatalf("selecting the report read it")
 	}
@@ -132,7 +144,7 @@ func TestChatReviewFullPageThenEsc(t *testing.T) {
 // letter, typed.
 func TestChatReviewMarkRead(t *testing.T) {
 	m, id := reviewShell(t)
-	m = keys(t, m, kCtrlR, 'm')
+	m = keys(t, pickReport(t, m, id), 'm')
 	if !m.feed.unread.read[id] {
 		t.Fatalf("m did not mark the report read")
 	}
@@ -158,15 +170,15 @@ func TestChatReviewLettersTypeInCompose(t *testing.T) {
 // R on a selected report: the reply prefilled into an empty composer; a draft is kept,
 // never replaced.
 func TestChatReviewReply(t *testing.T) {
-	m, _ := reviewShell(t)
-	m = keys(t, m, kCtrlR, 'R')
+	m, id := reviewShell(t)
+	m = keys(t, pickReport(t, m, id), 'R')
 	c := m.ui.compose
 	if c.focus != chatCompose || !strings.HasPrefix(c.area.value(), "re: ") {
 		t.Fatalf("R on an empty composer: state %v text %q", c.focus, c.area.value())
 	}
-	m, _ = reviewShell(t)
+	m, id = reviewShell(t)
 	m = typeText(t, m, "mine")
-	m = keys(t, m, kCtrlR, 'R')
+	m = keys(t, pickReport(t, m, id), 'R')
 	c = m.ui.compose
 	if c.area.value() != "mine" || m.ui.flash == "" {
 		t.Fatalf("R with a draft: text %q flash %q", c.area.value(), m.ui.flash)
@@ -175,8 +187,8 @@ func TestChatReviewReply(t *testing.T) {
 
 // A printable key the messages do not bind returns to Compose and is typed.
 func TestChatReviewUnboundKeyIsTyped(t *testing.T) {
-	m, _ := reviewShell(t)
-	m = keys(t, m, kCtrlR, 'x')
+	m, id := reviewShell(t)
+	m = keys(t, pickReport(t, m, id), 'x')
 	if c := m.ui.compose; c.focus != chatCompose || c.area.value() != "x" {
 		t.Fatalf("x on a report: state %v text %q", c.focus, c.area.value())
 	}
@@ -185,9 +197,9 @@ func TestChatReviewUnboundKeyIsTyped(t *testing.T) {
 // (8) A message arriving while a long report is unfolded and scrolled: the rows
 // shown stay, the arrival is counted.
 func TestChatReviewArrivalKeepsTheRows(t *testing.T) {
-	m, _ := tallReportShell(t)
+	m, id := tallReportShell(t)
 	m = step(t, m, tea.WindowSizeMsg{Width: 120, Height: 35})
-	m = keys(t, m, kCtrlR, kEnter) // taller than the thread
+	m = keys(t, pickReport(t, m, id), kEnter) // taller than the thread
 	m = step(t, m, tea.MouseWheelMsg{X: m.chatPane().X + 4, Y: m.chatPane().Y + 8, Button: tea.MouseWheelDown})
 	m = step(t, m, tea.MouseWheelMsg{X: m.chatPane().X + 4, Y: m.chatPane().Y + 8, Button: tea.MouseWheelUp})
 	c := m.ui.compose
@@ -214,7 +226,7 @@ func TestChatReviewArrivalKeepsTheRows(t *testing.T) {
 // (20) A resize keeps the report selected and unfolded.
 func TestChatReviewResizeKeepsState(t *testing.T) {
 	m, id := tallReportShell(t)
-	m = keys(t, m, kCtrlR, kEnter)
+	m = keys(t, pickReport(t, m, id), kEnter)
 	c, key := m.ui.compose, "e:report:"+id
 	for _, sz := range [][2]int{{120, 35}, {220, 60}, {160, 45}} {
 		m = step(t, m, tea.WindowSizeMsg{Width: sz[0], Height: sz[1]})
@@ -234,38 +246,6 @@ func tallReportShell(t *testing.T) (Model, string) {
 	id := msID(shellNow.Add(-40 * time.Second))
 	return inboxShell(t, inboxCase{name: "a tall report", evs: []bus.Event{{Kind: "report", ID: id, Agent: "master", RKind: "note",
 		Message: "B1 merged", Full: "B1 merged\n\n" + strings.Join(body, "\n\n") + "\n\nsee #1230", Needs: bus.NeedsRead, To: "charlie"}}}), id
-}
-
-// (14) Ctrl+T walks the open cards, Ctrl+R selects the focused one, Esc
-// returns, Ctrl+T walks on.
-func TestChatCtrlTThenCtrlR(t *testing.T) {
-	m, id := reviewShell(t)
-	m = step(t, m, tailMsg{events: []bus.Event{{Kind: "report", ID: msID(shellNow.Add(-30 * time.Second)), Agent: "docs", RKind: "note",
-		Message: "Which order for the notes?", Needs: bus.NeedsAnswer, To: "charlie"}}})
-	m = step(t, m, pollMsg{snap: m.snap, at: shellNow})
-	m = inboxFocusOn(t, m, "report:report:"+id)
-	m = keys(t, m, kCtrlR)
-	if c := m.ui.compose; c.focus != chatHistory || c.chat.sel != "e:report:"+id {
-		t.Fatalf("Ctrl+R on the focused card: state %v sel %q", c.focus, c.chat.sel)
-	}
-	m = keys(t, m, kEsc, kCtrlT)
-	if f := inboxFocus(m.ui.compose.chat, m.inboxOpen()); f == "report:report:"+id {
-		t.Fatalf("Ctrl+T after Esc did not move on: %q", f)
-	}
-}
-
-// The pending line names Ctrl+R, whichever key sends.
-func TestChatPendingLineNamesCtrlR(t *testing.T) {
-	for _, on := range []bool{false, true} {
-		m, _ := reviewShell(t)
-		m.cfg.settings.EnterSends = on
-		setEnterSends(on)
-		t.Cleanup(func() { setEnterSends(false) })
-		l := m.inboxPending(m.ui.compose.chat, 140).text()
-		if !strings.Contains(l, "Ctrl+R review") {
-			t.Errorf("enter_sends %v: pending line %q", on, l)
-		}
-	}
 }
 
 // clickRow clicks row off of the message key names (0 its first).
@@ -359,27 +339,20 @@ func firstKey(t *testing.T, ch *chatView, p string) string {
 	return ""
 }
 
-// An ask's card: Ctrl+R gives it the keyboard (Decision, C4).
-func TestChatCtrlRUnfoldsTheQuestion(t *testing.T) {
-	m := inboxShell(t, inboxCaseNamed(t, "an open ask"))
-	m = keys(t, m, kCtrlR)
-	if c := m.ui.compose; c.chat.decide == "" || c.focus != chatDecision {
-		t.Fatalf("Ctrl+R on an ask card: Decision not entered (%v)", c.focus)
-	}
-}
-
 // The goldens of a report in the thread, then selected, at the four sizes, in
 // Dark, Light and 16 colours; without colour, the bar and the words say it.
 func TestChatReviewGoldens(t *testing.T) {
 	for _, size := range [][2]int{{120, 35}, {160, 45}, {190, 50}, {220, 60}} {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
-			m, _ := reviewShell(t)
+			m, id := reviewShell(t)
 			m = step(t, m, tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 			for _, st := range []struct {
 				name string
-				keys []any
-			}{{"folded", nil}, {"review", []any{kCtrlR}}} {
-				m = keys(t, m, st.keys...)
+				pick bool
+			}{{"folded", false}, {"review", true}} {
+				if st.pick {
+					m = pickReport(t, m, id)
+				}
 				for _, p := range []struct {
 					name, theme string
 					colors      int
@@ -409,21 +382,22 @@ func TestChatReviewGoldens(t *testing.T) {
 // A report taller than the thread: selected, unfolded and folded again, its
 // first line stays in view.
 func TestChatReviewKeepsTheHeadInView(t *testing.T) {
-	m, _ := tallReportShell(t)
+	m, id := tallReportShell(t)
 	m = step(t, m, tea.WindowSizeMsg{Width: 120, Height: 35})
-	for i, k := range []any{kCtrlR, kEnter} {
-		m = keys(t, m, k)
-		if count(paneText(m), "B1 merged") != 1 {
+	for i, act := range []func() Model{func() Model { return pickReport(t, m, id) }, func() Model { return keys(t, m, kEnter) }} {
+		m = act()
+		if count(strings.Split(threadRows(m), "\n"), "B1 merged") != 1 {
 			t.Fatalf("after key %d the report's first line is out of view:\n%s", i, screen(m))
 		}
 	}
-	m = clickText(t, m, "B1 merged")
-	if count(paneText(m), "B1 merged") != 1 || count(paneText(m), "more lines") != 1 {
+	x, y := textCell(t, m, "B1 merged")
+	m = clickAt(t, m, x, y)
+	if rows := strings.Split(threadRows(m), "\n"); count(rows, "B1 merged") != 1 || count(rows, "more lines") != 1 {
 		t.Fatalf("folded again:\n%s", screen(m))
 	}
 }
 
-// (19) Ctrl+R selects the report whichever key sends and whatever key attaches context.
+// (19) Ctrl+R goes to the report's card whichever key sends and whatever key attaches context.
 func TestChatCtrlRUnderEverySendSetting(t *testing.T) {
 	for _, on := range []bool{false, true} {
 		for _, ctx := range []string{"ctrl+o", "ctrl+g", "ctrl+k"} {
@@ -433,7 +407,7 @@ func TestChatCtrlRUnderEverySendSetting(t *testing.T) {
 			setContextKey(ctx)
 			t.Cleanup(func() { setEnterSends(false); setContextKey("ctrl+o") })
 			m = keys(t, m, kCtrlR)
-			if c := m.ui.compose; c.focus != chatHistory || c.chat.sel != "e:report:"+id {
+			if c := m.ui.compose; c.focus != chatDecision || shownItem(m) != "report:report:"+id {
 				t.Errorf("enter_sends %v, context %s: Ctrl+R state %v", on, ctx, c.focus)
 			}
 		}
@@ -443,8 +417,8 @@ func TestChatCtrlRUnderEverySendSetting(t *testing.T) {
 // Opening the chat is Compose: closed from History by a click outside it, the
 // chat comes back with nothing selected.
 func TestChatReopenIsCompose(t *testing.T) {
-	m, _ := reviewShell(t)
-	m = keys(t, m, kCtrlR)
+	m, id := reviewShell(t)
+	m = pickReport(t, m, id)
 	m = step(t, m, tea.MouseClickMsg{X: 1, Y: m.chatPane().Y + 3, Button: tea.MouseLeft})
 	if m.ui.compose != nil {
 		t.Fatalf("a click outside the chat did not close it")
@@ -458,8 +432,8 @@ func TestChatReopenIsCompose(t *testing.T) {
 // The same through a suspended chat dropped (Enter, then another tab): the
 // chat opens again in Compose, nothing selected.
 func TestChatDroppedFromReviewReopensInCompose(t *testing.T) {
-	m, _ := reviewShell(t)
-	m = keys(t, m, kCtrlR, kEnter)
+	m, id := reviewShell(t)
+	m = keys(t, pickReport(t, m, id), kEnter)
 	if m.ui.chatAway == nil {
 		t.Fatalf("Enter did not suspend the chat")
 	}

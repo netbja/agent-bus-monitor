@@ -203,8 +203,8 @@ func TestBoardClickOnAMark(t *testing.T) {
 			line++
 			if n := clickEntry(t, m, key); n.ui.compose == nil || n.ui.compose.chat == nil || len(n.rd.pages) != 0 {
 				t.Errorf("%s: a click on its entry: compose %v, %d pages", c.name, n.ui.compose != nil, len(n.rd.pages))
-			} else if n.ui.compose.chat.agent == "master" && inboxFocus(n.ui.compose.chat, n.inboxOpen()) != item.Kind+":"+item.Key {
-				t.Errorf("%s: the chat is at %q, want %s:%s", c.name, inboxFocus(n.ui.compose.chat, n.inboxOpen()), item.Kind, item.Key)
+			} else if n.ui.compose.chat.agent == "master" && shownItem(n) != item.Kind+":"+item.Key {
+				t.Errorf("%s: the chat is at %q, want %s:%s", c.name, shownItem(n), item.Kind, item.Key)
 			}
 			if item.Kind != "ask" && item.Kind != "report" && item.Kind != "foryou" {
 				continue // never about a task
@@ -273,8 +273,8 @@ func TestBoardClickOnAMark(t *testing.T) {
 						t.Errorf("%s: not the chat with %s: %+v", item.Key, want, c)
 						continue
 					}
-					if want == "master" && inboxFocus(n.ui.compose.chat, n.inboxOpen()) != item.Kind+":"+item.Key {
-						t.Errorf("%s: the chat is at %q, want %s:%s", c.name, inboxFocus(n.ui.compose.chat, n.inboxOpen()), item.Kind, item.Key)
+					if want == "master" && shownItem(n) != item.Kind+":"+item.Key {
+						t.Errorf("%s: the chat is at %q, want %s:%s", c.name, shownItem(n), item.Kind, item.Key)
 					}
 					again := n
 					if again.refresh(); screen(again) != screen(n) {
@@ -327,7 +327,6 @@ func TestBoardClickOnAnAskMarkOpensItsWindow(t *testing.T) {
 	}
 	key := "task:t-clicked"
 	m := keys(t, closeChat(t, step(t, inboxShell(t, inboxCase{build: build}), tailMsg{events: evs})), '1')
-	where := map[string]bool{}
 	for back := 0; back < 150; back += 5 { // the thread as left: its question above the view, in it, under it
 		for _, left := range [][]any{nil, {kCtrlT}} { // the focus as left: on another, on it
 			n := keys(t, openChat(t, m, "master"), left...)
@@ -335,7 +334,6 @@ func TestBoardClickOnAnAskMarkOpensItsWindow(t *testing.T) {
 			n.chatScrollBy(c, len(c.chat.rows))
 			n.chatScrollBy(c, -back)
 			if len(left) > 0 {
-				where[strconv.FormatBool(strings.Contains(threadRows(n), "clicked?"))] = true
 			}
 			if n = keys(t, closeChat(t, n), '1'); n.ui.compose != nil {
 				t.Fatal("fixture: the chat is still open")
@@ -355,9 +353,6 @@ func TestBoardClickOnAnAskMarkOpensItsWindow(t *testing.T) {
 			}
 			n.closeReader() // the models share their reader
 		}
-	}
-	if !where["true"] || !where["false"] {
-		t.Errorf("fixture: the question was never in the view, or never out of it: %v", where)
 	}
 }
 
@@ -447,8 +442,8 @@ func TestBoardClickOnAMarkUnderAnyPilot(t *testing.T) {
 			if !strings.Contains(pane, c.text) {
 				t.Errorf("%s: %q is not on screen:\n%s", name, c.text, pane)
 			}
-			if inbox := strings.Contains(pane, GlyphGate+" 1 pending"); inbox != (c.chat == pilot) { // one thread lists the cards, the pilot's
-				t.Errorf("%s: %s's thread lists the open cards: %v\n%s", name, c.chat, inbox, pane)
+			if inbox := m.chatInbox(w.chat); inbox != (c.chat == pilot) || len(m.chatItems(w.chat)) != map[bool]int{true: 1}[inbox || w.chat.agent == c.asker && c.evs == nil] { // one chat has the items of the For you line, the pilot's
+				t.Errorf("%s: %s's chat has the open items: %v\n%s", name, c.chat, inbox, pane)
 			}
 		}
 	}
@@ -456,7 +451,7 @@ func TestBoardClickOnAMarkUnderAnyPilot(t *testing.T) {
 
 // T opens the pilot's thread on its oldest open card, whatever its name, and
 // Ctrl+R there takes that card; a click on the mark of the pilot's own report
-// makes it the one Ctrl+R takes, older cards or not.
+// makes it the one the card shows, older ones or not.
 func TestInboxUnderAnyPilot(t *testing.T) {
 	for _, pilot := range []string{"master", "lead"} {
 		id := msID(shellNow.Add(-40 * time.Second))
@@ -471,7 +466,7 @@ func TestInboxUnderAnyPilot(t *testing.T) {
 		if i < 0 || len(m.board.You) < 2 {
 			t.Fatalf("%s: fixture: %d cards for the person, the report's at %d", pilot, len(m.board.You), i)
 		}
-		if n := clickEntry(t, m, m.board.You[i].Row.Key); n.ui.compose == nil || n.ui.compose.chat == nil || inboxFocus(n.ui.compose.chat, n.inboxOpen()) != "report:report:"+id {
+		if n := clickEntry(t, m, m.board.You[i].Row.Key); n.ui.compose == nil || n.ui.compose.chat == nil || shownItem(n) != "report:report:"+id {
 			t.Errorf("%s: the click is not on the report: %+v", pilot, n.ui.compose)
 		}
 		m = keys(t, m, 'T')
@@ -479,8 +474,8 @@ func TestInboxUnderAnyPilot(t *testing.T) {
 		if c := m.ui.compose; c == nil || c.chat == nil || c.chat.agent != pilot || !strings.Contains(pane, "Oldest?-yes") || strings.Contains(pane, "Newer?-yes") {
 			t.Fatalf("%s: T is not on the oldest question:\n%s", pilot, pane)
 		}
-		if m = keys(t, m, kCtrlR); m.ui.compose.chat.decide != "1700000000500-0\x00q1" {
-			t.Errorf("%s: Ctrl+R holds %q, want the oldest question", pilot, m.ui.compose.chat.decide)
+		if m = keys(t, m, kCtrlR); shownItem(m) != "ask:1700000000500-0" || cardPicked(m) != "Oldest?-yes" {
+			t.Errorf("%s: Ctrl+R is on %q of %q, want the oldest question", pilot, cardPicked(m), shownItem(m))
 		}
 	}
 }

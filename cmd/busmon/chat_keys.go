@@ -20,14 +20,14 @@ type chatFocus int
 const (
 	chatCompose  chatFocus = iota // the composer
 	chatHistory                   // a selected message of the thread
-	chatDecision                  // an open ask's card (chat_decision.go, step C4)
+	chatDecision                  // the card of what waits (chat_card.go, chat_decision.go)
 	chatPick                      // the agent selector (chat_pick.go, step C5)
 )
 
 var (
 	// escEscBinding is chatEsc's, for the hints and Help: no key press is it, a
 	// click on its hint is.
-	escEscBinding = binding{Keys: "Esc Esc", Hint: "close", Help: "close the chat, the draft kept: two Esc within half a second, the first acting at once (one that closes a list, clears a selection or puts a question off does not count)", Act: ActChat, match: never}
+	escEscBinding = binding{Keys: "Esc Esc", Hint: "close", Help: "close the chat, the draft kept: two Esc within half a second, the first acting at once (one that closes a list, or clears a selection does not count)", Act: ActChat, match: never}
 	// chatCBinding is c out of the input. Esc then c in one write arrives as
 	// Alt+c: that was not a c here.
 	chatCBinding = binding{Keys: "c", Help: "close the chat, the draft kept (in the input it is a letter)", Act: ActChat, match: func(k Key) bool { return !k.Alt && runeIs('c')(k) }}
@@ -35,14 +35,14 @@ var (
 	chatHistoryBindings = []binding{
 		{Keys: arrows, Hint: "select", Help: "the message before or after; the header says who wrote it and when", Act: ActUp, match: keyIs(keyUp)},
 		{Keys: GlyphDownArrow, Act: ActDown, match: keyIs(keyDown)},
-		{Keys: "enter", Hint: "open", Help: "a long message unfolds or folds (unfolding a report reads it), a report opens its page (it marks it read), an open question's panel takes the keyboard", Act: ActOpen, match: keyIs(keyEnter)},
+		{Keys: "enter", Hint: "open", Help: "a long message unfolds or folds (unfolding a report that asks nothing reads it), a report opens its page (it marks it read), a question still open gives its card the keyboard", Act: ActOpen, match: keyIs(keyEnter)},
 		{Keys: "y", Hint: "copy", Help: "copy the message, as it was written", Act: ActCopy, match: runeIs('y')},
 		{Keys: "R", Hint: "reply", Help: "the reply, prefilled, into the composer when it is empty; a draft is kept", Act: ActChatReply, match: runeIs('R')},
-		{Keys: "m", Help: "mark a report read (unfolding it does; so does a key or a click in the chat once its end was shown 2 s, unless it needs something from you)", Act: ActChatRead, match: runeIs('m')},
+		{Keys: "m", Help: "mark a report read (unfolding one that asks nothing does; so does a key or a click in the chat once its end was shown 2 s, unless it needs something from you)", Act: ActChatRead, match: runeIs('m')},
 		{Keys: "esc", Hint: "back to compose", Help: "back to the composer, its draft as it was", Act: ActClose, match: keyIs(keyEscape)},
 		escEscBinding, chatCBinding,
-		{Keys: "tab", Help: "the chat's next state (Compose, History, the pending card); shift-tab the one before", Act: ActChatNext, match: keyIs(keyTab)},
-		{Keys: "shift-tab", Help: "the chat's state before (tab the next)", Act: ActChatPrev, match: keyIs(keyBacktab)},
+		{Keys: "tab", Help: "the chat's next place: the card of what waits for you, or the input; shift-tab the one before", Act: ActChatNext, match: keyIs(keyTab)},
+		{Keys: "shift-tab", Help: "the chat's place before (tab the next)", Act: ActChatPrev, match: keyIs(keyBacktab)},
 	}
 )
 
@@ -111,10 +111,11 @@ func (m *Model) chatStateKey(act Action, k Key) tea.Cmd {
 		if cmd, ok := m.chatDecisionAct(c, act, k); ok {
 			return cmd
 		}
+		act = ActNone // a digit on a card without options: a letter, typed
 	}
 	if act == ActNone && k.Code == keyRune && !k.Alt { // typed: back to the composer, the letter in it
 		if c.focus == chatDecision {
-			m.chatCloseDecision(c, true)
+			m.chatCardLeave(c)
 		}
 		c.focus, ch.sel, ch.dirty = chatCompose, "", true
 		m.chatLayout(c)
@@ -174,7 +175,8 @@ func (m *Model) chatSelect(c *composeState, dir int) {
 }
 
 // chatToggle unfolds or folds the long message of key, its start kept in
-// view; a report unfolded is read. false: it is not a long one.
+// view; a report unfolded is read, unless it waits for the person: only its card's
+// button ends that one. false: it is not a long one.
 func (m *Model) chatToggle(c *composeState, key string) bool {
 	ch := c.chat
 	i := slices.Index(ch.keys, key)
@@ -188,7 +190,7 @@ func (m *Model) chatToggle(c *composeState, key string) bool {
 		ch.whole = map[string]bool{}
 	}
 	ch.whole[key], ch.dirty = !ch.whole[key], true
-	if id, ok := chatReportOfKey(key); ok && ch.whole[key] {
+	if id, ok := chatReportOfKey(key); ok && ch.whole[key] && !m.reportWaits(ch, id) {
 		m.markLineRead(id)
 		m.refresh()
 	}
@@ -198,8 +200,8 @@ func (m *Model) chatToggle(c *composeState, key string) bool {
 }
 
 // chatHistoryEnter is Enter in History: a long message unfolds or folds, a
-// report that is whole opens its page, the chat suspended, and an open
-// question's panel takes the keyboard (Decision).
+// report that is whole opens its page, the chat suspended, and a
+// question still open gives its card the keyboard.
 func (m *Model) chatHistoryEnter(c *composeState) tea.Cmd {
 	ch := c.chat
 	if id, ok := chatReportOfKey(ch.sel); ok {
@@ -214,11 +216,9 @@ func (m *Model) chatHistoryEnter(c *composeState) tea.Cmd {
 		m.chatSuspend(awayPage) // Esc there brings the same chat back
 		return m.pushMessage(ev, bus.IDTime(ev.ID))
 	}
-	if q, ok := m.chatQuestionOfKey(ch, ch.sel); ok {
-		if !panelQuestion(q) {
-			return m.chatDecisionTyped(q) // its page
-		}
-		return m.chatOpenDecision(c, q, chatHistory)
+	if m.chatCardAt(ch, ch.sel) {
+		cmd, _ := m.chatCardGo(c)
+		return cmd
 	}
 	m.chatToggle(c, ch.sel)
 	return nil
@@ -249,8 +249,8 @@ func (m *Model) chatRowAt(c *composeState, y int) int {
 }
 
 // chatClickRow is a click on the thread's row y (screen row): it selects the
-// message (History) and unfolds or folds a long one; on an open question it
-// gives its panel the keyboard. false: no message there.
+// message (History) and unfolds or folds a long one; on a question still
+// open it gives its card the keyboard. false: no message there.
 func (m *Model) chatClickRow(c *composeState, y int) (tea.Cmd, bool) {
 	ch := c.chat
 	i := m.chatRowAt(c, y)
@@ -258,11 +258,11 @@ func (m *Model) chatClickRow(c *composeState, y int) (tea.Cmd, bool) {
 		return nil, false
 	}
 	key, hot := ch.keys[i], ch.kinds[i] == rowHot
-	if c.focus == chatDecision { // a click in the thread: Decision leaves, nothing sent
-		m.chatCloseDecision(c, true)
+	if c.focus == chatDecision { // a click in the thread: the card is left, nothing sent
+		m.chatCardLeave(c)
 	}
-	if q, ok := m.chatQuestionOfKey(ch, key); ok && hot && panelQuestion(q) {
-		return m.chatOpenDecision(c, q, chatCompose), true
+	if hot && m.chatCardAt(ch, key) {
+		return m.chatCardGo(c)
 	}
 	c.focus, ch.sel, ch.dirty = chatHistory, key, true
 	m.chatLayout(c)
@@ -282,7 +282,7 @@ func (m *Model) chatLeaveStates(c *composeState) {
 		return
 	}
 	if c.focus == chatDecision {
-		m.chatCloseDecision(c, true)
+		m.chatCardLeave(c)
 	}
 	c.focus, c.chat.sel, c.chat.dirty = chatCompose, "", true
 }

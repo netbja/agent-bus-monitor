@@ -83,7 +83,7 @@ func TestChatOpenOnMasterClearsTheBadge(t *testing.T) {
 	}
 	live := idAt(now, 2*time.Minute)
 	m = step(t, m, tailMsg{events: []bus.Event{{ID: live, Kind: "cmd", Type: bus.CmdReply, From: master, Target: "charlie", Message: "while open"}}})
-	m = keys(t, m, kEsc)
+	m = toPage(t, m)
 	if m.ui.compose != nil || m.chatUnseen() != 0 || strings.Contains(shellHeader(m), " new") {
 		t.Fatalf("after the chat: unseen %d\n%s", m.chatUnseen(), shellHeader(m))
 	}

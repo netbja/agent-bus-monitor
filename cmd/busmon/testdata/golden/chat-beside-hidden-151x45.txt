@@ -5,8 +5,8 @@
 │  master: a message of master-2                                                                              ││ ──────────────────────────────────── │
 │  Waits on you · coder needs an answer · !                                                                   ││ 4 older messages hidden ·            │
 │                                                                                                             ││ /hide-older shows them               │
-│  For you 3  T  ? merges, 3 agents  ◆ prompt foureyes  ◆ answer spec-review  ◆ review look at b1             ││ One question still waits for you     │
-│                                                                                                             ││ ← open                               │
+│  For you 3  T  ? merges, 3 agents  ◆ prompt foureyes  ◆ answer spec-review  ◆ review look at b1             ││                                      │
+│                                                                                                             ││                                      │
 │  In progress                 1    Review                      2    Merge 0    Blocked                     1 ││                                      │
 │──────────────────────────────── ──────────────────────────────── ────────── ────────────────────────────────││                                      │
 │╭──────────────────────────────╮                                                                             ││                                      │
@@ -35,7 +35,7 @@
 │                                                                                                             ││                                      │
 │                                                                                                             ││                                      │
 │                                                                                                             ││  see my ask                          │
-│                                                                                                             ││ ◆ 3 pending · coder · ask (2/3) · s… │
+│                                                                                                             ││ 3 things wait for you                │
 │                                                                                                             ││ ──────────────────────────────────── │
 │                                                                                                             ││ ╭─ Write ──────────────────────────╮ │
 │▸ Queue  0 waiting · 0 other open · 1 requested   Q or click                                                 ││ │ ❯ Send a directive to @master…   │ │

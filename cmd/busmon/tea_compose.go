@@ -979,7 +979,11 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 	case ActSend:
 		return m.composeSend()
 	case ActChatReview:
-		return m.chatReviewKey(c)
+		cmd, ok := m.chatCardGo(c)
+		if !ok {
+			m.ui.flash, m.ui.flashErr = "nothing waits for you here", false
+		}
+		return cmd
 	case ActPasteImage:
 		m.ui.flash, m.ui.flashErr = "reading the clipboard"+GlyphEllipsis, false
 		return pasteImageCmd(m.cfg.clip, m.cfg.attachDir, maps.Clone(m.ui.pastedImages))
@@ -1016,10 +1020,8 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 			}
 			return cmd
 		}
-		if c.kind == composeMessage { // the next open card or question (board-redesign §4.1, Q4)
-			m.inboxNext(c)
-		}
-		return nil
+		cmd, _ := m.chatCardGo(c)
+		return cmd
 	case ActComposeMode: // §4.2: a message's mode; an answer, an idea or a memory has none
 		if c.kind == composeMessage {
 			c.mode = nextMode(c.mode)
@@ -1051,9 +1053,9 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 			c.to.unmark()
 			return nil
 		}
-		if _, ok := m.chatPanelRect(c); ok { // then puts off the question shown (D§PR8), and closes the window after
-			q, _, _ := m.chatPanelQuestion(c)
-			m.chatLater(c, q)
+		if _, ok := m.chatCardRect(c); ok { // then folds the card, and closes the window after
+			c.chat.cardShut = true
+			m.layoutCompose()
 			return nil
 		}
 		m.closeCompose()
@@ -1069,9 +1071,10 @@ func (m *Model) composeKey(act Action, k Key) tea.Cmd {
 	}
 	// End: the thread to its newest message too (T§10); the cursor moves below
 	m.chatLatest(c, k)
-	if m.chatPanelDown(c, k) {
-		m.layoutCompose()
-		return nil
+	if k == (Key{Code: keyDown}) && c.area.value() == "" {
+		if cmd, ok := m.chatCardGo(c); ok {
+			return cmd
+		}
 	}
 	if m.chatRecall(c, field, k) {
 		m.layoutCompose()
@@ -1282,7 +1285,7 @@ func (m *Model) composeClick(x, y int) tea.Cmd {
 		return nil
 	}
 	if c.focus != chatPick { // the agent selector covers the thread and takes its own clicks
-		if cmd, ok := m.chatPanelClick(c, x, y); ok {
+		if cmd, ok := m.chatCardClick(c, x, y); ok {
 			return cmd
 		}
 	}
@@ -1542,6 +1545,9 @@ func (m Model) composeHints() []composeHint {
 		if b.Hint == "" || b.Act == ActChat && !m.closeHintOn(c) || ((b.Act == ActChatNext || b.Act == ActChatPrev || b.Act == ActChatPick) && c.kind != composeMessage) {
 			continue
 		}
+		if b.Act == ActChatReview && (c.kind != composeMessage || c.chat == nil || len(m.chatItems(c.chat)) == 0) {
+			continue
+		}
 		word := b.Hint
 		if b.Act == ActClose && mode == ModeCompose && c.kind == composeMessage {
 			word = m.chatEscWord()
@@ -1564,25 +1570,27 @@ func keyCap(keys string) string {
 	return strings.ToUpper(keys[:1]) + keys[1:]
 }
 
-// Esc's hint in Compose over the page: escClose, or escLater while a question is
-// shown, which Esc puts off first (beside the page none is shown in the chat). One width, so the footer's rows, which the
-// panel's room is measured from, do not depend on it.
-const escClose, escLater = "close", "later"
+// Esc's hint in Compose: what it does to the chat (chatEscWord), or escFold while
+// the card is drawn, which Esc folds first. The word is written in the other's
+// cells, so the footer's rows, which the card's room is measured from, do not depend
+// on it.
+const escClose, escFold = "close", "fold"
 
 // escHint writes Esc's hint in the drawn footer's rows. It is not
-// composeHints' to say: the panel is laid out from the footer's height.
+// composeHints' to say: the card is laid out from the footer's height.
 func (m Model) escHint(rows []Line) {
 	c := m.chatState()
 	if chatMode(c) != ModeCompose || c.at != nil {
 		return
 	}
-	if _, ok := m.chatPanelRect(c); !ok {
+	if _, ok := m.chatCardRect(c); !ok {
 		return
 	}
+	word := m.chatEscWord()
 	for _, l := range rows {
 		for i := 1; i < len(l); i++ {
-			if rest, ok := strings.CutPrefix(l[i].Text, " "+escClose); ok && l[i-1].Text == "Esc" { // rest: the gap after it, FitLine's
-				l[i].Text = " " + escLater + rest
+			if rest, ok := strings.CutPrefix(l[i].Text, " "+word); ok && l[i-1].Text == "Esc" { // rest: the gap after it, FitLine's
+				l[i].Text = " " + Fit(escFold, Width(word)) + rest
 			}
 		}
 	}

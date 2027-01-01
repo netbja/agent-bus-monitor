@@ -60,6 +60,10 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 	if m.afterMergeY(k) { // the end of a yes to merge just given (merge_y.go)
 		return nil
 	}
+	if m.afterCard(k) { // the end of an Enter on the chat's card (chat_card.go)
+		return nil
+	}
+	m.ui.keyPasted = m.cardInput(k.Code == keyUp || k.Code == keyDown || k.Code == keyLeft || k.Code == keyRight)
 	pre := m.composeInput() // a pending Enter or Tab becomes text first (compose_enter.go)
 	cmd := m.keyOn(k, msg)
 	return tea.Batch(pre, cmd)
@@ -135,6 +139,9 @@ func (m *Model) fieldEdit(k Key) bool {
 	case ActNone:
 	default:
 		return false
+	}
+	if k == (Key{Code: keyDown}) && c.area.value() == "" && c.chat != nil && len(m.chatItems(c.chat)) > 0 {
+		return false // it goes to the card, or opens its page
 	}
 	switch k.Code {
 	case keyRune:

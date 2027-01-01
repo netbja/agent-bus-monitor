@@ -6,9 +6,9 @@
 │  master ✉: review lot 1?                                                          │                   Mon 10-26 14:52                    │
 │  Done                                                                             │   please look at the plan                            │
 │                                                                                   │                                                      │
-│  For you 4  T  ? merges, coder  ◆ prompt foureyes  ◆ answer review lot 1?  ◆ promp│ ◆ review lot 1?                       0/2 answered   │
-│                                                                                   │   1. Merge lot 1 now?                                │
-│  In progress 0    Review 0    Merge 0    Blocked 0                                │   2. Tag a release?                                  │
+│  For you 4  T  ? merges, coder  ◆ prompt foureyes  ◆ answer review lot 1?  ◆ promp│                                                      │
+│                                                                                   │                                                      │
+│  In progress 0    Review 0    Merge 0    Blocked 0                                │                                                      │
 │──────────────── ─────────── ────────── ────────────                               │                                                      │
 │                                                                                   │                                                      │
 │  empty            empty       empty      empty                                    │                                                      │
@@ -27,14 +27,14 @@
 │                                                                                   │                                                      │
 │                                                                                   │                                                      │
 │                                                                                   │                                                      │
+│                                                                                   │                                                      │
 │                                                                                   │  see my ask                                          │
-│                                                                                   │ ◆ 4 pending · fourey…    Ctrl+R review · Ctrl+T next │
-│                                                                                   │ ──────────────────────────────────────────────────── │
-│                                                                                   │ ╭▸ WRITE ──────────────────────────────────────────╮ │
+│                                                                                   │ ▌ foureyes is stopped in its terminal         1 of 4 │
+│                                                                                   │ ▌   [ Open its terminal ]   [ Later ]                │
+│                                                                                   │ ╭─ Write ──────────────────────────────────────────╮ │
 │                                                                                   │ ┃ ❯ is anything left before I merge it?            │ │
 │                                                                                   │ ┃                                                  │ │
-│                                                                                   │ ╰──────────────────────────────────────────────────╯ │
-│▸ Queue  0 waiting · 1 other open · 0 requested   Q or click                       │ Ctrl+S send   Enter new line   Ctrl+A agent          │
-╰───────────────────────────────────────────────────────────────────────────────────│ Tab focus   Ctrl+R review   Esc close                │
-›                                                                                   │ Ctrl+O context   Ctrl+N mode                  1 line │
+│▸ Queue  0 waiting · 1 other open · 0 requested   Q or click                       │ ╰──────────────────────────────────────────────────╯ │
+╰───────────────────────────────────────────────────────────────────────────────────│ Ctrl+S send   Enter new line   ↓ decide              │
+›                                                                                   │ Tab messages   Esc fold                       1 line │
                                                                                     ╰──────────────────────────────────────────────────────╯

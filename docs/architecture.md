@@ -456,8 +456,8 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   its badge and reminder subset; a plan task waiting for the person is an item of its own (`rankPlan`, `planItems`:
   counted in the title and badge, Enter opens its page with the Action row, also from the reminder; it stays a standing
   decision in the badge and the reminder until master records it done, even one with no `after`). For you is a line over the
-  Board's columns (`foryou_line.go`, redesign plan §4.1), no panel and no column: its entries are the open cards of master's chat
-  (`chat_inbox.go`, `inboxOpen`), `boardModel.forYouCount` is the one count the header (`inboxStrip`), the projects page and the calm
+  Board's columns (`foryou_line.go`, redesign plan §4.1), no panel and no column: its entries are the items of the card in master's chat
+  (`chat_card.go` draws and presses it, `chat_inbox.go` `inboxOpen` lists them), `boardModel.forYouCount` is the one count the header (`inboxStrip`), the projects page and the calm
   screen show, a card with an entry is placed by `boardCard.entryPlace`, and `T` or a click goes to an entry (`youGo`): its card, else the chat at it; its keys are `ModeShell` (the panel table with the shell's tabs)
   and its clicks hit-test `shellLayout` (`tea_update.go`); Enter expands an Activity or For you line
   in place (`tea_expand.go`; A12: `▼` in the gutter, the text under the message column behind a
@@ -581,7 +581,7 @@ CLI or the screen, no mission runner, `os/exec` only in the listed files, only t
   local cache (`read`, only ids still retained), never on the bus; nothing older than `last_visit`
   is marked; the header counts `✉ N unread`, `✉ N` below the wide tier. A report is read once its
   last row was on screen in the open chat for 2 s and the person then pressed a key or clicked there (`chat_read.go`; never
-  one with `needs`), once unfolded in the chat (`chatToggle`), its page opened, or `m`; folded on screen it stays unread. The line
+  one with `needs`), once unfolded in the chat (`chatToggle`, not one with `needs`: its card's button, `chat_card.go`), its page opened, or `m`; folded on screen it stays unread. The line
   and the compose window share one `@` completion (`recipientCompletions`, `completionNames`: the
   @all targets, plus dormant agents while `a` is on); in the compose window Tab on a text that is
   only `@prefix` makes it the recipient, but the text is never read as a recipient at send time.

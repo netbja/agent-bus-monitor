@@ -23,13 +23,14 @@ const (
 	retryCompose                   // the compose window's Ctrl+S (a message or a free answer)
 	retryAnswer                    // an ask's option, by key or click
 	retryCleanup                   // the cleanup table's rows, or its directive (cleanup.go)
-	retryDecision                  // the chat's question panel: Enter on its selected option (chat-v3-plan §2.3)
+	retryDecision                  // the chat's card: its option pressed (chat_card.go)
 )
 
 type pauseRetry struct {
 	kind retryKind
-	opt  int // retryAnswer: the option
+	opt  int // retryAnswer, retryDecision: the option
 	// retryCleanup: the ask, its rows and the option; no ask, the directive.
+	// retryDecision: the card (chatCard.id).
 	ask    string
 	qids   []string
 	choice string
@@ -130,11 +131,7 @@ func (m *Model) replay(r pauseRetry) tea.Cmd {
 		}
 		return m.askCleanup()
 	case retryDecision:
-		if c := m.ui.compose; c != nil && c.chat != nil && c.focus == chatDecision {
-			if q, ok := m.chatDecisionQuestion(c.chat); ok {
-				return m.chatDecisionAnswer(c, q)
-			}
-		}
+		return m.cardRetry(r.ask, r.opt)
 	}
 	return nil
 }

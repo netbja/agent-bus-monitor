@@ -2,7 +2,6 @@ package main
 
 import (
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -11,11 +10,8 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
-// board-plan K5b (busmon-future §8.4), chat-v3-plan C4: Ctrl+R gives the
-// newest pending question's card the keyboard (Decision); the composer's
-// text is always a message. Decision's own tests are in
-// chat_decision_test.go (the digit, Enter, o, Esc, typed-proof asks, a
-// question answered elsewhere, a refused answer).
+// The composer's text is always a message, whatever waits on the card over it. The
+// card's keys are in chat_decision_test.go.
 
 // answerChat is the chat with agent, input.enter_sends on, asks the
 // snapshot's, the fixture's pause lifted.
@@ -53,7 +49,7 @@ func fireAnswer(t *testing.T, m Model, cmds []tea.Cmd) Model {
 	for _, c := range cmds {
 		for _, msg := range runAll(t, c, 200*time.Millisecond) {
 			switch msg.(type) {
-			case deferTickMsg, runTickMsg, sendResultMsg, answerMsg, cleanupAskedMsg:
+			case deferTickMsg, runTickMsg, cardTick, sendResultMsg, answerMsg, cleanupAskedMsg:
 				next, more := m.Update(msg)
 				m = fireAnswer(t, next.(Model), []tea.Cmd{more})
 			}
@@ -66,35 +62,6 @@ func sentOf(fw *fakeWriter) []string {
 	fw.mu.Lock()
 	defer fw.mu.Unlock()
 	return slices.Clone(fw.sent)
-}
-
-// Enter on an empty input acts on nothing; Ctrl+R gives the newest
-// question's card the keyboard (chat-v3-plan §1.3, C3, C4).
-func TestChatCtrlRDecidesTheNewestQuestion(t *testing.T) {
-	now := time.Now()
-	older := chatAsk("a1", "coder", now.Add(-10*time.Minute), "the older one?")
-	newer := chatAsk("a2", "coder", now.Add(-2*time.Minute), "the newer one?")
-	newer.Questions[0].Options[1].Description = "every row"
-	fw := &fakeWriter{}
-	m := answerChat(t, fw, "coder", older, newer)
-	m = enter(t, m, "")
-	if m.ui.compose.focus != chatCompose || !strings.Contains(m.ui.flash, "Ctrl+R") {
-		t.Fatalf("enter on an empty input acted (flash %q, state %v)", m.ui.flash, m.ui.compose.focus)
-	}
-	m = keys(t, m, kCtrlR)
-	if c := m.ui.compose; c.focus != chatDecision || c.chat.decide != "a2\x00qa" {
-		t.Fatalf("Ctrl+R: state %v on %q, want Decision on the newer question", c.focus, c.chat.decide)
-	}
-	pane := strings.Join(paneText(m), "\n")
-	q := strings.Index(pane, "the newer one?")
-	o1 := strings.Index(pane, GlyphPrompt+" 1. Sample of 60")
-	o2 := strings.Index(pane[max(0, o1):], "2. All 253")
-	if q < 0 || o1 < q || o2 < 0 || !strings.Contains(pane, "every row") {
-		t.Fatalf("the newer question's card, its selection on the recommended option:\n%s", pane)
-	}
-	if len(sentOf(fw)) != 0 {
-		t.Fatalf("sent %q", sentOf(fw))
-	}
 }
 
 // A text is a message, its question's card drawn beside it (acceptance 11).
@@ -114,34 +81,5 @@ func TestChatEmptyEnterWithoutQuestion(t *testing.T) {
 	m := enter(t, answerChat(t, fw, "coder"), "")
 	if m.ui.flash != "nothing to send" || len(sentOf(fw)) != 0 {
 		t.Fatalf("flash %q sent %q", m.ui.flash, sentOf(fw))
-	}
-}
-
-// The panel is the newest pending question's and says what Ctrl+R does to it,
-// once; the hint gives way to Decision's once the panel has the keyboard.
-func TestChatNewestQuestionSaysWhatCtrlRDoes(t *testing.T) {
-	now := time.Now()
-	older := chatAsk("a1", "coder", now.Add(-10*time.Minute), "the older one?")
-	install := chatAsk("ai", "coder", now.Add(-time.Minute), "install code-intel?")
-	install.Questions[0].ID = "codeintel-" + strings.Repeat("a", 16)
-	for _, c := range []struct {
-		name string
-		ask  bus.Ask
-		hint string
-	}{
-		{"options", chatAsk("a2", "coder", now.Add(-2*time.Minute), "the newer one?"), GlyphDownArrow + "/Ctrl+R choose"},
-		{"typed proof", install, "Ctrl+R its ask page"},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			m := answerChat(t, &fakeWriter{}, "coder", older, c.ask)
-			pane := strings.Join(paneText(m), "\n")
-			if strings.Count(pane, c.hint) != 1 || strings.Index(pane, c.hint) < strings.LastIndex(pane, c.ask.Questions[0].Question) {
-				t.Fatalf("want %q once, under the newest question:\n%s", c.hint, pane)
-			}
-		})
-	}
-	m := keys(t, answerChat(t, &fakeWriter{}, "coder", chatAsk("a2", "coder", now.Add(-2*time.Minute), "the newer one?")), kCtrlR)
-	if pane := strings.Join(paneText(m), "\n"); strings.Contains(pane, "Ctrl+R choose") || !strings.Contains(pane, "Enter/click answer") {
-		t.Fatalf("Decision holds the card: its hint, not Ctrl+R's:\n%s", pane)
 	}
 }

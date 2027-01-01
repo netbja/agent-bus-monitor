@@ -44,12 +44,17 @@ func (m Model) chatPane() Rect {
 // composer's box and its text (2 lines, growing to 6: redesign plan §4.3), the footer's rows under it. Between the header's rule and the
 // footer, a pane too short for a thread row, its rule and the box has the
 // text alone (ruleY -1, no thread, no box). A card's chip takes the row
-// above the box (§7), when the text keeps a row. Master's pending line takes
-// the thread's last row, above the rule (chat v2.1 §3); in a pane too short
-// for the thread, the row above the chip. The question panel is between the
-// pending line and the rule, and leaves the thread chatPanelThread rows. The
-// agent's status takes the row under the thread.
+// above the box (§7), when the text keeps a row. The card of what waits
+// (chat_card.go) is right above the box, in place of the rule, and leaves the thread chatCardThread rows;
+// folded or with no room, its one line takes that place, or in a pane too short for
+// the thread the row above the chip. The agent's status takes the row under the thread.
 func (m *Model) chatZones(c *composeState) (f, thread Rect, ruleY int, input Rect) {
+	f, thread, ruleY, input, _ = m.chatZonesCard(c)
+	return
+}
+
+// chatZonesCard is chatZones with the card's height, 0 when it is not drawn.
+func (m *Model) chatZonesCard(c *composeState) (f, thread Rect, ruleY int, input Rect, card int) {
 	f = m.chatPane()
 	iw, tw := max(1, f.W-4), chatTextW(f)
 	avail := max(1, f.H-4-m.chatFootN()) // from under the header's rule to above the footer
@@ -58,38 +63,31 @@ func (m *Model) chatZones(c *composeState) (f, thread Rect, ruleY int, input Rec
 	if cardChipOn(c) && avail >= 2 {
 		chip = 1
 	}
+	card = len(m.chatCardRows(c, iw, avail-(inH+3+chip)-chatCardThread)) // the box's two borders, the status
 	band := 0
-	if m.chatBandOn(c) {
+	if card == 0 && c.chat != nil && len(m.chatItems(c.chat)) > 0 {
 		band = 1
 	}
 	if avail < inH+5+chip+band { // the box's two borders, the rule, the status, one thread row
-		if band == 1 && avail >= 2+chip { // the pending line, above the chip
+		if band == 1 && avail >= 2+chip { // the folded card, above the chip
 			chip++
 		}
 		inH = min(inH, avail-chip)
-		return f, Rect{f.X + 2, f.Y + chatTop, iw, 0}, -1, Rect{f.X + 6, f.Y + chatTop + chip, tw, inH}
+		return f, Rect{f.X + 2, f.Y + chatTop, iw, 0}, -1, Rect{f.X + 6, f.Y + chatTop + chip, tw, inH}, 0
 	}
 	input = Rect{f.X + 6, f.Y + f.H - 2 - m.chatFootN() - inH, tw, inH}
 	ruleY = input.Y - 2 - chip
-	panel := len(m.chatPanel(c, iw, avail-(inH+4+chip+band)-chatPanelThread))
-	thread = Rect{f.X + 2, f.Y + chatTop, iw, max(0, ruleY-panel-band-1-(f.Y+chatTop))}
-	return f, thread, ruleY, input
+	thread = Rect{f.X + 2, f.Y + chatTop, iw, max(0, ruleY-max(0, card-1)-band-1-(f.Y+chatTop))} // the card's last row is the rule's
+	return f, thread, ruleY, input, card
 }
 
-// chatPanelThread is what the question panel leaves of the thread.
-const chatPanelThread = 4
+// chatCardThread is what the card leaves of the thread.
+const chatCardThread = 4
 
-// chatPanelH is the question panel's height, 0 when it is not drawn.
-func (m *Model) chatPanelH(c *composeState) int {
-	_, tr, ruleY, _ := m.chatZones(c)
-	if ruleY < 0 {
-		return 0
-	}
-	h := ruleY - 1 - tr.Y - tr.H // the agent's status is under the thread
-	if m.chatBandOn(c) {
-		h--
-	}
-	return max(0, h)
+// chatCardH is the card's height, 0 when it is folded or not drawn.
+func (m *Model) chatCardH(c *composeState) int {
+	_, _, _, _, h := m.chatZonesCard(c)
+	return h
 }
 
 // chatTop is the thread's first row in the pane: under its top border, the
@@ -124,17 +122,17 @@ func (m *Model) chatChipRow(c *composeState) (Rect, bool) {
 	return Rect{f.X + 2, y, max(1, f.W-4), 1}, true
 }
 
-// chatBandRow is master's pending line's row (chat v2.1 §3): right above
-// the question panel or the rule, under the thread; in a pane too short for the thread,
-// above the card chip, else where the chip goes; ok false when there is none
-// or no room for it (chatZones).
+// chatBandRow is the folded card's row: right above the rule, under the thread;
+// in a pane too short for the thread, above the card chip, else where the chip
+// goes; ok false when nothing waits, the card is drawn, or there is no room
+// for the row (chatZones).
 func (m *Model) chatBandRow(c *composeState) (Rect, bool) {
 	f, _, ruleY, in := m.chatZones(c)
-	if !m.chatBandOn(c) {
+	if c.chat == nil || m.chatCardH(c) > 0 || len(m.chatItems(c.chat)) == 0 {
 		return Rect{}, false
 	}
 	if ruleY >= 0 {
-		return Rect{f.X + 2, ruleY - 1 - m.chatPanelH(c), max(1, f.W-4), 1}, true
+		return Rect{f.X + 2, ruleY - 1, max(1, f.W-4), 1}, true
 	}
 	y := in.Y - 1
 	if _, ok := m.chatChipRow(c); ok {
@@ -174,19 +172,10 @@ func (m *Model) chatLayout(c *composeState) {
 	if ch == nil {
 		return
 	}
-	if q, _, ok := m.chatPanelQuestion(c); !ok || m.chatPanelH(c) == 0 { // none, or no room for it: not seen, so its clicks are not armed
-		ch.panelKey = ""
-	} else if q.key() != ch.panelKey {
-		ch.panelKey, ch.panelAt = q.key(), inputClock()
-	}
-	_, tr, _, _ := m.chatZones(c)
+	m.chatCardSync(c)
+	f, tr, _, _ := m.chatZones(c)
 	if sig := fmt.Sprint(m.chatWide(), m.chatHidden(ch)) + m.chatAskSig(ch) + m.inboxSig(ch); sig != ch.askSig { // a question asked or answered since the rows were drawn, or an inbox card
 		ch.askSig, ch.dirty = sig, true
-		if c.focus == chatDecision { // the question Decision held was answered or closed elsewhere: it leaves, nothing sent
-			if _, ok := m.chatDecisionQuestion(ch); !ok {
-				c.focus, ch.decide, ch.pick, ch.sel = chatCompose, "", 0, ""
-			}
-		}
 	}
 	moved := ch.back != ch.laidBack // a key or a new message moved the thread since the last layout
 	relaid := ch.dirty || ch.rowsW != tr.W
@@ -218,13 +207,11 @@ func (m *Model) chatLayout(c *composeState) {
 			}
 		}
 	}
-	if p := m.chatPanelH(c); p != ch.laidPanel { // the panel came, went or grew: scrolled up, the first row shown stays where it is
-		if ch.back > 0 {
-			ch.back = max(0, ch.back+p-ch.laidPanel)
-			ch.anchor, ch.anchorOff = "", 0 // the last row shown is another one now: the next relayout reads it from back
-		}
-		ch.laidPanel = p
+	if f == ch.laidPane && tr.H != ch.laidH && ch.back > 0 { // the card, its keys or the input took or gave rows: scrolled up, the first row shown stays where it is
+		ch.back = max(0, ch.back+ch.laidH-tr.H)
+		ch.anchor, ch.anchorOff = "", 0 // the last row shown is another one now: the next relayout reads it from back
 	}
+	ch.laidPane, ch.laidH = f, tr.H
 	ch.back = min(ch.back, max(0, len(ch.rows)-tr.H))
 	switch {
 	case ch.back == 0: // the anchor stays: only the person's own move to the bottom drops it (chatBottom)
@@ -236,8 +223,7 @@ func (m *Model) chatLayout(c *composeState) {
 	ch.laidBack = ch.back
 }
 
-// drawChat draws the pane: the header and its rule, the thread, the pending
-// line, the question panel, the rule (new messages below), the input, the
+// drawChat draws the pane: the header and its rule, the thread, the card, the rule (new messages below), the input, the
 // agent's status and the hints. Without the keyboard its frame is dim.
 func (m Model) drawChat(g *grid, c *composeState) {
 	typing := m.ui.compose == c
@@ -289,14 +275,18 @@ func (m Model) drawChat(g *grid, c *composeState) {
 	}
 	drawLine(g, chatCloseX(f)-1, f.Y+1, 2, Line{{Text: " "}, {Text: GlyphRemove, Role: RoleMuted}}, false)
 	if ruleY >= 0 {
+		if c.chat != nil {
+			doing := m.chatDoing(c.chat.agent, f.W-4)
+			if m.chatCardH(c) > 0 { // no rule to say it on
+				doing = rowRight(doing, rule, f.W-4)
+			}
+			drawLine(g, f.X+2, tr.Y+tr.H, f.W-4, doing, false)
+		}
 		line := Line{{Text: strings.Repeat("─", max(0, f.W-4-rule.Width())), Role: RoleLine}}
 		drawLine(g, f.X+2, ruleY, f.W-4, append(rule, line...), false)
-		if c.chat != nil {
-			drawLine(g, f.X+2, tr.Y+tr.H, f.W-4, m.chatDoing(c.chat.agent, f.W-4), false)
-		}
 	}
-	if r, ok := m.chatPanelRect(c); ok {
-		for i, p := range m.chatPanel(c, r.W, r.H) {
+	if r, ok := m.chatCardRect(c); ok {
+		for i, p := range m.chatCardRows(c, r.W, r.H) {
 			if r.Y+i == hover {
 				p.line = selectedLine(p.line, r.W)
 			}
@@ -308,7 +298,7 @@ func (m Model) drawChat(g *grid, c *composeState) {
 		drawLine(g, r.X, r.Y, r.W, l, false)
 	}
 	if r, ok := m.chatBandRow(c); ok {
-		drawLine(g, r.X, r.Y, r.W, m.inboxPending(c.chat, r.W), false)
+		drawLine(g, r.X, r.Y, r.W, m.chatFoldedLine(c, r.W), false)
 	}
 	m.drawComposerBox(g, c, f, in, ruleY >= 0)
 	m.drawComposeInput(g, c, in)
@@ -404,12 +394,12 @@ func chatModeLabel(mode string) string {
 func (m Model) drawComposerBox(g *grid, c *composeState, f, in Rect, boxed bool) {
 	x, w := f.X+2, max(1, f.W-4)
 	on := m.chatInputOn(c)
-	word, bar, prompt := "", Seg{Text: GlyphChatBar, Role: RoleLine}, Seg{Text: GlyphChatPrompt, Role: RoleDim}
+	bar, prompt := Seg{Text: GlyphChatBar, Role: RoleLine}, Seg{Text: GlyphChatPrompt, Role: RoleDim}
 	if on {
-		word, bar, prompt = "WRITE", Seg{Text: GlyphChatBarOn, Role: RoleOK}, Seg{Text: GlyphChatPrompt, Role: RoleOK, Bold: true}
+		bar, prompt = Seg{Text: GlyphChatBarOn, Role: RoleOK}, Seg{Text: GlyphChatPrompt, Role: RoleOK, Bold: true}
 	}
 	if boxed {
-		top := append(Line{{Text: glyphTopLeft, Role: RoleLine}}, paneTitle(word, "Write", max(0, w-2))...)
+		top := append(Line{{Text: glyphTopLeft, Role: RoleLine}}, paneTitle("", "Write", max(0, w-2))...)
 		drawLine(g, x, in.Y-1, w, append(top, Seg{Text: glyphTopRight, Role: RoleLine}), false)
 		mid := strings.Repeat(glyphHorizontal, max(0, w-2))
 		drawLine(g, x, in.Y+in.H, w, Line{{Text: glyphBottomLeft + mid + glyphBottomRight, Role: RoleLine}}, false)

@@ -6,23 +6,23 @@
 │                                                                                                             ││                Mon 10-26 14:52                │
 │  For you 1  T  ◆ read B1 merged                                                                             ││   please look at the plan                     │
 │                                                                                                             ││                                               │
-│  In progress 0    Review 0    Merge 0    Blocked 0                                                          ││ ✓ resumed 15:04                             ┃ │
-│──────────────── ─────────── ────────── ────────────                                                         ││   wait · foureyes                             │
-│                                                                                                             ││                                               │
-│  empty            empty       empty      empty                                                              ││ ✓ resolved 15:04                            ┃ │
-│                                                                                                             ││   ask · master · review lot 1?                │
-│                                                                                                             ││                                               │
-│                                                                                                             ││ ✓ resumed 15:04                             ┃ │
-│                                                                                                             ││   wait · sentinel                             │
-│                                                                                                             ││                                               │
-│                                                                                                             ││┃  B1 merged                                   │
-│                                                                                                             ││┃                                              │
+│  In progress 0    Review 0    Merge 0    Blocked 0                                                          ││┃  B1 merged                                   │
+│──────────────── ─────────── ────────── ────────────                                                         ││┃                                              │
 │                                                                                                             ││┃  Board v3 B1 merged into dev                 │
-│                                                                                                             ││┃                                              │
+│  empty            empty       empty      empty                                                              ││┃                                              │
 │                                                                                                             ││┃  see #1230                                   │
 │                                                                                                             ││                                               │
-│                                                                                                             ││ ✓ resolved 15:04                            ┃ │
-│                                                                                                             ││   gate · coder · look at b1                   │
+│                                                                                                             ││                                               │
+│                                                                                                             ││                                               │
+│                                                                                                             ││                                               │
+│                                                                                                             ││                                               │
+│                                                                                                             ││                                               │
+│                                                                                                             ││                                               │
+│                                                                                                             ││                                               │
+│                                                                                                             ││                                               │
+│                                                                                                             ││                                               │
+│                                                                                                             ││                                               │
+│                                                                                                             ││                                               │
 │                                                                                                             ││                                               │
 │                                                                                                             ││                                               │
 │                                                                                                             ││                                               │
@@ -34,8 +34,8 @@
 │                                                                                                             ││                                               │
 │                                                                                                             ││                                               │
 │                                                                                                             ││  ● ● ●  working · 0s                          │
-│                                                                                                             ││ ◆ 1 pending report · master    Ctrl+R review  │
-│                                                                                                             ││ ───────────────────────────────────────────── │
+│                                                                                                             ││ ▌ B1 merged                                   │
+│                                                                                                             ││ ▌   [ I have read it ]   [ Later ]            │
 │                                                                                                             ││ ╭─ Write ───────────────────────────────────╮ │
 │                                                                                                             ││ │ ❯ Send a directive to @master…            │ │
 │                                                                                                             ││ │                                           │ │

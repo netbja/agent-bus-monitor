@@ -207,16 +207,17 @@ KEYS
   Ctrl+S               send
   Enter                a new line: Alt+Enter and Ctrl+J always, Enter too while input.enter_sends is off
   Ctrl+A               the agent selector: the team with each agent's state and unread, then @all; type to filter, Enter switches to that agent's own draft, Esc keeps this one (a click on the header's agent name opens it too); a text that is only @prefix is its filter
-  tab                  the chat's next state: Compose, History (the newest message selected), the focused pending card (a report is selected, a question's panel takes the keyboard), Compose; never another agent
-  shift-tab            the chat's state before (tab the next)
-  Ctrl+R               review the focused pending item in the chat: a report is selected in the messages, a question's panel takes the keyboard (Decision; down on an empty input too), any other card opens its page (the chat comes back after)
-  Ctrl+T               the next pending item, its question shown above the input; after the open-question hint: answer in its question panel
+  ↓                    on an empty input: go to the card of what waits for you, over the input (unfolded first; with no room for it, its page opens)
+  tab                  the chat's next place: the input, the messages (the newest selected), the card of what waits for you, the input; never another agent
+  shift-tab            the chat's place before (tab the next): from the input, the card, a draft kept
+  Ctrl+R               go to the card of what waits for you, as down on an empty input, also with a draft
+  Ctrl+T               the same as ctrl+r; after the open-question hint: answer in its question panel
   Ctrl+V               paste the clipboard's image (saved 0600 under the cache's agentbus/attachments, its path inserted once; nothing uploaded), else its text (speech-to-text tools paste this way)
   Ctrl+Z               undo the last edit: a paste whole, a run of typing or of deleting (until the window closes)
   Ctrl+Y               redo what undo took back (also ctrl+shift+z where the terminal tells it apart)
   Ctrl+L               empty the text you are writing, a pasted block or an image's path included (ctrl+z brings it back); the thread, the recipient, the mode and an attached row stay, nothing is sent
-  esc                  put off the question shown above the input; with none, close the window, the draft kept (beside the page the chat stays: the keyboard goes to the page)
-  Esc Esc              close the chat, the draft kept: two Esc within half a second, the first acting at once (one that closes a list, clears a selection or puts a question off does not count)
+  esc                  fold the card of what waits for you (it still waits); with none, or folded, close the window, the draft kept (beside the page the chat stays: the keyboard goes to the page)
+  Esc Esc              close the chat, the draft kept: two Esc within half a second, the first acting at once (one that closes a list, or clears a selection does not count)
   Ctrl+O               attach the row selected under the window as a chip; only its id is sent (compose.context_key; backspace at the text's start removes it)
   Ctrl+N               the message's mode: directive, question (an answer only, no work), or note (read at the next wake, no task)
   shift+↑↓←→ home end  select text: del or backspace removes it, typing replaces it, esc or a plain move clears it
@@ -231,25 +232,24 @@ KEYS
   ^C                   quit (everywhere)
   the chat's history (a message selected)
   ↑↓                   the message before or after; the header says who wrote it and when
-  enter                a long message unfolds or folds (unfolding a report reads it), a report opens its page (it marks it read), an open question's panel takes the keyboard
+  enter                a long message unfolds or folds (unfolding a report that asks nothing reads it), a report opens its page (it marks it read), a question still open gives its card the keyboard
   y                    copy the message, as it was written
   R                    the reply, prefilled, into the composer when it is empty; a draft is kept
-  m                    mark a report read (unfolding it does; so does a key or a click in the chat once its end was shown 2 s, unless it needs something from you)
+  m                    mark a report read (unfolding one that asks nothing does; so does a key or a click in the chat once its end was shown 2 s, unless it needs something from you)
   esc                  back to the composer, its draft as it was
-  Esc Esc              close the chat, the draft kept: two Esc within half a second, the first acting at once (one that closes a list, clears a selection or puts a question off does not count)
+  Esc Esc              close the chat, the draft kept: two Esc within half a second, the first acting at once (one that closes a list, or clears a selection does not count)
   c                    close the chat, the draft kept (in the input it is a letter)
-  tab                  the chat's next state (Compose, History, the pending card); shift-tab the one before
-  shift-tab            the chat's state before (tab the next)
+  tab                  the chat's next place: the card of what waits for you, or the input; shift-tab the one before
+  shift-tab            the chat's place before (tab the next)
   ^C                   quit (everywhere)
   the chat's decision (an ask's card)
-  ↑↓                   the option above or below
+  ← →                  the button before or after; they stop at the ends (up and down too)
   1-9                  select the option of that number; it is never sent before Enter
-  enter                answer with the selected option (a question without options: your own words; a typed-proof one: its page)
-  o                    a free answer in the answer window, its draft kept per question; the chat comes back after
-  Ctrl+T               the next open question, its panel keeping the keyboard; nothing sent
-  esc                  put the question off: its panel hides, nothing sent; it stays pending, and Ctrl+R brings it back
-  tab                  the chat's next state (Compose, History, the pending card); shift-tab the one before; nothing sent
-  shift-tab            the chat's state before (tab the next)
+  enter                press the selected button: one press alone, on a card that has been there half a second. Later sends nothing and shows the next thing
+  esc                  back to the input, the card kept; esc there folds it (a letter goes back too, and is typed)
+  Esc Esc              close the chat, the draft kept: two Esc within half a second, the first acting at once (one that closes a list, or clears a selection does not count)
+  tab                  the input; shift-tab the messages; nothing sent
+  shift-tab            the messages (tab the input)
   ^C                   quit (everywhere)
   the chat's agent selector (Ctrl+A)
   ↑↓                   the agent before or after

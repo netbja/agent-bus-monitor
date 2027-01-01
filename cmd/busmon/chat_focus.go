@@ -20,8 +20,6 @@ func (m Model) chatThreadWord(c *composeState) string {
 		return ""
 	}
 	switch c.focus {
-	case chatDecision:
-		return "QUESTION"
 	case chatPick:
 		return "AGENTS"
 	}
@@ -44,7 +42,7 @@ func paneTitle(word, idle string, w int) Line {
 
 // drawThreadTitle draws the messages' title on the rule under the header of
 // the chat in f, and the bar at the left of what has the keyboard there: the
-// question's panel, else the thread's rows tr.
+// agent selector, over the thread's rows tr.
 func (m *Model) drawThreadTitle(g *grid, c *composeState, f, tr Rect) {
 	word := m.chatThreadWord(c)
 	if word == "" {
@@ -53,9 +51,6 @@ func (m *Model) drawThreadTitle(g *grid, c *composeState, f, tr Rect) {
 		return
 	}
 	drawLine(g, f.X+2, f.Y+2, f.W-4, paneTitle(word, "", f.W-4), false)
-	if r, ok := m.chatPanelRect(c); ok && c.focus == chatDecision {
-		tr = r
-	}
 	for y := tr.Y; y < tr.Y+tr.H; y++ {
 		drawLine(g, f.X+1, y, 1, Line{{Text: GlyphChatBarOn, Role: RoleOK}}, false)
 	}

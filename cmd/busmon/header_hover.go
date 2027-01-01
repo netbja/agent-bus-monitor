@@ -132,7 +132,7 @@ func (m *Model) hoverMove(ms tea.Mouse) (bool, tea.Cmd) {
 
 // chatHoverRow is the screen row of the chat a click under the pointer acts
 // on, highlighted (D§PR8): a report, a long message, an open question or an
-// option of the panel. -1 for none, and while anything is over the chat.
+// option of the card. -1 for none, and while anything is over the chat.
 func (m *Model) chatHoverRow() int {
 	c := m.chatState()
 	x, y := m.ui.pointer[0], m.ui.pointer[1]
@@ -145,8 +145,10 @@ func (m *Model) chatHoverRow() int {
 	if i := m.chatRowAt(c, y); i >= 0 && c.chat.kinds[i] == rowHot {
 		return y
 	}
-	if r, ok := m.chatPanelRect(c); ok && r.contains(x, y) && m.chatPanel(c, r.W, r.H)[y-r.Y].opt >= 0 {
-		return y
+	if d, ok := m.chatCardOf(c); ok {
+		if i, _ := m.cardButtonAt(c, x, y); i >= 0 && d.buttons[i].act == cardOption {
+			return y
+		}
 	}
 	return -1
 }

@@ -66,7 +66,7 @@ func openCleanupIn(t *testing.T, m Model, past func(time.Duration)) Model {
 	if m.ui.cleanup == nil || !strings.Contains(screen(m), "Cleanup") {
 		t.Fatalf("/cleanup opened nothing:\n%s", screen(m))
 	}
-	past(panelArm)
+	past(cardArm)
 	return m
 }
 
@@ -191,7 +191,7 @@ func TestCleanupProposed(t *testing.T) {
 	}
 }
 
-// Both items open the overlay, by Ctrl+R in the chat T opens at the item, and in
+// Both items open the overlay, by Open in the chat T opens at the item, and in
 // the chat, which comes back after; none of it sends anything.
 func TestCleanupItemsOpenTheOverlay(t *testing.T) {
 	for _, c := range []struct {
@@ -202,17 +202,17 @@ func TestCleanupItemsOpenTheOverlay(t *testing.T) {
 		{"ask:a1", "ask:a1", "row-0", []bus.Ask{cleanupAskOf("a1", 3)}},
 	} {
 		for name, open := range map[string]func(Model) Model{
-			"T, ctrl+r": func(m Model) Model {
+			"T, open": func(m Model) Model {
 				for range len(m.inboxOpen()) { // its entry has no card: the chat at it
 					m = keys(t, closeChat(t, m), '1', 'T')
-					if cp := m.ui.compose; cp != nil && cp.chat != nil && inboxFocus(cp.chat, m.inboxOpen()) == c.item {
-						return keys(t, m, kCtrlR)
+					if cp := m.ui.compose; cp != nil && cp.chat != nil && shownItem(m) == c.item {
+						return pressFirst(t, m)
 					}
 				}
 				t.Fatalf("T never went to %s: %+v", c.item, m.inboxOpen())
 				return m
 			},
-			"ctrl+r": func(m Model) Model { return keys(t, inboxFocusOn(t, openChat(t, m, "master"), c.item), kCtrlR) },
+			"open": func(m Model) Model { return pressFirst(t, inboxFocusOn(t, openChat(t, m, "master"), c.item)) },
 		} {
 			fw := &fakeWriter{}
 			m, _ := cleanupShell(t, 150, 45, fw, cleanupFixture(t, 11, c.asks...))
@@ -246,9 +246,9 @@ func TestCleanupAsksMasterOnce(t *testing.T) {
 		if m = decidePress(t, m, kEnter); len(sentOf(fw)) != 0 || !strings.Contains(m.ui.flash, "press again") {
 			t.Fatalf("Enter at once: sent %q, says %q", sentOf(fw), m.ui.flash)
 		}
-		past(panelArm - time.Millisecond)
+		past(cardArm - time.Millisecond)
 	}
-	past(panelArm)
+	past(cardArm)
 	m = decidePress(t, m, kEnter)
 	sent := sentOf(fw)
 	if len(sent) != 1 || !strings.Contains(sent[0], "master") || !strings.Contains(sent[0], cleanupDirective+"12 items qualify: 12 blocked over 48 h") {
@@ -276,12 +276,12 @@ func TestCleanupAnswersRowByRow(t *testing.T) {
 	m = openCleanupIn(t, m, past)
 	m = decidePress(t, m, 'y')
 	for range 4 { // y held: the next row is not read yet
-		past(panelArm - time.Millisecond)
+		past(cardArm - time.Millisecond)
 		if m = decidePress(t, m, 'y'); len(sentOf(fw)) != 1 || !strings.Contains(m.ui.flash, "press again") {
 			t.Fatalf("y held: sent %q, says %q", sentOf(fw), m.ui.flash)
 		}
 	}
-	past(panelArm)
+	past(cardArm)
 	m = decidePress(t, m, 'n')
 	m = keys(t, m, 'e')
 	if c := m.ui.compose; c == nil || c.kind != composeAnswer || c.qid != "cleanup-r2" || strings.Contains(screen(m), "row-0") {
@@ -504,7 +504,7 @@ func TestCleanupFromTheChatComesBackToIt(t *testing.T) {
 	m, _ := cleanupShell(t, 150, 45, &fakeWriter{}, cleanupFixture(t, 0, cleanupAskOf("a1", 2)))
 	m = typeText(t, openChat(t, m, "master"), "my draft")
 	chat := m.ui.compose
-	m = keys(t, m, kCtrlR, 'e')
+	m = keys(t, pressFirst(t, m), 'e')
 	if m.ui.compose == nil || m.ui.compose.kind != composeAnswer {
 		t.Fatalf("e: no answer window:\n%s", screen(m))
 	}
@@ -534,7 +534,7 @@ func TestCleanupRowMustBeWholeNow(t *testing.T) {
 		if m = decidePress(t, m, k); len(sentOf(fw)) != 0 || !strings.Contains(m.ui.flash, "press again") {
 			t.Errorf("%c at once after it grew: sent %q, says %q", k, sentOf(fw), m.ui.flash)
 		}
-		past(panelArm)
+		past(cardArm)
 		if m = decidePress(t, m, k); len(sentOf(fw)) != 1 {
 			t.Errorf("%c once read: sent %q", k, sentOf(fw))
 		}
@@ -605,7 +605,7 @@ func TestCleanupHiddenTableTakesNoKey(t *testing.T) {
 			if m = decidePress(t, sized(t, m, 80, 45), 'y'); len(sentOf(fw)) != 0 {
 				t.Errorf("y as soon as it is back from %v: sent %q", sz, sentOf(fw))
 			}
-			past(panelArm)
+			past(cardArm)
 			if m = decidePress(t, m, 'y'); len(sentOf(fw)) != 1 {
 				t.Errorf("y once read, back from %v: sent %q", sz, sentOf(fw))
 			}
@@ -672,7 +672,7 @@ func TestCleanupHiddenIntroAsksNothing(t *testing.T) {
 		if m = decidePress(t, sized(t, m, 80, 45), kEnter); len(sentOf(fw)) != 0 {
 			t.Errorf("Enter as soon as it is back from %v: sent %q", sz, sentOf(fw))
 		}
-		past(panelArm)
+		past(cardArm)
 		if m = decidePress(t, m, kEnter); len(sentOf(fw)) != 1 {
 			t.Errorf("Enter once read, back from %v: sent %q", sz, sentOf(fw))
 		}
@@ -712,11 +712,11 @@ func TestCleanupAskTouchesNoDraft(t *testing.T) {
 		m.ui.msgDraft = "a line"
 		m = typeText(t, openChat(t, m, "master"), "my draft")
 		chat := m.ui.compose
-		m = keys(t, inboxFocusOn(t, m, "cleanup:"+nowCleanupKey), kCtrlR)
+		m = pressFirst(t, inboxFocusOn(t, m, "cleanup:"+nowCleanupKey))
 		if !m.cleanupOn() {
-			t.Fatalf("Ctrl+R: no overlay:\n%s", screen(m))
+			t.Fatalf("Open: no overlay:\n%s", screen(m))
 		}
-		past(panelArm)
+		past(cardAfter + cardArm) // an Enter right after the card's is dropped
 		m = decidePress(t, m, kEnter)
 		if got := sentOf(fw); len(got) != 1 || !strings.HasPrefix(got[0], "human master "+cleanupDirective) {
 			t.Fatalf("fail %v: sent %q, want one directive composed in the person's name", fail, got)
@@ -744,7 +744,7 @@ func TestCleanupAskInFlight(t *testing.T) {
 	if m = decidePress(t, m, kEnter); len(sentOf(fw)) != 0 || !strings.Contains(m.ui.flash, "in progress") {
 		t.Fatalf("a second Enter: sent %q, says %q", sentOf(fw), m.ui.flash)
 	}
-	m = typeText(t, openChat(t, keys(t, m, kEsc), "master"), "hello")
+	m = typeText(t, openChat(t, toPage(t, keys(t, m, kEsc)), "master"), "hello")
 	c := m.ui.compose
 	m, chat := pressCmd(t, m, kCtrlS)
 	seq := m.ui.chatSend
@@ -759,8 +759,8 @@ func TestCleanupAskInFlight(t *testing.T) {
 	if got := sentOf(fw); m.ui.sending || len(got) != 2 || !strings.HasPrefix(got[0], "human master ") || strings.HasPrefix(got[1], "human ") || !strings.Contains(got[1], "hello") {
 		t.Fatalf("sent %q, still sending %v", got, m.ui.sending)
 	}
-	past(panelArm)
-	if m = decidePress(t, openCleanupIn(t, keys(t, m, kEsc), past), kEnter); len(sentOf(fw)) != 3 {
+	past(cardArm)
+	if m = decidePress(t, openCleanupIn(t, toPage(t, m), past), kEnter); len(sentOf(fw)) != 3 {
 		t.Fatalf("once it is over, Enter sent %q, says %q", sentOf(fw), m.ui.flash)
 	}
 }
