@@ -1,6 +1,7 @@
 package sqlitebroker
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -57,5 +58,32 @@ func TestATestNeverTouchesALiveFile(t *testing.T) {
 	}
 	if after := names(); !slices.Equal(before, after) {
 		t.Errorf("the folder had %v, has %v", before, after)
+	}
+}
+
+// Each is refused before it looks at the file, or makes one beside it: past the
+// refusal, these paths give another error.
+func TestALiveFileIsRefusedFirst(t *testing.T) {
+	dir := t.TempDir()
+	there, gone := filepath.Join(dir, "demo.db"), filepath.Join(dir, "gone.db")
+	if err := Create(there, "demo"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(livebroker.Env, dir)
+	for name, do := range map[string]func() error{
+		"Create":  func() error { return Create(there, "demo") },
+		"Accept":  func() error { return Accept(gone, "gone") },
+		"compact": func() error { return compact(gone, "gone") },
+		"dial": func() error {
+			c, err := dial(there, true)
+			if err == nil {
+				c.close()
+			}
+			return err
+		},
+	} {
+		if err := do(); !errors.Is(err, livebroker.ErrLive) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
