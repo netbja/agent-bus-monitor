@@ -23,6 +23,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/dispatch"
 	"github.com/netbja/agent-bus-monitor/internal/agentcaller"
 	"github.com/netbja/agent-bus-monitor/internal/bothbrokers"
+	"github.com/netbja/agent-bus-monitor/internal/livebroker"
 	"github.com/netbja/agent-bus-monitor/internal/projectlive"
 	"github.com/netbja/agent-bus-monitor/relaunch"
 	"github.com/netbja/agent-bus-monitor/service"
@@ -76,6 +77,9 @@ func move(ctx context.Context, c *bus.Conn, project, dir string, noACL bool, d m
 		return err
 	}
 	file := paths.BrokerFile(project)
+	if err := livebroker.Refuse(file); err != nil {
+		return err
+	}
 	if _, err := os.Lstat(file); err == nil {
 		return fmt.Errorf("%s is there already: the project is on the native broker", file)
 	} else if !errors.Is(err, fs.ErrNotExist) {
@@ -193,6 +197,9 @@ func move(ctx context.Context, c *bus.Conn, project, dir string, noACL bool, d m
 // lives as long as do. Before its first project a machine has none.
 func withBroker(ctx context.Context, dir string, procStart func(int) (uint64, error), do func(*client.Admin) error) (err error) {
 	socket := wire.Socket(dir)
+	if err := livebroker.Refuse(socket); err != nil {
+		return err
+	}
 	if conn, derr := net.Dial("unix", socket); derr == nil {
 		conn.Close()
 	} else {

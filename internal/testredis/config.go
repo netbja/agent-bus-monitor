@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/netbja/agent-bus-monitor/config"
+	"github.com/netbja/agent-bus-monitor/internal/livebroker"
 )
 
 // Configure overrides ambient production connection settings before any dial.
@@ -16,6 +17,9 @@ import (
 // the host's ACL users, so with the ACL on in this host's config.toml Connect
 // failed with WRONGPASS. A test that exercises the ACL sets it on itself, after
 // Configure (bus/acluser_entry_test.go, cmd/agentbus/connectentry_test.go).
+//
+// And it gives the test an empty data home in place of the account's, whose native
+// broker no test may use (internal/livebroker): its projects are then on Redis.
 func Configure(t testing.TB) {
 	t.Helper()
 	endpoint := os.Getenv("AGENTBUS_TEST_REDIS_URL")
@@ -24,4 +28,7 @@ func Configure(t testing.TB) {
 	}
 	t.Setenv("REDIS_URL", endpoint)
 	t.Setenv(config.EnvName("broker.acl"), "off")
+	if livebroker.Home(os.Getenv) {
+		t.Setenv("XDG_DATA_HOME", t.TempDir())
+	}
 }

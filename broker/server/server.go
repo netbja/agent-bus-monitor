@@ -20,6 +20,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/netbja/agent-bus-monitor/broker/sqlitebroker"
 	"github.com/netbja/agent-bus-monitor/broker/wire"
+	"github.com/netbja/agent-bus-monitor/internal/livebroker"
 	"github.com/netbja/agent-bus-monitor/internal/unixpeer"
 )
 
@@ -76,6 +77,9 @@ func Listen(cfg Config) (*Server, error) {
 	}
 	if cfg.MaxConns == 0 {
 		cfg.MaxConns = 256
+	}
+	if err := livebroker.Refuse(cfg.Dir); err != nil {
+		return nil, err
 	}
 	if err := prepare(cfg.Dir); err != nil {
 		return nil, err

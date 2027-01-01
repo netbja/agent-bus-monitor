@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/livebroker"
 	"github.com/netbja/agent-bus-monitor/service"
 )
 
@@ -424,7 +425,7 @@ func spawnDetached(argv []string, dir, log string) (int, error) {
 	defer null.Close()
 	c := exec.Command(argv[0], argv[1:]...)
 	c.Dir, c.Stdin, c.Stdout, c.Stderr = dir, null, out, out
-	c.Env = unitEnv(os.Environ())
+	c.Env = append(unitEnv(os.Environ()), livebroker.Mark()...) // a test's service is one still
 	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := c.Start(); err != nil {
 		return 0, err

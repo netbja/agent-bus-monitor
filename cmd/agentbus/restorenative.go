@@ -12,6 +12,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/broker/wire"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/holder"
+	"github.com/netbja/agent-bus-monitor/internal/livebroker"
 	"github.com/netbja/agent-bus-monitor/service"
 )
 
@@ -62,6 +63,9 @@ func (d damagedIsGone) List(ctx context.Context, prefix string) ([]broker.Record
 func (n nativeRestore) Projects() ([]string, error) { return n.paths.BrokerProjects() }
 
 func (n nativeRestore) Dir() (string, error) {
+	if err := livebroker.Refuse(n.paths.BrokerDir()); err != nil { // its parent is this host's too
+		return "", err
+	}
 	parent := filepath.Dir(n.paths.BrokerDir())
 	if err := os.MkdirAll(parent, 0o700); err != nil {
 		return "", err
