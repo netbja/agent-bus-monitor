@@ -89,6 +89,9 @@ func TestProgressEachStepFromItsOwnFact(t *testing.T) {
 		{"branch-of-the-entry", func(s *snapshot) {
 			progTask(s, "p-ebranch", func(_ *bus.RequestInfo, e *bus.BoardEntry) { e.Branch = "coder/p-ebranch" })
 		}, map[string]stepMark{"accepted": stepYes, "branch": stepYes, "CI green": stepUnknown}},
+		{"branch-declared-at-the-accept", func(s *snapshot) {
+			progTask(s, "p-wbranch", func(q *bus.RequestInfo, _ *bus.BoardEntry) { q.WorkBranch = "coder/p-wbranch" })
+		}, map[string]stepMark{"accepted": stepYes, "branch": stepYes, "CI green": stepUnknown}},
 		{"commits", func(s *snapshot) {
 			progTask(s, "p-commits", func(q *bus.RequestInfo, _ *bus.BoardEntry) { q.Commit = progHead })
 		}, map[string]stepMark{"accepted": stepYes, "commits": stepYes, "CI green": stepUnknown}},
@@ -175,6 +178,16 @@ func TestProgressBarOnTheCard(t *testing.T) {
 	m, _ = selKeyShell(t, edit)
 	if want := "coder " + GlyphNone + " ###----- PR opened"; !strings.Contains(m.grid().plain(), want) {
 		t.Errorf("ASCII: no %q on the card", want)
+	}
+}
+
+// The branch declared at the accept is the card's branch step too: no review asked yet.
+func TestProgressBarOfADeclaredBranch(t *testing.T) {
+	m, _ := selKeyShell(t, func(s *snapshot) {
+		progTask(s, "p-bar", func(q *bus.RequestInfo, _ *bus.BoardEntry) { q.WorkBranch = "coder/p-bar" })
+	})
+	if want := "coder " + GlyphNone + " " + strings.Repeat(GlyphProgFull, 2) + strings.Repeat(GlyphProgEmpty, 6) + " commits"; !strings.Contains(m.grid().plain(), want) {
+		t.Errorf("no %q on the card:\n%s", want, m.grid().plain())
 	}
 }
 
