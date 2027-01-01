@@ -214,6 +214,14 @@ func TestSignalNeverBeforeTheRun(t *testing.T) {
 		t.Errorf("err %v, dropped %d, code %d, sent %v", err, dropped, p.code(), sent)
 	}
 
+	// One that came before the run: the run is not sent.
+	sent, dropped = nil, 0
+	p = &stops{drop: func() { dropped++ }}
+	p.on(syscall.SIGINT)
+	if err := p.start(s, Ask{}); err != errStopped || dropped != 1 || p.code() != 130 || len(sent) != 0 {
+		t.Errorf("stopped before: err %v, dropped %d, code %d, sent %v", err, dropped, p.code(), sent)
+	}
+
 	// Once it is sent, the first goes to the node and the second drops.
 	signals := make(chan byte, 2)
 	s = &sender{w: writes(func(b []byte) { signals <- b[4] })}

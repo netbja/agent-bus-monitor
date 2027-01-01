@@ -162,8 +162,17 @@ func (p *stops) on(sig syscall.Signal) {
 	go func() { _ = to.json(frameSignal, signalFrame{int(sig)}) }() // a stalled link must not hold the second one
 }
 
-// start sends the run, then lets signals follow it: never one before it.
+// errStopped: a signal came before the run was sent.
+var errStopped = errors.New("stopped")
+
+// start sends the run, then lets signals follow it: never one before it. A
+// signal that came first wins: nothing is sent. One that comes during the
+// write drops the link (the lock is not held then, or a stalled link would
+// hold the signal too).
 func (p *stops) start(s *sender, a Ask) error {
+	if p.code() != 0 { // the drop has not closed the link yet
+		return errStopped
+	}
 	if err := s.json(frameRun, a); err != nil {
 		return err
 	}
