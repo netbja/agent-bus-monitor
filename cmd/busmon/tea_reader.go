@@ -901,10 +901,8 @@ func (m *Model) gotAnswer(msg answerMsg) tea.Cmd {
 	if msg.id != "" && msg.id != msg.ask.ID {
 		m.rd.answered[msg.id+"|"+msg.qid] = ans
 	}
-	value := msg.choice
-	if value == "" {
-		value = msg.text
-	}
+	value := ans.Value()
+	m.keepAct(sentAct{Ask: cmp.Or(msg.id, msg.ask.ID), QID: msg.qid, Value: value})
 	m.ui.flash, m.ui.flashErr = fmt.Sprintf("%s %s: %s sent to %s", GlyphDone, Preview(msg.header), Preview(value), Preview(msg.ask.From)), false
 	m.ui.pauseAck = "" // the acknowledgement was for this one answer
 	if c := m.ui.compose; c != nil && c.kind == composeAnswer && c.qid == msg.qid && (c.askID == msg.ask.ID || c.askID == msg.id) {
@@ -1738,8 +1736,8 @@ const (
 	replyQuoteMax   = 120 // runes a quoted line keeps
 )
 
-// needQuote is the start of what agent needs from the person, quoted, when
-// its page shows that section (waiting, no open question): "" otherwise.
+// needQuote is the start of agent's last report, quoted, when its page offers
+// that reply (waiting, no open question): "" otherwise.
 func (m *Model) needQuote(agent string) string {
 	a := m.snap.agents[agent]
 	if a == nil || a.state != "waiting" || a.openAsk > 0 {

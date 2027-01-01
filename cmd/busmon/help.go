@@ -19,7 +19,7 @@ func helpText() []Line {
 	for _, sec := range []struct {
 		name string
 		m    Mode
-	}{{"panels", ModePanel}, {"writing a message", ModeInput}, {"editing the filter", ModeFilter}, {"an open detail", ModeOverlay}, {"answering questions", ModeAsk}, {"the settings page (C)", ModeSettings}, {"the projects page (M)", ModeProjects}, {"a project's delete (d on M)", ModeProjectDelete}, {"the cleanup table (/cleanup)", ModeCleanup}, {"the notifications setup", ModeNotifySetup}, {"the compose window", ModeCompose}, {"the compose window's file list (@ in the text)", ModeComposeFile}, {"the chat's history (a message selected)", ModeChatHistory}, {"the chat's review (a report unfolded)", ModeChatReview}, {"the chat's decision (an ask's card)", ModeChatDecision}, {"the chat's agent selector (Ctrl+A)", ModeChatPick}, {"the first-launch tour", ModeTour}, {"the project picker (--new)", ModePick}} {
+	}{{"panels", ModePanel}, {"writing a message", ModeInput}, {"editing the filter", ModeFilter}, {"an open detail", ModeOverlay}, {"answering questions", ModeAsk}, {"the settings page (C)", ModeSettings}, {"the projects page (M)", ModeProjects}, {"a project's delete (d on M)", ModeProjectDelete}, {"the cleanup table (/cleanup)", ModeCleanup}, {"the notifications setup", ModeNotifySetup}, {"the compose window", ModeCompose}, {"the compose window's file list (@ in the text)", ModeComposeFile}, {"the chat's history (a message selected)", ModeChatHistory}, {"the chat's decision (an ask's card)", ModeChatDecision}, {"the chat's agent selector (Ctrl+A)", ModeChatPick}, {"the first-launch tour", ModeTour}, {"the project picker (--new)", ModePick}} {
 		sub(sec.name)
 		for _, bd := range bindings(sec.m) {
 			if k, d, ok := helpRow(bd); ok {
@@ -31,8 +31,12 @@ func helpText() []Line {
 	row("click / wheel", "click selects, click on the selected row opens it; the wheel scrolls")
 	more("a click outside an open detail closes it, like esc")
 	row("click on a card", "Board: selects it, on the selected card opens its window; on its "+GlyphGate+" prompt opens the agent's terminal, on its "+GlyphGate+" ask or "+GlyphGate+" merge the card's window, on its "+GlyphGate+" answer the chat at it")
-	row(GlyphCardFocus+" MESSAGES", "the chat's pane with the keyboard: its title in capitals after "+GlyphCardFocus+" and a "+GlyphChatBarOn+" bar at its left; WRITE is the input,")
-	more("which has the cursor only then; tab goes from one to the other. No mark: the page has the keyboard")
+	row(GlyphCardFocus+" WRITE", "the chat's input with the keyboard, the cursor in it; a "+GlyphChatBarOn+" bar beside a message: the messages have it, that one selected.")
+	more("tab goes from one to the other. No mark: the page has the keyboard")
+	row("sender not verified", "in the chat's header, an agent's message selected: a bus name is not bound to who wrote the entry.")
+	row("<your name>?", notFromHere+": an entry in your name that an agent may have written, or you from another machine.")
+	more("busmon knows the newest 500 entries it sent, its merge yeses and answers since v0.38 only: an older one reads the same.")
+	row(GlyphSaidHere+" "+GlyphSaidYou+" at a row's end", "in the chat: "+GlyphSaidHere+" busmon's own words, "+GlyphSaidYou+" yours where they have no background; nobody else's text reaches that cell.")
 	row("i : @", "write: @agent text wakes that agent, @all text every agent; plain text is a broadcast nobody reads (Enter twice)")
 	row(GlyphUp+" vX.Y.Z", "header: a newer release exists - run ./setup.sh update (checked once a day; AGENT_BUS_NO_UPDATE_CHECK=1 turns it off)")
 	row("lsp go", "header: the code-intel servers, by language: green ready, amber starting or indexing, red an error, dim none running;")

@@ -52,7 +52,7 @@ func TestDrCEnvelopeCountsOnlyThePerson(t *testing.T) {
 				t.Fatal(err)
 			}
 			apart()
-			w.Status("coder", "waiting", "waits for an answer")
+			w.PromptSeen("coder", "waiting", "waits for an answer")
 			s.Until(10*time.Second, "busmon knows that coder waits", func() bool { return regexp.MustCompile(`◆ ?1`).MatchString(s.Line(0) + s.Line(1)) })
 			time.Sleep(2500 * time.Millisecond) // two more polls: the count that must not come would be here
 			if got := envelope(s); got != "" {
@@ -151,7 +151,11 @@ func TestDrCReportReadOnceUnfolded(t *testing.T) {
 			w.Set("waiting.popup_after", `"0"`)
 			s := w.Launch(refCols, refRows)
 			s.Settle(500*time.Millisecond, 5*time.Second)
-			w.ReportToPerson("master", "report-head-x: the state\n\n## Done\n- hidden-until-unfolded")
+			text := "report-head-x: the state\n\n## Done\n- hidden-until-unfolded"
+			if inForce(t, "cs1") { // a short one is whole: only a long one folds
+				text = "report-head-x: the state\n" + numbered("row", 24) + "\nhidden-until-unfolded"
+			}
+			w.ReportToPerson("master", text)
 			if c.last {
 				wantEnvelope(t, s, "a report", "✉ 1")
 			} else {

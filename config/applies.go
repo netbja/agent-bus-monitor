@@ -101,12 +101,12 @@ var applies = map[string]Applies{
 	"notify.delay": AppliesLive, "notify.max_per_hour": AppliesLive, "notify.quiet": AppliesLive, "notify.quiet_exempt": AppliesLive,
 	"health.disk_warn_pct": AppliesLive, "limits.warn_at": AppliesLive, "health.disk_warn_gib": AppliesLive, "health.disk_fail_pct": AppliesLive,
 	"health.disk_fail_gib": AppliesLive, "limits.holder_drain_stale_after": AppliesLive, "plan.stale_after": AppliesLive, "models.source_max_age": AppliesLive,
-	"limits.command_memory": AppliesRun, "limits.command_time": AppliesRun, "limits.command_cpu": AppliesRun,
+	"limits.command_memory": AppliesRun, "limits.command_slots": AppliesRun, "limits.command_wait": AppliesRun, "limits.command_time": AppliesRun, "limits.command_cpu": AppliesRun,
 	// each writer, at each write
 	"bus.report_max": AppliesLive, "bus.report_full_max": AppliesLive, "bus.verdict_max": AppliesLive,
 	"bus.cap_challenge": AppliesLive, "bus.cap_verdict": AppliesLive, "bus.cap_report": AppliesLive, "bus.cap_directive": AppliesLive, "bus.caps": AppliesLive, "bus.read_clip": AppliesLive,
 	// commands, at each run
-	"services.manager": AppliesRun, "limits.holder_memory_max": AppliesRun, "limits.holder_memory_high": AppliesRun, "limits.holder_swap_max": AppliesRun, "limits.agent_memory_max": AppliesLive, "limits.holder_self_max": AppliesRun, "limits.agent_swap_max": AppliesLive, "attach.prefix": AppliesRun, "services.start_at_login": AppliesRun, "start.team": AppliesRun,
+	"services.manager": AppliesRun, "limits.holder_memory_max": AppliesRun, "limits.holder_memory_high": AppliesRun, "limits.holder_swap_max": AppliesRun, "limits.agent_memory_max": AppliesLive, "limits.holder_self_max": AppliesRun, "limits.agent_swap_max": AppliesLive, "attach.prefix": AppliesRun, "attach.bar": AppliesRun, "services.start_at_login": AppliesRun, "start.team": AppliesRun,
 	"sentinel.reload": AppliesLive, "suspend.wait": AppliesRun, "suspend.auto_resume": AppliesRun, "board.wip_limit": AppliesRun, "board.coder_cap": AppliesRun,
 	"code_intel.enabled": AppliesAgent, "code_intel.roles": AppliesAgent, "code_intel.read_only_roles": AppliesAgent, "delivery.push_lock": AppliesAgent, "code_intel.idle_stop": AppliesLive, "code_intel.max_backends": AppliesLive, "code_intel.backend_memory": AppliesLive, "code_intel.soft_memory_ok": AppliesLive, "retro.max_per_day": AppliesRun, "retro.prune_lines": AppliesRun, "onboarding.scope_min_tasks": AppliesRun,
 	"delivery.single_approval": AppliesRun, "review.depth": AppliesRun, "delivery.small_max_lines": AppliesRun, "delivery.small_max_files": AppliesRun,

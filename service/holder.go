@@ -397,8 +397,9 @@ func systemdHolderUnit(s HolderSpec) string {
 // what runs in the slice at once.
 func systemdSlice(l HolderLimits) string {
 	var b strings.Builder
-	b.WriteString("# Written by `agentbus up`: cap A, the memory of every agentbus holder and agent on this host (limits.holder_*).\n")
+	b.WriteString("# Written by `agentbus up`: cap A, the memory of every agentbus holder and agent on this host (limits.holder_*), and their CPU priority.\n")
 	b.WriteString("[Unit]\nDescription=agentbus holders and agents\n\n[Slice]\n")
+	b.WriteString("CPUWeight=" + cgroot.LowCPUWeight + "\n") // below the person's own programs when the CPU is short (remote-nodes §3.1)
 	for _, x := range [...]struct{ name, v string }{{"MemoryHigh", l.MemoryHigh}, {"MemoryMax", l.MemoryMax}, {"MemorySwapMax", l.SwapMax}} {
 		if x.v != "" {
 			fmt.Fprintf(&b, "%s=%s\n", x.name, x.v)

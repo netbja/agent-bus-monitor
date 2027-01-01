@@ -168,7 +168,7 @@ func aclShell(t *testing.T, f *aclFake, env map[string]string, ancestor string, 
 }
 
 // aclV opens the box as the person does: the ACL card in master's chat,
-// Ctrl+R (board-redesign §4.1, §4.3: no Board card; chat-v3-plan C3).
+// Open (board-redesign §4.1, §4.3: no Board card).
 func aclV(t *testing.T, m Model) Model {
 	t.Helper()
 	m.refresh()
@@ -176,7 +176,7 @@ func aclV(t *testing.T, m Model) Model {
 	if !ok {
 		t.Fatalf("no ACL card in master's chat: %+v", m.inboxOpen())
 	}
-	return keys(t, inboxFocusOn(t, openChat(t, m, "master"), card.key), kCtrlR)
+	return pressFirst(t, inboxFocusOn(t, openChat(t, m, "master"), card.key))
 }
 
 var (
@@ -491,11 +491,11 @@ func TestACLConfirmShowsLongLinesWhole(t *testing.T) {
 	js := `{"state":"drift","summary":"one long","digest":"9999999999999999","lines":[{"kind":"~","user":"agent","detail":"` + strings.Join(toks, " ") + `"}]}`
 	f := &aclFake{answers: map[string][]aclAnswer{"all": {{out: `{"state":"in-sync","summary":"x","lines":[],"digest":"","applied":[]}`}}}}
 	m := aclShell(t, f, nil, "", nil)
-	m = step(t, m, tea.WindowSizeMsg{Width: 60, Height: 14})
 	snap := m.snap
 	snap.acl = aclViewOf(t, js)
 	m.snap = snap
-	m = keys(t, aclV(t, m), 'y', 'e', 's')
+	m = step(t, aclV(t, m), tea.WindowSizeMsg{Width: 60, Height: 14}) // too small for its card
+	m = keys(t, m, 'y', 'e', 's')
 	seen := map[string]bool{}
 	look := func() {
 		screen := m.grid().plain()

@@ -20,7 +20,7 @@ func stuckAgent(stood time.Duration) *agentState {
 
 // agent-screen-blocked §3: a screen unrecognised and unchanged for
 // stuck_after reads stuck, a person's look (group 0), with its own words;
-// not before, not when off, not for a declared blocked or waiting, an open
+// not before, not when off, not for a declared blocked, an open
 // ask, or another process's reading.
 func TestStuckReadsAfterStuckAfter(t *testing.T) {
 	a := stuckAgent(4 * time.Minute)
@@ -36,11 +36,13 @@ func TestStuckReadsAfterStuckAfter(t *testing.T) {
 	if !waitsForPerson(a) {
 		t.Fatal("a stuck agent is not the person's to look at")
 	}
+	if x := stuckAgent(time.Hour); func() bool { x.state = "waiting"; return !waitsForPerson(x) }() {
+		t.Fatal("a declared wait hides a stuck screen")
+	}
 	for name, b := range map[string]*agentState{
 		"before":           stuckAgent(2 * time.Minute),
 		"off":              func() *agentState { x := stuckAgent(time.Hour); x.stuckAfter = 0; return x }(),
 		"declared blocked": func() *agentState { x := stuckAgent(time.Hour); x.state = "blocked"; return x }(),
-		"declared waiting": func() *agentState { x := stuckAgent(time.Hour); x.state = "waiting"; return x }(),
 		"open ask":         func() *agentState { x := stuckAgent(time.Hour); x.openAsk = 1; return x }(),
 		"another process":  func() *agentState { x := stuckAgent(time.Hour); x.obsOwnPID = false; return x }(),
 		"recognised":       func() *agentState { x := stuckAgent(time.Hour); x.obsState = "idle"; return x }(),

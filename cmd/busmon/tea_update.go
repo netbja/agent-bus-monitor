@@ -28,7 +28,7 @@ func (m *Model) mode() Mode {
 	case m.ui.compose != nil && m.ui.compose.at != nil:
 		return ModeComposeFile
 	case m.ui.compose != nil:
-		return chatMode(m.ui.compose) // the chat's state: Compose, History or Review (chat-v3-plan §2.2)
+		return chatMode(m.ui.compose) // the chat's state: Compose, History or Decision (chat-v3-plan §2.2)
 	case m.ui.line.filterLike():
 		return ModeFilter
 	case m.ui.line == lineMessage, m.ui.line == lineNowReply:
@@ -60,6 +60,10 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 	if m.afterMergeY(k) { // the end of a yes to merge just given (merge_y.go)
 		return nil
 	}
+	if m.afterCard(k) { // the end of an Enter on the chat's card (chat_card.go)
+		return nil
+	}
+	m.ui.keyPasted = m.cardInput(k.Code == keyUp || k.Code == keyDown || k.Code == keyLeft || k.Code == keyRight)
 	pre := m.composeInput() // a pending Enter or Tab becomes text first (compose_enter.go)
 	cmd := m.keyOn(k, msg)
 	return tea.Batch(pre, cmd)
@@ -69,6 +73,8 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 func (m *Model) keyOn(k Key, msg tea.KeyPressMsg) tea.Cmd {
 	var cmd tea.Cmd
 	fast := false
+	esc := m.ui.esc // the Esc before this key, if it was one of a pair (chat_close.go)
+	m.ui.esc = escMark{}
 	switch {
 	case m.ui.dialog != nil: // a yes/no question: above everything it was opened over
 		cmd = m.dialogKey(k)
@@ -100,7 +106,10 @@ func (m *Model) keyOn(k Key, msg tea.KeyPressMsg) tea.Cmd {
 		cmd = m.captureKey(msg)
 	default:
 		fast = m.fieldEdit(k) // read before the key changes the window
-		cmd = m.modeKey(k)
+		var done bool
+		if cmd, done = m.chatEsc(k, esc); !done {
+			cmd = m.modeKey(k)
+		}
 	}
 	m.syncPause()
 	if fast { // nothing under the window changed: no refresh, the base kept (compose-input-latency §4 A)
@@ -131,6 +140,9 @@ func (m *Model) fieldEdit(k Key) bool {
 	default:
 		return false
 	}
+	if k == (Key{Code: keyDown}) && c.area.value() == "" && c.chat != nil && len(m.chatItems(c.chat)) > 0 {
+		return false // it goes to the card, or opens its page
+	}
 	switch k.Code {
 	case keyRune:
 		return k.Rune != '@'
@@ -157,13 +169,13 @@ func (m *Model) modeKey(k Key) tea.Cmd {
 			return cmd
 		}
 	}
-	if act != ActNone || mode == ModeCompose || mode == ModeComposeFile || mode == ModeChatHistory || mode == ModeChatReview || mode == ModeChatDecision || mode == ModeChatPick || mode == ModeInput {
+	if act != ActNone || mode == ModeCompose || mode == ModeComposeFile || mode == ModeChatHistory || mode == ModeChatDecision || mode == ModeChatPick || mode == ModeInput {
 		m.ui.flash, m.ui.flashErr = "", false
 	}
 	switch mode {
 	case ModeComposeFile:
 		return m.composeFileKey(act, k)
-	case ModeChatHistory, ModeChatReview, ModeChatDecision, ModeChatPick:
+	case ModeChatHistory, ModeChatDecision, ModeChatPick:
 		return m.chatStateKey(act, k)
 	case ModeCompose:
 		c := m.ui.compose
@@ -696,9 +708,11 @@ func (m *Model) wheel(ms tea.Mouse) {
 // panel, a row is selected (opened when already selected) and the scrollbar
 // column pages towards the click (listState.click).
 func (m *Model) click(ms tea.Mouse) tea.Cmd {
+	m.ui.esc = escMark{}
 	if ms.Button != tea.MouseLeft {
 		return nil
 	}
+	defer m.holdAgentOpen()()
 	m.clickLeavesChat(ms.X, ms.Y)
 	switch {
 	case m.ui.dialog != nil: // modal: its buttons, else outside is no
@@ -748,6 +762,11 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 			m.refresh()
 			return cmd
 		}
+		if h := m.layout.Header; c.kind == composeMessage && ms.Y >= h.Y && ms.Y < h.Y+h.H && m.headerAt(ms.X, ms.Y-h.Y).hit == hitChevron { // over the page too
+			m.toggleChat()
+			m.refresh()
+			return nil
+		}
 		cmd := m.composeClick(ms.X, ms.Y)
 		cmd = tea.Batch(cmd, m.atFollow(c, false)) // the cursor moved out of the token: the popup closes
 		m.refresh()
@@ -758,6 +777,11 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		return cmd
 	}
 	if m.inWindow() {
+		if h := m.layout.Header; ms.Y >= h.Y && ms.Y < h.Y+h.H && m.headerAt(ms.X, ms.Y-h.Y).hit == hitChevron { // as c: the window stays (windowKey)
+			m.toggleChat()
+			m.refresh()
+			return nil
+		}
 		cmd := m.windowClick(ms.X, ms.Y)
 		m.refresh()
 		return cmd

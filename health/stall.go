@@ -32,15 +32,23 @@ type StallAgent struct {
 	// (bus.WaitAnswered): State is idle and DeclaredAt the answer's time
 	// (stale-waiting §4); the details name it.
 	AnsweredWait bool
+	// OpenAsks are its questions still open, read for a declared waiting only:
+	// with none, the wait asks nobody anything and is no excuse.
+	OpenAsks int
 }
 
-// idleText is "team idle 18m", naming each answered wait: "team idle 18m
-// (master's wait answered 22:30)".
+// noAskWait is how a detail names a declared waiting that asks nothing.
+const noAskWait = "waiting, no ask open"
+
+// idleText is "team idle 18m", naming each wait that is no excuse: "team idle
+// 18m (master's wait answered 22:30, coder waiting, no ask open)".
 func idleText(idleFor time.Duration, agents []StallAgent) string {
 	var waits []string
 	for _, a := range agents {
 		if a.AnsweredWait && !a.Dormant {
 			waits = append(waits, a.Name+"'s wait answered "+a.DeclaredAt.Format("15:04"))
+		} else if a.State == "waiting" && !a.Dormant {
+			waits = append(waits, a.Name+" "+noAskWait)
 		}
 	}
 	if len(waits) == 0 {
@@ -187,8 +195,8 @@ func teamIdle(agents []StallAgent, now time.Time, after time.Duration, noIdentit
 		return unknown("no registered agent")
 	}
 	for _, a := range team { // any agent at work, or with its own circuit, settles it
-		switch a.State {
-		case "working", "blocked", "waiting":
+		switch {
+		case a.State == "working", a.State == "blocked", a.State == "waiting" && a.OpenAsks > 0:
 			return ok(a.Name + " " + a.State)
 		}
 	}

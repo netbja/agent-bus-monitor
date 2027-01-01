@@ -73,6 +73,7 @@ func (m *Model) markRead(id string) {
 		return
 	}
 	m.feed.unread.read[id] = true
+	m.keepRead(id)
 	retained := map[string]bool{}
 	for _, fl := range m.feed.feed {
 		if fl.sep {

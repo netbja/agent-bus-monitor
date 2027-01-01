@@ -9,7 +9,7 @@ change adds its own fragment there, never an edit here; the newest notes are in 
 
 - **The conductor is the only process that runs repository code, and the only writer of mission
   state.** `agentbus missions` runs the missions' test commands (arbitrary code from agents' commits,
-  as any CI does) and every write to `{p}:change:*`/`{p}:missions:*` goes through a fenced script in
+  as any CI does) and every write to `{p}:change:*`/`{p}:missions:*` goes through a fenced rule in
   `bus/conductorkeys.go`; the CLI (`agentbus mission load|retry|reassign|skip|abort`) only queues operations on
   `{p}:missionops` and waits for the conductor's answer. Never add an unfenced mission write, and
   never let the dispatcher run code. The conductor writes only to `change/<change>` (validated at
@@ -137,7 +137,7 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   other field, refuses a profile that is no name, and reads a record without its `profile` key as
   none: an old-schema `{argv, session, at}` record would otherwise resume a swapped session under the
   role's own profile, reviewer-codex) only when one ancestor (at most 32) is the stored
-  verified process, pid and start alike, in a `WATCH {p}:agents` transaction. The record outlives the
+  verified process, pid and start alike, in a change guarded on its `{p}:agents` entry. The record outlives the
   process (a status, a hand-off, a relaunch leave it); only `forget` clears it, and the next proved
   session replaces it. No chain (a system with neither /proc nor sysctl's process table) records nothing. It is a backup record and a project kind. The hook
   never prints on stdout and always exits 0 (spec
@@ -468,7 +468,7 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   (kept in view, `selLine`); the editor takes keys first, so on an open choice `←→` change its value, Enter writes, Esc
   closes it leaving the file as it is. Enter on a key flips an on/off at once, opens a choice or a line editor checked by the kind then the rule; `d` asks `y`, naming what
   applies next; `D` asks `y` naming the group's keys config.toml holds a line for (`settingsResettable` over `FileHeld`: a refused line
-  and one a flag or the env shadows too, which the confirmation says still wins, never a `PersonOnly` key, said to stay), unset one by one then read back once; theme, fade, bell and the reminder and recap
+  and one a flag or the env shadows too, which the confirmation says still wins, never a `PersonOnly` key, said to stay), unset one by one then read back once; theme, fade, bell and the reminder
   timings apply at once through `applySettings` and `shellConfig.retheme`, the rest at busmon's next start). `agentbus config`
   (`configcmd.go`, above the project-required exit, no broker) prints each value and its source;
   `--project` reads that project's env file for what its services see (only registry keys and the two
@@ -521,7 +521,7 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   a file value outside is refused, an env value skipped). `Model.ui.lastInput` is the poll time of the last input
   (`isInput`: key, paste, click, wheel, motion, focus; never a tick, a tail batch, a resize, a fade frame or a blur),
   the first poll's until then; `enterIdle` runs on each poll and never over `busyForModal()`, which also holds while
-  the view is shown, so a due reminder, recap or tour opens once it is left; notices wait (`noticeHeld`) and no fade
+  the view is shown, so a due reminder or tour opens once it is left; notices wait (`noticeHeld`) and no fade
   frame is scheduled. The waking input is dropped in `update` before any dispatch (`q` never quits).
   A terminal sends the current focus as soon as reports are on (Ghostty), so while shown a focus wakes
   only after a blur (`idleFocus`, `ui.idleBlurred`, reset on each entry). `View` asks
@@ -549,15 +549,15 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   conductor lease and no live service record younger than 30 s (`bus.ServiceFreshFor`, by Redis TIME,
   any host; `stopped`, `failed`, `gave-up` and the `installed` marker never count), no active service
   here, no verified agent process alive here, no herdr workspace open here; checked at `d` and again
-  just before the delete, and the lease and record part again inside the delete script itself
+  just before the delete, and the lease and record part again as the guards of the delete itself
   (`bus.DeleteProjectIfQuiet`, `deleteIfQuiet`). Agents on another host are seen only through their
   dispatcher, conductor or service records: the broker has no rule that tells a suspended agent from a
   remote live one (the rule `agentbus restore` uses). On a host without `/proc` (macOS) agents are not
   checked at all, and the panel says so (master's choice, never refused); an agent check that errs where
-  `/proc` exists refuses. A writer outside the script cannot be fenced: the scan after the DEL reports
+  `/proc` exists refuses. A writer that checks nothing cannot be fenced: the scan after the delete reports
   the keys that came back, and busmon --delete exits 1. The outcomes keep their words (`deleteErr`):
-  refused and unknown-before-the-script say "nothing deleted" (with the units removed here, if any);
-  a lost connection during the script says its outcome is unknown; a failed scan after it says how
+  refused and failed before the delete say "nothing deleted" (with the units removed here, if any);
+  a lost connection during the delete says its outcome is unknown; a failed scan after it says how
   many keys it deleted, never "nothing deleted".
 - **`agentbus mem` needs no project and no broker.** It works on files under the repository
   root (`memory/` package: `check`, `new`, `sync`), so its block in `main()` sits above the
@@ -721,7 +721,7 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   changes a whole server, never the shared test broker), opt-in through `AGENTBUS_TEST_REDIS_URL`.
   `scripts/setup-legacy.sh` neither writes nor rotates it; its help is compared to the Go one without
   `RotateHelp`.
-  A non-empty `--host` overrides `REDIS_HOST` only. Note the **non-standard port 6380** (compose
+  A `--host` overrides `REDIS_HOST` only, and is refused when `REDIS_URL` is set; `--url` wins over both (cli-c1). Note the **non-standard port 6380** (compose
   maps host `6380` → container `6379`). `agentbus` sender identity defaults to `anonymous`,
   overridable via `AGENT_BUS_AGENT`; inside a herdr pane (`HERDR_PANE_ID`) with `AGENT_BUS_AGENT`
   unset, a command that writes as the sender is refused with the fix (A8, `identityGuard`:
@@ -733,14 +733,12 @@ change adds its own fragment there, never an edit here; the newest notes are in 
 - **Attention and recap (v0.18)** — busmon derives answered `waiting` declarations only from a
   later addressed `human=yes` command or a reply in the agent's thread; open asks remain separate
   attention items. Due reminders wait until drafts and other modals clear, then group oldest-first
-  and snooze locally. `R` opens a recap built from current snapshots and retained events; capped
-  history boundaries and failed reads are labelled instead of treated as empty. The optional
-  summary directive requires an explicit `y` confirmation and uses the normal send path (`send.go`).
+  and snooze locally. The `R` recap is removed (board-colours-no-request-mode).
   Global settings are in `~/.config/agentbus/config.toml`, then the legacy `busmon.toml` (or
   `$XDG_CONFIG_HOME/agentbus/`), and
   local last-visit/snooze data is atomically cached under `~/.cache/agentbus/` with mode `0600`.
 - **Project health (v0.19)** — the dispatcher's separate bounded health loop writes
-  `{p}:health`, transition-only `{p}:health:log`, and `{p}:health:notes` through fenced scripts;
+  `{p}:health`, transition-only `{p}:health:log`, and `{p}:health:notes` through fenced changes;
   Redis `TIME` owns persisted timestamps. Health keys do not discover a project or make
   `HasKeysBesidesDispatch` true. Missing/stale evidence is `unknown`, never `ok`; remediation text
   is static guidance. A new `fail` episode wakes sentinel once, plus one separate daily directive.
@@ -809,11 +807,11 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   `stall_after` from the episode's first since (kept in the reader's memory across an unknown pass). `review-queue` (spec
   `docs/superpowers/specs/2026-11-04-review-queue-design.md`; `health/reviewqueue.go` pure, `internal/dispatchsvc/reviewqueue.go`
   the reader) warns (master) when the same idle team (`teamIdle`, shared with `team-stall`), nothing else open (gates
-  aside), owes a review: an open gate whose challenge the reviewer read, older than `stall_after` (a challenge no longer retained is
-  never proved read, a group skipping trimmed entries: not judged, unknown when nothing is owed); or a subject approved
+  aside), owes a review: a subject approved
   within 72 h (fixed) and not done in the plan, where a reviewer who engaged with it (a verdict on it, an open gate on
   it, or a challenge under a ref a verdict on it carries) has no approve of the deciding head; the `StallWake` hook
-  wakes master once per owed set (mark `stall-review`, episode a hash of the owed keys); never fail. `idle-implementer`
+  wakes master once per owed set (mark `stall-review`, episode a hash of the owed keys); never fail. An open gate is
+  `gate-owed`'s since no-silent-wait S2 (`docs/operator-notes.d/no-silent-wait-s2.md`). `idle-implementer`
   (spec `docs/superpowers/specs/2026-11-08-idle-implementer-design.md`; `health/idleimplementer.go` pure,
   `internal/dispatchsvc/idleimplementer.go` the reader; `dispatch.idle_after`, 15 min, 0 = off) warns (master) for each
   implementer (a manifest role with the `implement` skill, `rolesWithSkill`) idle past the threshold, its pane not busy,
@@ -845,15 +843,14 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   than an hour, makes the check unknown, never ok. Load the plan from a commit on main: from a
   branch, the merges of main since its fork point would warn as not in the plan. It wakes master once per drift (mark `plan-drift`, episode a hash of the drift). It writes
   nothing to the plan; a derived Done is a later step. `{p}:plan:ignore` (a set, a record key) is dropped by a new
-  `plan load` and by `plan clear`. busmon shows the health pill, F5
-  details and retained transitions in its R recap. Each check has a place per status (`Definition.Place`: `Person`
+  `plan load` and by `plan clear`. busmon shows the health pill and F5
+  details. Each check has a place per status (`Definition.Place`: `Person`
   statuses with their `Command` are for you, any other warn or fail is in hand by its `Handler`, ok is fine, unknown
   not measured; `PlaceOf` adds the evaluator's fixed `Outcome.Reason` code, stored as `Record.Reason` only when the check
   declares it in `Reasons` (code → the person's command, `CommandOf`): services' spent budget (per kind against
   `ServiceBudgetStarts`, read before inactive since a spent kind exits; its command restarts only that kind) and
-  `waiting-git` are for you, an inactive service or a recent error in hand, reviewer-codex and foureyes); busmon pages spec `docs/superpowers/specs/2026-10-31-busmon-pages-mockups.md`): the pill counts only
-  what is for you (`health ▲ 2 to do (F5)`, `▲2` below the wide tier), else `?N`, else a muted `●` for in hand, else
-  `✓`; F5 is the one list pattern (`listrow.go`: one line per check by place, the fine ones folded, `a` lists them,
+  `waiting-git` are for you, an inactive service or a recent error in hand, reviewer-codex and foureyes); busmon pages spec `docs/superpowers/specs/2026-10-31-busmon-pages-mockups.md`): the state line counts only
+  what is for you (`! Health 2 to do`), else `? Health`, else a muted `●` for in hand, else a green `●`; F5 is the one list pattern (`listrow.go`: one line per check by place, the fine ones folded, `a` lists them,
   Enter opens a row in place, `y` copies a For-you row's command; the selection follows its check across polls). Runaway is warning-only. `cmd-delivery` judges only the consumer groups of agents registered in
   `{p}:agents` (A9, `deliveryEvidence`: a dead group's lag tripped `fail` for nobody; `agents forget`
   destroys a forgotten agent's group). Scanner, canary, key
@@ -882,8 +879,7 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   One muted pointer row, `plan-next:<task>` from `nextPlanTask` (the first person task Waiting,
   else Blocked, else Upcoming), ends the panel and the empty state alike; it is no `forYou` item.
   The panel draws `forYouPanelItems` (`forYou` minus `rankUnread`); the model keeps the unread lines
-  for the strip, `u` and the walk, so For you expands nothing in place and `recapInPanel` no longer
-  drops `unread:` recap rows.
+  for the strip, `u` and the walk, so For you expands nothing in place.
 - **busmon's plan is one board for the tab and the drawer** (plan-board, same spec §4):
   `planBoard` (`planboard.go`) gives the lines, the task items and the side panel for both; it
   replaced `planOverlay` and `planTabItems`, and the done group's `toggle` row is gone (`d`,
@@ -901,26 +897,26 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   replaces it. The terminal acts call `walkDone`: `gotAnswer` with no question left, and `gotSend`
   (now returning a command) for a send to the waiting agent (a plan task's act went with its row). `n`/`p`
   on the walk's page go to `walkStep`, never `readerStep`; on an ask page they are bound only for
-  that (`shellAskTable`). `busyForModal` counts `m.ui.walk`, so the reminder and the recap wait.
+  that (`shellAskTable`). `busyForModal` counts `m.ui.walk`, so the reminder waits.
   When `refresh` drops the walk's ask page (answered or closed elsewhere) it sets `walk.lost`, and
   `afterUpdate` (`walkLost`) moves the walk on, since `refresh` cannot return a command.
 - **History archive** (spec `docs/superpowers/specs/2026-11-01-history-design.md`, package `history/`): the
   dispatch service's chore (`dispatch/history.go`, its own goroutine beside the reconciliation, 1 min, a 5 s
-  pass, 2000 entries shared a page per stream in turn, the round starting one stream further each pass) appends `history.Streams` to `<state>/history/YYYY-MM-DD.jsonl` (UTC day of the id;
-  `{"stream","id","f"}`), only while `HoldsDispatch` and under an flock on `history/.lock`; files only, no
-  Redis write, so nothing new is fenced. On start (and after a failed write or a deleted cursor) a torn last
+  pass, 2000 entries shared a page per stream in turn, the round starting one stream further each pass) appends `history.Streams` to `<state>/history/<project id>/YYYY-MM-DD.jsonl` (UTC day of the id;
+  `{"stream","id","f"}`), each read fenced by the lease and the project's id (`Bus.HeldStreamAfter`) and under an flock on that
+  directory's `.lock`; its one Redis write is the claim of `{p}:project-id` (`p0a-archive-identity.md`). On start (and after a failed write or a deleted cursor) a torn last
   line is truncated and each stream's position is max(`cursor.json`, the files' highest id); no cursor and no
   day file writes the `archive restarted` gap line (`of=*`), a stream trimmed past its position one `gap` line. Every gap line is kept again in `gaps.jsonl` (`ReadGaps`; pruned with the days), and a gap matches time bounds by the stretch it covers (`from`..`to`), not its id, so `--until` never hides a hole.
   Every field goes through `health.Redact` (whole field on any hit; `SafeText` shares `health.Sensitive`).
   `history.keep_days` (90, 0 = off) and `history.max_mb` (256), pruned daily, never today's file. Bus reads:
-  `Bus.StreamAfter`/`StreamOldest`. `agentbus history` (`historycmd.go`, after the identity guard and before the
-  broker is dialled: it needs the project, not the broker) reads the day files (`history.ReadDays`), then the live
+  `Bus.StreamAfter`. `agentbus history` (`historycmd.go`, after the identity guard and before the
+  broker is dialled: it needs the project, not the broker) reads the day files (`history.Open`, then `ReadDays`), then the live
   streams, `history.Merge` by (stream, id), `history.Filter` (`--agent` matches from/target/agent and a verdict's
   author/reviewer; a gap line passes an agent or kind filter it may hide, never `--thread`/`--grep`), newest
-  `--limit` (200); says `broker unreachable: archive only` or `no archive on this host: live streams only`.
+  `--limit` (200); says `broker unreachable: nothing to read` or `no archive on this host: live streams only`.
   busmon's About page (`A`, about-page, `about.go`, `ovAbout`; about-design: centred, the two-row wordmark `aboutLogo` on top (the half blocks, `GlyphUpperHalf` joined the closed set; the name in words below `aboutLogoW` + 2 cells), the subtitle, then the versions as label/value rows in one column under THIS BUILD (busmon, agentbus marked `✓ same build` or `≠ busmon`, protocol, go, the update state marked) and THIS HOST (redis, herdr, plugin), `y` still copying the flat `Lines`; about-credits (about-trim: no author line and no project row under the subtitle; the project stays in what `y` copies): at the foot, `<License> License · Copyright (c) <Year> <Author>` and `buildinfo.Source`, copied by `y` too; the pseudonym and licence are `buildinfo` constants held to `LICENSE` by `TestLicenseMatches`, never read at run time, and nothing more identifying is shown): the versions read in a command (`aboutSources`: the project, busmon, `agentbus version` beside it, protocol, Redis INFO, `herdr --version` through `HERDR_BIN_PATH`, the plugin's `herdr-plugin.toml` version (`AGENTBUS_REPO`, `buildinfo.Repo`, the binary's folder), the update check's cached `latest.json` only, never a network call, Go; `y` copies them), master and coder on a bus line, a packet travelling there and back on the fade schedule only (`animated` reads `aboutPlaying`; the run starts at the first `fadeMsg` after the open, `aboutState.start`, one cell per `aboutCell` 60 ms of frame time), still with fade off, 16 colours or no colour (`aboutMotion`), where `r` (`ActReplay`, OnPage) says there is nothing to replay; else it replays.
   busmon's History page (`H`, `history_page.go`, `ovHistory`): loaded in a command (`historyLoadCmd`: the last 3 days
-  under an 8 MiB cap through `history.ReadBack`, which pages **by position** with a `Cursor` (day file, byte offset)
+  under an 8 MiB cap through `Archive.ReadBack`, which pages **by position** with a `Cursor` (day file, byte offset)
   because a day file is not in id order; `ReadGaps`; the live streams through the writer's optional
   `liveStreamReader`; the three sources kept apart in `histView` and windowed together, `window`), newest first
   under day headings (`historyBody`, short kinds below 80 cells), Enter opens an entry in the message page (`n`/`p`
@@ -941,7 +937,7 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   `backup list`, `--dry-run`; secrets (`redis.env`, `services/<p>.env`) only stat'ed, left out and listed.
   Retention never removes the newest archive covering a project. `agentbus restore` (`restorecmd.go`,
   `backup.Restore`): `Verify` first (member names must be clean relative paths), the broker's version not older than
-  the manifest's in any part, the project's `upLock`, then `projectLive` (dispatch/conductor lease, a service active,
+  the manifest's in any part, the project's `upLock`, then `projectlive.Checks` (dispatch/conductor lease, a service active,
   the herdr workspace open, a registered agent's verified pid alive; a read that fails refuses, and so does no service
   manager unless `AGENTBUS_SERVICE_MANAGER=none`) whatever `--force`; `bus.RestoreProject` is one Lua script (leases
   absent, no archive key present unless `--force` deletes it, checked before any delete; `--force`'s keys `DUMP`ed with
@@ -1009,10 +1005,10 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   to `/dev/tty`: without one, stdout says to run `show-topic` on a terminal. All five refuse an agent first
   (`refuseAgent`: `AGENT_BUS_AGENT`, an agent ancestor, an unreadable broker) and every role denies them
   (`rolecfg.NotifyWriteDenies` in the shared rules and a drafted role's own; the launch adds the `--project`/`-p`
-  spellings, `NotifyProjectDenies`). They also refuse any global `--project` or `--host`, before or after `notifications`, an empty value included (main
-  compares the arguments before and after `globalArgs`)
+  spellings, `NotifyProjectDenies`). They also refuse any global `--project`, `--host` or `--url`, before or after `notifications` (`globals.given`; an
+  empty value is refused before any command, exit 2)
   (reviewer-codex: `agentbus --host x notifications add …` would escape the plain deny), so the plain deny covers
-  every spelling that runs; `status` and `test` keep accepting them. Every role also denies its
+  every spelling that runs; `status` and `test` keep accepting them, but `test` refuses `--url`. Every role also denies its
   Read/Edit and `Bash(agentbus notifications test*)` (no wildcard before the words: it would deny prose), and the
   command refuses `AGENT_BUS_AGENT` or a process under a registered agent's verified pid in any project (so on Linux
   it needs the broker); a backup secret. The settings are `notify.*` (group Notifications, config.toml only, list keys
@@ -1085,7 +1081,7 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   arrives while the agent re-arms without its cursor is never lost. An explicit `--since` keeps
   the strict floor.
 - **An unverified `status` never overwrites a verified identity.** Every `{p}:agents` write goes
-  through `putSnapshot` (`bus/ident.go`, one WATCH/MULTI transaction, `mergeSnapshot`): a status
+  through `putSnapshot` (`bus/ident.go`, one change guarded on the entry as read, `mergeSnapshot`): a status
   with no pid keeps the stored pane/pid/pid_start/boot_id/terminal, a verified one replaces them, an
   older entry never regresses state, `bind` changes only the identity, and a verified status
   replaces the identity only if it is newer than `ident_ts` (the last proof). Don't write the
@@ -1359,11 +1355,12 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   from memory (AGENT-BUS-GUIDE, "Which models exist").
 - **Ideas (ideas slice 1): the project's ideas live on the broker, not in notes.** `bus/ideas.go`:
   `{p}:ideas`, one flat hash (`seq`, `<id>` the definition {title, text, by, at, source}, `<id>|s` the
-  state, `<id>|log` the capped audit {from, to, by, at}), every write one Lua script with Redis `TIME`.
+  state, `<id>|log` the capped audit {from, to, by, at}), every write one guarded
+  `broker.Apply` at the broker's time.
   Four states, none final: `to discuss`, `decided`, `doing`, `dropped`. `agentbus idea add` is open to
   agents and always starts at `to discuss`; `idea set` is the person's: refused in an agent's
   environment (`AGENT_BUS_AGENT`) or a herdr pane (`HERDR_PANE_ID`), named by `--as` or `identity.as`
-  (never `pilot`), and the script refuses a name registered in `{p}:agents` or a reserved one. A set is
+  (never `pilot`), and `SetIdeaState` refuses a name registered in `{p}:agents` or a reserved one. A set is
   a compare-and-set on the state the setter saw (`--from`, or the state read just before; busmon's
   picker passes the state shown), so two windows never overwrite each other. Each set writes a `reply`
   to `people` (`wake=no`, `human=yes`): Activity shows it, nobody is woken. busmon: Work's IDEAS lists
@@ -1376,7 +1373,7 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   its request id (`IdeaDef.Request`, a `req|<id>` field holding the idea and its Redis time, dropped by the next add
   after a day: no field TTL, the broker floor is 7.2): busmon reuses the id while
   the text sent is unchanged, and `idea add` always sends one and prints it on a failure (`--request <id>`
-  retries), so a reply lost after the script committed never yields a second idea; it does not refuse a herdr pane, since the
+  retries), so a reply lost after the add was done never yields a second idea; it does not refuse a herdr pane, since the
   person's own busmon runs in one (the plugin). **The limit, said plainly: this is an
   audit, not a proof.** Agents run under the person's uid with the same broker URL, so nothing stops a
   deliberate `idea set --as <person>` from a plain shell, or a raw `HSET`: the guards catch accidents
@@ -1385,7 +1382,7 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   (data, not code).
 - **Asks (v0.14): a person's decisions are structured questions, not report text.** `bus/asks.go`:
   `{p}:asks`, one flat hash (`<id>` definition, `<id>|q|s|a|<qid>|r|c|e`, `open:<agent>`), every write
-  one Lua script (`askCreate`, `askAnswer`, `askWithdraw`); the id is the stream id of the `ask` cmd
+  decided on the whole hash and guarded on it as read (`changeAsks`), so two never interleave; the id is the stream id of the `ask` cmd
   (`target=people`, `wake=no`, no `ref`; `people` is never a cmd target or consumer group). First
   answer wins; an answer to a replaced ask follows `replaced_by` only for an unchanged question; one
   open ask per agent; each answer is a `reply` (ref = ask id, `human=yes`) that wakes the agent. Client
@@ -1465,8 +1462,8 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   and returned, a timed pause kept as `prev`, times from Redis `TIME`); `FencedResume` never ends it, `SetPause`
   and `Resume` refuse it (`ErrSuspended`), `FencedQuotaPause` never takes it whatever its reason; `Unsuspend` and
   `SuspendCancel` (compare-and-swap on the raw record) put a still-due `prev` back with no directive, else delete
-  it and send the notify target a `human=yes` resume directive. `reserveWake` refuses while any pause exists, in
-  its own script after the lease check (`ErrPaused`), so a pass that read the project before a pause reserves
+  it and send the notify target a `human=yes` resume directive. `ReserveWake` refuses while any pause exists, in
+  its own change, after the lease check (`ErrPaused`), so a pass that read the project before a pause reserves
   and types nothing after it; a reservation made before stays visible as `prompting`/`prompted`. `agentbus suspend`
   (`suspend.go`, above the project-required exit like `backup`; the host's projects = templates the broker has, or
   `--project`; the person's act: `AGENT_BUS_AGENT` or a process under a registered agent's verified pid is refused,
@@ -1550,11 +1547,12 @@ change adds its own fragment there, never an edit here; the newest notes are in 
 - **Request priority is the person's, and lives in the board entry** (spec
   `docs/superpowers/specs/2026-11-04-request-priority-design.md`, phase 1, `bus/priority.go`): `RequestInfo.Priority`
   `high`/`low` (absent = normal, `normal` never stored) with `priority_by` and `priority_at` (Redis `TIME`), written only
-  by `Bus.SetRequestPriority` (one script `requestPriority`: unknown, untracked and done refused with
-  `requestTransition`'s words; the same level writes nothing; `updated` untouched; no stream entry). Every other board
-  writer is a Lua cjson round trip, so the field survives accept, block, delivery, the conductor and done; **never write a
+  by `Bus.SetRequestPriority` (unknown, untracked and done refused with the other
+  request commands' words; the same level writes nothing; `updated` untouched; no stream entry). Every other board
+  writer keeps the members it does not know (a Lua cjson round trip, or `boardRecord` in Go), so the field survives accept, block, delivery, the conductor and done; **never write a
   board entry from a Go struct** (`json.Marshal` + `HSET` drops unknown fields): `TestNoStructWriterOfTheBoard`
-  type-checks the module (`go list -export`) for a `json.Marshal` of `BoardEntry`/`RequestInfo` or an `HSet`/`HSetNX`/
+  type-checks the module (`go list -export`) for a `json.Marshal` or `broker.ObjectOf` of `BoardEntry`/`RequestInfo`, a
+  `broker.Put` on the board outside `boardRecord.put` and `publish`, or an `HSet`/`HSetNX`/
   `HMSet` whose key reaches `BoardKey` through assignments and production call sites, and the old `boardSet` is a test
   helper. `bus.RequestLess` (rank, created_at, id) and `bus.NextRequest` (an accepted request first, `finish first`; else
   the first requested with `Availability` retained; blocked does not hold; a done one in review neither holds nor is
@@ -1595,7 +1593,7 @@ change adds its own fragment there, never an edit here; the newest notes are in 
 - **A report's headline is `bus.ReportHeadline`** (report-one-row §4): the first line of substance of `full` (else `message`),
   blank lines, Markdown headings, code fences and table lines skipped, a list marker stripped, cut after its first sentence;
   the first heading's text when nothing else, else "". The notice `report --to` writes carries it (else the first line; still
-  sanitised and cut at 300 runes, the envelope unchanged so `reportSubject` reads old and new), and busmon, the recap, `i`'s
+  sanitised and cut at 300 runes, the envelope unchanged so `reportSubject` reads old and new), and busmon, `i`'s
   quote and the `reports` table show it.
 - **`report` keeps a bounded preview AND the full text.** The write path stores `message` (the
   ≤500 one-line `SanitizeReportMessage` preview, for `listen`/busmon) and — only when it carries
@@ -1603,6 +1601,11 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   cap to "see more" — that floods the flat viewers; use `agentbus reports <id>` (or the busmon
   ` (+N)` marker) instead. The `full` field lives in the entry and is trimmed with the ~1000-cap
   report stream — `report` is an activity channel, not the durable audit (that's the verdict ledger).
+- **With broker.acl on, master's `agentbus deliver` may mark the merge queue due** (`{p}:mergequeue:due`):
+  master's broker user now writes that key, as the dispatcher's does; an agent's user still may not. Before,
+  the delivery succeeded but printed "marking the merge queue due failed: NOPERM", and the PR reached For
+  you only at the next 5-minute pass. docs delivers as the agent user, so its deliveries still print that
+  line (harmless) until the docs user question (ACL question e) is decided.
 - **The broker's ACL drift is shown, and reviewer users of a new project are added at `agentbus init`'s end** (acl-sync §11, PR 1): with `broker.acl` on, `./setup.sh status` and the end of `agentbus init` show `ACL in sync` or `ACL out of sync: +A to add, -R to remove, ~C rules to update` with the exact lines (`+ rev:demo:reviewer-codex`, `- rev:old:reviewer-codex`, `~ agent (+… -…)`, `? <unknown user>`) and a digest. The compare is the broker's own canonical form (each wanted rule set goes through a probe user created, read and deleted in one `MULTI`), never the rule strings. `agentbus acl check [--json]` is the same check (admin, the person's shell only, refused under an agent before any password file is read; the roles manifest is the broker owner checkout's, or `--repo`). `agentbus init` then adds only the missing `rev:` users (password file written if missing, an existing one kept, one `ACL SAVE`); a missing fixed role, a removal and a rule change wait for the person (`./setup.sh acl on` run again does the reviewer users' part, `acl off` then `acl on` the rest, until `acl sync` lands). `./setup.sh acl on` run again now changes only the reviewer users that drifted (a user in sync is left alone) and names a fixed user's drift. `acl on|off`, the rotation and the additions take one host lock (`<state>/agentbus/acl.lock`): a second one waits 10 s, then refuses.
 - **`agentbus acl sync` applies the broker's ACL drift** (acl-sync PR 2a), as admin and from the person's shell only, like `acl check`.
   - `--adds` adds only the reviewer users that are missing.
@@ -1613,6 +1616,14 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   - The check runs at start, on F5, when the templates, `config.toml` or `ROLES_TOML` change, and every 10 minutes. F5's **Broker ACL** row says in sync, the drift, or why it is not known (refused, not checked yet, a failed check, `checked on the broker's host only` on a busmon whose host has no broker container, `managed from <dir>`). It never says in sync for a check that did not answer.
   - A missing reviewer user (`rev:<p>:<role>`) is added on its own (`acl sync --adds`, audited `auto`). A failed addition is a For-you row.
   - Removals, rule changes and a missing fixed role wait for the person: Now's **Needs you** row, `v` opens a box with the exact lines and their digest, and typing `yes` runs `acl sync --all --expect <digest> --by <you>`. A drift that changed meanwhile is shown again, to be confirmed anew. A block, a guarded removal or an unknown user is a Needs-attention row that takes no yes.
+- **The unattended updater does not install a release that changes the broker ACL** (acl-sync PR 3a). With `broker.acl = "on"` and `updates.auto = "install"`, a pass builds the release, then asks both builds `agentbus acl want --json`: the users the broker should hold and their rules, raw, with no broker read and no admin password. Any difference, or a release carrying `docs/releases/<tag>.acl`, means the release is not installed: `last_pass` is `skipped`, and master is told once per tag, without a wake, `vX needs you (broker ACL rules change)`. `agentbus update` installs it by hand. A `.acl` release is refused before anything is built.
+  - Either build's want that cannot be read defers the pass: an `acl want` that fails or prints no `users`, or an owner checkout that is unknown while `broker.reviewers` names reviewers.
+  - `agentbus update --auto --check` builds nothing. With `broker.acl` on, it says the pass compares the rules before it installs.
+  - `agentbus acl want [--json] [--repo <dir>]` is not refused under an agent: it reads no secret.
+- **`agentbus update` syncs the broker ACL with the release it installs** (acl-sync §7), when `broker.acl` is on. It builds the release before its plan and shows that build's `acl check` against your live broker: `broker ACL   ACL out of sync: +A to add, -R to remove, ~N rules to update (digest D)`, then each line. Your one yes covers exactly those lines: after the binaries are swapped and before any service restarts, the new build runs `acl sync --all --expect D`.
+  - The broker changed since the plan (another digest): nothing is synced and the update rolls back; run `agentbus update` again to see the new lines. Any other failure of the sync, or of a later step, rolls back and re-syncs the broker with the restored build's own rules; `agentbus update --rollback` of such an update does the same. If that re-sync fails, the rollback's commands end with `agentbus acl check`, then `agentbus acl sync --all --expect <its digest>`.
+  - It refuses, with nothing installed, when the new build cannot check the ACL (no admin password, no JSON, a drift without its digest) or its sync is blocked (`agentbus acl check` says why). `agentbus update --check` builds nothing, so it only says that the lines come before the yes.
+  - A release that carries `docs/releases/<tag>.acl` (a remake `ACL SETUSER` cannot make) is refused for now: `./setup.sh acl off`, `agentbus update`, then `./setup.sh acl on`.
 - **busmon's agent page is two frames (agent-detail-frames step 1, the person's answers).** With a terminal on a holder,
   the top frame (about 60 %) is the agent's terminal, read-only and bottom-anchored, scrolling up through its last 200
   lines; Info below (at least 6 rows) holds the status message, the report and the facts. Each scrolls on its own; `f`
@@ -1682,8 +1693,14 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   wakeup. It is dim, and amber once the oldest work is older than `display.bg_warn_after` (30m by default, 0 keeps it
   dim; read at busmon's start). The message column shows the agent's last message alone. Each task, its kind, program
   and age, stays on the agent's page (Background): the program is the basename of the command's first word
-  (`make` for `/usr/bin/make test`, `?` when there is none), the only part of a command line ever stored. On a wide row too narrow
-  for mem and cpu, the ctx column shows the fill's percent without its bar, to make room for the slot.
+  (`make` for `/usr/bin/make test`, `?` when there is none), the only part of a command line ever stored. The flags are among
+  the columns `X` adds; where the row is then too narrow, the context shows its percent without its bar.
+- **The Agents panel's Services footer is a dot per service (agents-footer-dots).** No gear:
+  "● dispatch ok" green, amber "● dispatch paused" (the project paused) or "● dispatch held
+  (anthropic quota)" (the providers held now) or waiting, red "● dispatch down", failed or gave up;
+  "● missions armed · N running" in the accent colour, N bold and amber above 0, or "○ missions
+  disarmed" gray; the labels in the text colour. The palette's own roles only, and the words
+  carry every state under NO_COLOR.
 - **busmon's Agents panel shows the services in a footer, not as rows** (agents-services-footer): the
   missions conductor is no agent row and the panel's count leaves it out; one dim line under the table
   reads `⚙ dispatch ok · ⚙ missions armed (0 running)`, or `missions running · <change> · tests n/m`
@@ -1699,6 +1716,12 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   from an agent (`AGENT_BUS_AGENT`, or inside an agent's terminal), `--as` included: answers are
   typed in busmon or the person's own shell. The dispatcher also skips an entry under the person's
   recorded name that has no terminal (written from the person's own shell).
+- **A refused attach names the command that works (attach-agy-prefix, 2026-12-10).** When the prefix is
+  not verified for the agent's client (agy and Kimi record no key yet), or is bound by it, the refusal now
+  ends on `e.g. agentbus --project <p> attach <agent> --prefix <key>`: the first key the client records
+  free, else `ctrl+]`, quoted as a shell reads it (`'ctrl+]'`), so the line pastes as it is. An explicit
+  prefix that is not verified still attaches, with its warning line (press it twice to send it to the
+  program).
 - **An attach names its way out on screen (attach-prefix, 2026-11-16).** `agentbus attach` (and busmon's `t`,
   which runs it) starts on a banner, `To leave: press F12 then d`, for 2 s or until a key. That key is not sent
   (the person has not seen the agent's screen: an Enter would answer a dialog unread), unless it is the prefix,
@@ -1766,6 +1789,18 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   person's: `config.toml` only (`agentbus config set` refuses it, busmon's settings page does not list it), no env variable, read again each minute. The holder's submit
   frame takes kind `compact`; an older holder refuses it (bad frame) and types nothing, so
   restart the holder with the dispatcher. A declared hand-off stays the auto-clear's.
+- **The dispatcher starts a pop role that is not running when work waits for it (auto-pop step 2).**
+  A pop role of the installed manifest's team, retired or with its pane gone, with a directive,
+  challenge, reply or reject verdict addressed to it after its last end (an approve only for docs,
+  `auto_pop_on_approve`), is started on the holder as `agentbus pop` does: its recorded profile or
+  the manifest's, never one an entry names; a registered role is resumed on its verified session.
+  Nothing starts during a pause, a quota hold of the profile's provider, past
+  `dispatch.auto_pop_live_max` pop roles running (3; 0 turns it off; the person's, read when the
+  service starts), the budget (one per 10 minutes, 8 a day per role) or two failed starts in a row
+  (reset when the role is seen registered with a live terminal); a role with `auto_pop = "off"`
+  (deploy, infra, concierge) never. Every decline or failure is in `{p}:autopop` for Needs you, and
+  master gets a `wake=no` notice naming the entry a started role is acting on, whose sender is not
+  verified.
 - **`dispatch.background_ignore`: the clients' own helpers are never background work**
   (background-ignore-helpers). A process named in the list (default `codebase-memory` and
   `codex-code-mode`, the clients' own helpers; config.toml only) never holds a hand-off's `/clear`, a
@@ -1825,6 +1860,11 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   for the home folder, empty for the default. A folder that exists is saved at once; one that does not
   is created (mode 0700, as `agentbus backup` creates it) only after a yes in the confirmation dialog,
   then saved; no creates and saves nothing; a file is refused. The after_* keys stay read-only.
+- **`agentbus economy` counts the piped calls, and says unknown for the clients it cannot read** (bus-ease §3). Under the ROLE table (and with `--by role`), PIPED gives per role the shell calls that run an agentbus verb, how many pipe one, and what follows the pipe: `grep`, `cut`, `head`, `tail`, `sed`, `jq`, `python3`, else `other`. It is the first command after the pipe, and a call counts once under each, so the columns can add up to more than `piped`. `agentbus run` has its own two columns. The call is found anywhere in the line: a list, a group, a loop, `$( )`, behind `rtk` or `timeout`, or a variable set in the same call; a `|` in quotes, a comment or a heredoc is text. `calls not read` are the Codex calls whose log does not show the command line (a stored function run with `eval`, a variable, a template string): where it is not 0, that role's other figures are a floor. A role on Kimi, Grok, agy or a client this build does not know has a row `unknown: this client's log is not read`, `unknown` in the TASK and TYPE tables, and an entry in `unread` with `--json`; it comes from the agents' snapshots, since those clients prove no session, so a role that has since moved to a client that is read no longer has that row. The class of a call does not change: older figures stay comparable. No word of a command line is kept.
+- **bus-ease: the scenario that measures each client** (`docs/audits/bus-ease/`, not a command of
+  agentbus). `go run docs/audits/bus-ease/run.go plan` says which clients, models and runs would be
+  launched, and launches nothing; `run` spends each client's quota and refuses without `--spend`. No
+  run starts from 75 % of a window.
 - **A client's own MCP servers are not background work (background-work census, 2026-11-21).**
   - **The rule:** a client profile may declare `direct_helpers = true` under `[background]`. The
     client's direct children that are not a shell (sh, bash, dash, zsh, fish, ksh) are then its
@@ -1849,6 +1889,7 @@ change adds its own fragment there, never an edit here; the newest notes are in 
     - **Grok, Kimi and agy** are not checked.
   - **What a helper starts is the helper's:** an MCP server that shells out to run real work (a
     build, a test runner) never counts. None does on this host today.
+- **busmon: the Board is Agents' blue, and Activity has no since-left mode** (board-colours-no-request-mode, the person 2026-12-16): the Board's frame and tab take the Agents panel's blue (violet before); Activity stays green. `R` in the main view does nothing any more (it put Activity on a "since you left" list), `/recap` is gone from the palette, and busmon no longer starts on that list after a long absence. The `recap.auto_after` setting is retired: a `config.toml` or `busmon.toml` that still sets it loads without a warning and nothing reads it. The Projects page keeps its own `R` (read again); `Y` on Activity still copies the lines it shows.
 - **The Board's alerts say what they measure (board-drift step 4, spec §7).** "no acceptance 40m since
   request", "no reply 3h since accept", "body lost (request 27h)". "No reply" fires only on an
   `accepted` request: one in `review` waits on its reviewers, a `blocked` one on someone else. The AGE
@@ -1911,6 +1952,88 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   `popstranded:<role>` (episode = the pop's snapshot time), only when the pop is closed (no terminal,
   process gone), and not when a read failed. While master cannot act (held by its limit or login, or
   its own tab blocked) it waits, as pop-done's notice does, and the mark stays unset. The dispatcher still never relaunches a pop (Q4).
+- **busmon's Board keeps a card's workflow stage apart from what it asks of you** (board-plan PR B):
+  a card is in its stage's column, recomputed at each poll, and amber while it has an attention item (an ask,
+  a `--needs` report, a review gate on you, a terminal prompt or wait, a ready merge; `ux-b1.md`).
+  Its sub-line names the stage (`review · reviewer-codex`, `merge · rebase pending`); the
+  frame label counts cards and actions apart (`7 cards · 9 actions`). A `--needs` report with
+  `--task` joins that task's card, and a prompt or stuck screen joins the card of the agent's one
+  accepted request (two in hand: no card, the For you line alone). A stuck screen shows after **more than**
+  `dispatch.stuck_after` (120 s gives nothing, 121 s the item; the desktop notice alike). With
+  no item the For you line says `For you ? not known: <agents>` while an agent with work on the board
+  has no fresh observation.
+- **One diagnosis line for the Board and the Plan** (board-plan C, board-plan-refinements §4, §5): the Board's first row and a line under the Plan's header come from the same `diagnose` (the Plan's prefixed with its plan's name), the first cause that holds: a human dependency (`Waits on you · <agent> needs … · <key>`), a blocked task or a stall (`board.stall_after`, new, default 8h, 0 off: no state change, gate or verdict (verdicts are read while a plan is loaded) that long on a task in progress or review; an agent's own activity never counts, a queued merge never stalls), no eligible reviewer (every gate holder unknown, awaiting your approval or busy on another task; no gate at all reads "no reviewer dispatched"), else neutral (`Reviewing`, `Next to land`, `Moving`, `Waiting only`, `Done`). The Board's filter does not change it; counts read visible/total. It replaces the "Stuck on" line. The Board's selection and drawer are bound to the card's key: a card that moves keeps the selection, the drawer follows only j k h l or a click, and closes (never shows another task) when its card goes.
+- **busmon's Plan matrix has its model, not yet its drawing** (board-plan PR D, plan-lifecycle r7 step
+  7): each plan task's stage is the Board's placement of the rows carrying its work (its own row and
+  every request `plan.Links` finds), so a Plan row never contradicts its Board card; For you is an
+  overlay beside that stage. Steps are stable per group (in-group `after` order, then file order), a
+  multi-parent task is drawn once, and Impact counts the unfinished tasks behind a task across groups.
+  A cycle or a missing prerequisite (which `plan.Parse` refuses) is listed as a plan issue and its
+  group falls back to file order instead of looping. Nothing on screen changes until PR E draws it.
+- **busmon's Plan tab is a summary line and one line per group** (its first lines and its groups' rows from 100 columns are now `ux-p1.md`'s; board-plan PR E; Plan v2, board-v3-plan step P1, §2.5, §5.1, §5.2): the summary is the stacked bar (`r3-pr7-plan.md`), then `N/M done` (the plan's own count, the same number as the header's `plan v… N/M` and the release overlay's, labelled done because a derived Done is not always a merge), `K done on the Board, not in the plan` when some task's card is in the Board's Done before the plan derives it (counted task by task), then each other stage not at 0 (`merge`, `review`, `working`, `blocked`, `ready`, `waiting`). A stalled task draws one amber `⚠ … Stalled …` line under it, and a missing or cyclic prerequisite the `plan issues: N` line; nothing else is drawn when nothing is stalled. The For you line is gone: what waits on the person is the header's `◆ N for you` chip, drawn on Plan. Each group's line is `▼`/`▶`, its title, its stacked bar, then its counts in words (`0/9 merged · 3 review · 1 ready · 5 waiting`, `✓ all merged` when finished); the stage columns, step lists and review ages per group are gone, and an open group lists its tasks by number (`ux-p2.md`). The task lines and the keys are `ux-p2.md`'s; Impact is in the strip and the inspector only. The strip is two lines (where the task is with its title's series; its state, why (every unresolved prerequisite, the chain for the first; a plan issue), `Impact N · unlocks now …`); the timeline moved to the task page (`enter`).
+- **`P` is the Plan tab full screen; `V` is an overlay** (board-plan F, board-plan-refinements §9, plan-lifecycle r7 step 10, §B10.5-§B10.7): `p` and `P` give the Plan tab's own renderer (header, matrix, strip) the whole body, the Agents frame gone (`ui.planFull`, `planFullLayout`); `esc`, `p` again, a digit or Tab returns, `esc` to the tab you came from. The drawer renderer (`planBoard`, `planBoardOf`, the `ovPlan` page, `fitDrawer`, `planStrip`) is deleted, with its `d` page key. The Releases column is gone: the frame's right side reads the selector `v0.37 ▼`, and `V` opens the release list as an overlay over the Plan (its focus; `esc` closes an open month, then the list; `V` again closes it; Tab never reaches it). The tab now says the catch-up (`reading the review ledger: states known in a moment`), which only the drawer said, and the snapshot copies the plan's failed reads, so a row derived from a kept value shows its `?` in the tab (before, the tab never showed it).
+- **A Board card that changes column fades there (board-plan-chat-r3 §1.3, amending board-plan-refinements §8).**
+  Its rows show a background tinted Accent that fades out over 2 s; the move itself applies at once. A 50 ms
+  frame is armed only while a fade runs, none at rest. A card outside its column's scroll window, a card new
+  on the board and the first refresh after startup do not fade; a resize or a tab, filter or column-window
+  change settles every fade. `display.animations` (on by default, under Display on the C page) turns it off;
+  so do NO_COLOR and 256 or 16 colours (true colour only). The strip of last events, the fresh ink and the
+  column flight built for §8 are removed.
+- busmon's Board: for a message the person sends from a card (its chip, `w`), the card's drawer shows its last exchange, the last two messages (the person's sent from the card and the replies to them), one line each, `you` only for what busmon sent, an agent's line `(unverified)` (board-plan-k K2b, board-plan-refinements §7).
+- busmon's chat: the agent selector (`Ctrl+A`, or a click on the header's agent name) lists the team in its order (master first, then the roles in `roles.toml`'s order, then the other agents the panel lists, by name, then `@all`), and `Enter` loads the chosen agent's thread; a text that is only `@name` becomes its filter. `Tab` no longer moves to the next agent, and the recipient field is gone (chat-v3-c5; it was board-plan-k K5b, busmon-future §8.1).
+- busmon's chat answers the agent's pending question (board-plan K5b part 2, busmon-future §8.4): Ctrl+R gives the newest question's card the keyboard (since chat-v3-c4: a digit or ↑↓ selects, Enter answers with the selected option, o the free answer; a text in the composer is always a message; Enter on an empty input acts on nothing since chat-v3-c3). Drain, install and retro asks open their ask page, the promotion its dialog: the chat never writes a typed proof.
+- **busmon's Board: the card drawer is a detail pane at the right, and `r` replies in it**
+  (board-redesign-2, board-redesign §3.2): the pane follows the selection with no key, its width a
+  share of the Board (30% of the inner width, 40 to 48 columns); under the narrow tier there is no
+  pane, `enter` opens the detail full width and `esc` returns. `enter` on a card opens its window (`uxB2`;
+  under the narrow tier, the second `enter`). The pane's reply box moved from `i` to `r`: `i` is the input
+  line everywhere. When the selected card leaves the board, the selection stays on its empty slot
+  (Q6): every action key flashes "the selected card left the board" until `j` (the card now in the
+  slot) or `k` (the one above) moves. The older notes on the drawer under the Board (kanban-4,
+  kanban-6, now-tab-readability, busmon-tabs-2a, board-plan-k2b) describe what this replaces.
+- **busmon: what waits for you and has no Board card lives in master's chat** (board-redesign-4,
+  board-redesign §3.1, §4.2, §6, §7): an item that names no task (an ask, a wait, a gate, a report,
+  the promotion, the delivery base offer) has no Board card; it is
+  a card in master's thread, where `Ctrl+T` walks the cards. What `T` and `/triage` do is in `ux-b1.md`
+  ("nothing waits for you" when none is open). The header's two
+  chips `♙ N decisions` and `◆ N merge` are one, `◆ N for you` (`◆N` below the wide tier), the count
+  of the chat's open cards; its click is `T`. The For you view is gone: the narrow tier's views are
+  `1-4` (4 Agents), and `5` does nothing. The Plan's For you overlay is unchanged and still marks the
+  items of tasks with no Board card. The older notes that send the person to "For you" or "the
+  first For you card" (0350 the header strip, 0360 For you's plan pointer, busmon-tabs-2a's narrow `1-5`,
+  views-redesign-2, kanban-5-triage-out) describe what this replaces.
+- **A Board card is two lines with no border (board-plan-chat-r3 §1.1, replacing board-v3-plan
+  §3.2's box):** its title and age, then `owner · state` with `⚠` and `◆ kind`, after a `▌` in its
+  state's colour on both lines (In progress green, Review blue, Blocked red, amber when an item
+  waits on you); one blank row between cards, and one over the first, which does not scroll. The
+  selected card alone has a frame, in the colour of its `▌`: its borders on the blank rows above and below, its sides
+  on its two lines in place of the `▌`, so selecting moves nothing. An empty column is narrow and says `empty`; a clipped one ends with `↓ n more` (`↑ n more`
+  once scrolled to its end); PgUp and PgDn move a page of the focused column's cards. The card's
+  full words, the wait screen and `t terminal` are in the detail pane, `clamp(w×25%, 36, 56)` cells
+  wide; a full column is 26 cells at least.
+- **The Board's detail pane is the Task inspector (board-v3-plan §3.3):** a rounded box under the
+  title "Task inspector", the task first, then `Owner`, `Requested by`, `Started` (when the
+  request was sent) and `Age`, each line drawn only when the card's records have it, then the card's words,
+  a waiting agent's screen lines and the drawer as before. The keys line wraps at its separators so
+  every key shows. On a card a plan task claims (its `plan:<id>` row, its board key or a request it
+  spawned), `Plan task`, `Group` and `Release` follow `Age`, and `Other tasks` when several claim it (B3).
+- **The Plan has an inspector, and its group rows are stops** (board v3 step P2): from 149
+  columns, with the chat closed, the selected task's facts sit at the tree's right, as wide as the
+  Board's inspector (a quarter, 36 to 56 cells; `ux-b3.md`): today's two strip lines, then one line each for
+  `depends on`, `unblocks` (the same chain as before), `Board: <column>` and, for a done task,
+  whether a fact recorded it. Below 120, or with the chat beside the page, the strip under the tree shows its first two lines,
+  unchanged. **`L`** hides or shows it (the strip too); the choice, the selection and the open
+  group survive a resize. **`j`/`k` now stop on a group's row** (its counts and its blocked tasks
+  in the inspector; since `ux-p2.md` `enter` opens or folds it, and `j`/`k` open no group); a group with no task shown is no stop.
+  **Unplanned is one folded line**, `▶ Unplanned · N merged outside plan · M to sort`, the to-sort
+  count in amber; `enter` unfolds it to the items and `a n x z` as before. A task's `review` word
+  is drawn in the Plan's review colour.
+- **busmon's palette follows the Board v3 brief (board-v3-plan §2.3).** Dark: Accent `#61AFEF`,
+  Attention `#E5C07B`, Error `#E06C75`, Muted `#929AA5`, Line `#46505E`; Plan's frame is violet
+  `#A78BFA` (rose before), and Review drawn inside Plan has its own role, `RolePlanReview`
+  (`#9DA7F5`). Light takes One Light's hues where they keep contrast; every role stays readable on
+  the selection, so three provider hues moved a shade. A colour is written in `theme.go` only:
+  `TestColoursAreWrittenInTheThemeOnly` fails on a `#RRGGBB` literal in any other busmon file.
 - **A request body past the stream's day is archived, not lost** (body-lost-fix). `{p}:cmd`
   keeps about 1000 entries (about a day here), but the history archive keeps every body. busmon,
   `agentbus board`, `board drift` and `request` now ask this host's archive for a body the stream
@@ -1918,7 +2041,14 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   drift). `missing` ("body lost") now means neither holds it, and a failed archive read leaves
   the availability unknown. `agentbus thread <id>` adds the archived entries when the stream
   lost the thread's root, each marked `(archived)`. A busmon on another host, with no archive,
-  still says "body lost" for a trimmed body.
+  still says "body lost" for a trimmed body. What acts on a body reads the archive too
+  (body-lost-accept): `request accept`, `request reopen` and `request next` take an archived request,
+  and `subscribe` (drain included) and the local peer deliver a pending entry the stream trimmed from the archive.
+  Accept, done and reopen refuse ("request replaced") when the task was sent again while the archive was read. The local peer accepts and
+  completes the entry it was given, not the task: a request dropped and sent again under the same task gets its own
+  answer, and the older entry none. A body the archive
+  redacted counts as missing. An ordinary message trimmed before the agent ever read it is still not
+  redelivered (it is in no pending list; `✂?` marks the gap).
 - **busmon's sparklines follow `display.graphs` (braille-sparklines, 2026-11-18).** The Tokens page's
   7-day column is drawn in `block` (eight blocks), `braille` (two days per cell, 4 levels, filled; padded
   to 7 cells) or `ascii` (`_.-:=+*#`); `auto`, the default, is `ascii` when the locale (`LC_ALL`, then
@@ -2047,12 +2177,89 @@ change adds its own fragment there, never an edit here; the newest notes are in 
     - Without the tag the recorder is not built.
   - **Not covered:** a writer no test reaches, and a key a script builds itself. The check logs
     both.
+- **A new rule goes through `Bus.k`, never a new Lua script** (native broker, step 1). Read with `Get`,
+  decide in Go, write with one `Apply` guarded on what was read, all inside `broker.Retry`; a lease check is a
+  `ValueIs` guard of that same `Apply`. `Ack` of an entry that is not pending is `broker.ErrNotPending` and
+  writes nothing, where `XACK` answers 0 and says nothing: a rule that may acknowledge twice takes it as done.
+  `TestRedisImportsOnlyShrink` fails on a new file that imports go-redis, and on a listed one that no longer
+  does. A guard that fails is `broker.ErrConflict`, and `Retry` ends in
+  `broker.ErrContended` after 64 tries. Beside an older build on the same broker, its one-trip scripts win most
+  races against our two trips: nothing is lost, ours read again.
+  A rule on one board entry goes through `changeTask` (`changeTaskFenced` under the dispatch lease), which guards the entry as
+  read and keeps every member it does not know; one that searches the board guards all of it (`Unchanged`).
+  A small record uses the helpers of `bus/record.go`: `fields`, `drop`, `removeField`, and `stamped` for its `at`.
+  A record the dispatcher writes goes through `fenced` (its lease as guard 0, `ErrNotHolder` when it fails) or `fencedWrite`; one
+  it publishes whole is `whole(key, putRows(...), ttl)`.
+  A rule that only checks (nothing due, another pause in place) still applies its change, with guards and no write: the lease and what
+  was read are judged together. A record whose text the caller keeps to compare later (`Suspend`'s) takes its times from the
+  read, not from `Now()`, which only the broker knows.
+  Every fact of a plan task goes through `changeFact` (`planFact` when it is progress), which guards the plan and the task's
+  facts as read; both loads write through `planLoaded`. A set and a list have their own reads and writes (`Members`, `Items`,
+  `AddMember`, `Push`…); a set is guarded by member (`MemberWas`), a list whole (`Unchanged`).
+  A dated set (`merge:used`, `promote:used`) keeps each member with the broker's time it was put there: `NotMember` then
+  `AddDated` in one `Apply` use something once, `RemoveOlder` forgets the old ones. A rule on the asks goes through `changeAsks`;
+  a person's yes that must be proven gives `answer` its `proof`, written with the answer or not at all.
+  A retro's record changes through `changeRetro`, which gives the rule the rejected list of the same instant.
+  An entry sent once per episode goes through `entryOnce` (its mark in `{p}:quota`, more marks, the lease, the swap), a rule of the health
+  loop through `healthStep`. An audit line that goes with an act is `appendAudit` in the act's own change, never a second one.
+  A write of the conductor goes through `conducted` (its own lease as guard 0), a rule on a relayed host directive through `hostStep`; a
+  cmd entry is `cmdOf`, or `cmdAbout` when it has a ref. A mission's request is published by `publish`, as every other one.
+  A rule that takes a role's intent (`{p}:swap:<role>`) does it with `takeIntent`, one that ends its own with `ownIntent` (under the dispatch
+  lease) or `ownSwap`; `isIntent` says whose it is. What an agent still holds (requests accepted, entries unread or unacknowledged) is
+  `heldFor`, on `parkReads`: its guards, `ReaderIs` among them, make the judgment and the write one instant.
+  What a reviewer's outbox entry does is a `relayPlan`: `while` a guard holds (with the refusal's words when it does not), the writes,
+  and the answer; `applyRelay` alone applies it, so a new verb plans and never writes. A rule the relay shares with the direct
+  command has one Go function for both (`nextCheckback`, `backgroundWrites`, `nextBgTasks`, `mergeSnapshot`).
+  A reviewer's user may run no script: what it sends stays one `Append` of `KeepAll` with no guard, which the adapter sends as a plain `XADD`.
+  A guard on a record that the rule's role may only read under `broker.acl` is `.Reading()`: Redis asks the right to write every key a
+  script declares, so a plain guard there is `NOPERM`. Hold it with a test under that role's rules.
+  A reader of a journal is made by `openReader`, which writes nothing when it is there; an entry is delivered by `Take` under the receiver's
+  lease and settled with its request's marks in one change (`deliveryUpdate`). Forgetting and draining an agent judge what ties it with the
+  same `ownReads`, `ownTies` and `ownGuards`: a new tie goes there, with its guard, or in `heldElsewhere` when it is in another's record.
+  A lease is taken, renewed and ended by `acquire`, `renew` and `release` (`bus/record.go`), whichever it is; an entry the dispatcher
+  sends with no other condition is `fencedAppend`.
+  What only the holder of the dispatch lease of one project may read or write goes through `held` or `heldAs` (`bus/projectid.go`), which read the lease and
+  the id together. A delete of the project is `deleteIfQuiet`: what must stop it is a guard there, never a check before it.
+  An agent's entry of `{p}:agents` changes through `updateSnapshot` alone, guarded on that entry as read: the change it is given may run again.
+  A stream is read with `span` (all of it), `newest` (its last ones, the oldest first) or `entry` (one, by its id), and `event` gives an entry as every
+  reader of the bus has it (`bus/stream.go`). An activity entry is `add`; `Empty` clears a stream and keeps its readers. Whether a stream lost entries is in its
+  `Tail`: more were `Added` than its `Length`.
+  `bus.Connect` gives a `bus.Conn`, not a Redis client: `bus.Open` and the functions on every project take it. A test that also writes on the
+  broker beside the bus uses `bustest.Connect`, which gives the client, and `bus.Open(bus.OnRedis(r), project)`.
 - **Untracked files no longer make a build "+dirty" (build-id-untracked).** Go's `vcs.modified`
   counts untracked files, so notes left in the repository root gave every setup build a "+dirty"
   build id, and that longer key put the holder's socket path over its limit (2026-11-16). setup now
   stamps `buildinfo.Tree` from `git describe --dirty` (tracked files only) and the build id follows
   it; setup says once per install when it builds from modified tracked files. A plain `go build`
   carries no stamp and keeps Go's own view.
+- **The acceptance tests of bus-ease `be4` to `be8` are in `tests/acceptance/cli`** (`be4_test.go` to `be8_test.go`,
+  the helpers and what must not change in `busease_test.go`). A step's tests run when `cli/testdata/acceptance-landed`
+  lists it (`cliBe4` to `cliBe8`; the PR that builds the step adds its line) or when `AGENTBUS_ACCEPTANCE` names it, and
+  skip otherwise. A step's check:
+  `AGENTBUS_ACCEPTANCE=cliBe4 agentbus run --cap --test-broker -- go test ./tests/acceptance/cli -count=1 -timeout 5m`.
+- **busmon's About (`A`) is a static modal over the view** (busmon-about-modal, the person's
+  validated design): centred, about 80x23 cells, the view under it kept and dimmed
+  (`drawModalBox`, shared with the confirm dialog). It shows the wordmark, the subtitle, then
+  busmon, agentbus (`≠ busmon` when another build), Protocol, Go, Platform and Redis, all read at
+  run time, then the repository and the licence. `y` copies the six versions and Esc or `q` closes.
+  It owns the keys and the mouse while open, and the view keeps its focus, selection, filter and
+  scroll. The packet animation, its fade frames and `r` replay are gone. The update state, a
+  newer Codex and the holder's terminals (with older builds draining) moved to Health (F5), in a
+  "This build and host" section read once when the page opens.
+- **busmon's pinned master line reads a heading as its text and stays off Activity.** A message
+  from master that opens with a markdown heading (`## Fait`) shows `Fait`, not the marks (`#1076`
+  stays); the 3 Activity tab draws no pinned line, since its rows already list master's words. Now
+  and Plan keep it.
+- **busmon's Plan tab has its own frame colour, a rose** (`RolePlan`: `#F08FC0` dark, `#BF3989`
+  light, fuchsia on 16 colours). Agents keeps the blue, so the unfocused Agents panel and a focused
+  2 Plan no longer share a hue; every panel's frame is now a colour of its own.
+- **busmon's Plan tab: priority is an arrow, and its keys are in the global footer.** A task's
+  priority shows as `↑` (high) or `↓` (low) after its state word, with no `prio` column. The
+  strip under the list keeps its rule and the selected task's facts (and the timeline from 160
+  columns) but no keys line, and the frame's border carries none below 120 columns. The footer,
+  as on Now and Activity, says the focused panel's own keys first: on Plan
+  `d done`, `V releases`, `D draft <plan>` while a draft waits, and `a n x` (`z` once sorted,
+  `d sorted`) on an UNPLANNED item only. The old strip's `c fold all` was wrong: `c` is the chat.
 - **busmon reads `blocked` for an agent whose client asks something in its terminal.** That is
   a permission or limit menu the dispatcher observed (`{p}:observed`), until a person answers it
   there. It used to read `waiting`, which now means only the agent's own question (a declared
@@ -2075,13 +2282,35 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   one focused by default and drawn as a pill, a hint line `y / n · esc`. Left, Right and Tab move the
   focus, Enter activates the focused button, `y` answers yes, `n` and Esc no; any other key leaves it
   open (before, the flash-line questions cancelled on any other key). A click on a button activates it,
-  outside the box is no. It now asks: q's quit, the recap's summary request, `d`'s forget of an agent or
+  outside the box is no. It now asks: q's quit, `d`'s forget of an agent or
   close of a thread, Z (suspend, resume; also on the Projects page), the palette's agentbus commands
   (`/resume`, `/pause`, `/reload`, `/backup`, ...), X (restart a service), S (start the services) and the
   Projects page's x (stop the services). Left for later, each in its own form: the Projects page's
   delete (two steps, the name typed), Shift+C's `d`/`D` reset (an inline row), the notification setup's
   y/n fields and `x` remove, and `busmon --reset`/`--delete`'s terminal prompts.
 - **`busmon --delete` keeps the Projects page's rules** (busmon-cli-flags, item 2): a project that is not asleep is refused with the page's reason (Z, x, or `agentbus down` first), `--yes` included, and an unknown counts as live; the hosts where its units remain are named before the question and after the delete; a backup (`agentbus backup --project <p>`, given `--host` as `REDIS_HOST` and refused if its environment would reach another broker than the delete's) is taken just before the delete, and a failed backup deletes nothing. The archive it makes is never removed by `projects.delete_backups`. An agent's process tree is still refused (`refuseDestructive`).
+- busmon's Now (busmon-future step 1): one alert line under the header holds the most urgent of the pause, master down, the holder draining (`/ drain to new build`), the stall guard and an unjoined escalation, then `+N alerts (F5)`; Now's own red health line is gone. Master's line (his last words to you, ● while unread, the open questions, `c` chat) sits under the tab strip of every tab; Now adds the Flow line (build › review › merge-ready › blocked, each reviewer's queue, ⚠ past 3 gates or 1 h). `m` on a Now row whose PR is ready opens its merge question; `c` (not on Plan, where it folds groups) opens the compose window on master. A report sent `--needs` and the plan draft that waits your typed yes are Needs you rows.
+- busmon's Now is calmer (busmon-future step 1b, the person's directive after step 1): the alert line is quiet (only the ⚠ is coloured; the holder-draining check now writes a short first Detail line, `27 terminals still on old build v0.35.0`, its full text on the next lines for F5), blank lines separate the sections (dropped first on a short terminal), headings are bold with their count in the age column, the columns are task · state · detail · owner · age (the detail drops what the state already says), two or more Needs attention rows of one agent and one cause fold under one line (`w` on it nudges that agent), a row is one line and its drawer opens only on enter (its last entries, then its keys; enter closes it, `v` opens the page, `w` writes to the row's agent), orange is kept for what waits on you, green for "ready", master's words are cut at 80 cells on a word, and the Now frame is violet.
+- busmon has no For you panel any more (busmon-future step 2): Agents takes the full width (wide) or the top (medium), Now gets the rest; on a narrow terminal `4` is Agents and there is no `5`. What For you listed is elsewhere: questions, waits, reviews, `--needs` reports, merges and the delivery base offer are Now's Needs you rows; the stall guard, the pause and an unreadable merge queue are on the alert line; unread lines are master's dot and Activity's marks. `c` opens the chat on every tab; on Plan, "fold every group" is space on a group title; `w` on a Needs attention row opens the chat to its agent with `nudge: …` prefilled (sent only by Ctrl+S).
+- **A promotion of `dev` to `main` is a yes typed in busmon, proven, used once (busmon-future
+  step 3).** Master runs `agentbus promote propose <sha> --check <file>` (refused unless
+  `origin/main` is an ancestor of the sha; at most 12 check lines of 200 runes). That writes
+  master's `{p}:promote:open` and opens master's ask, question `promote-<16 hex>`. Busmon draws the
+  Needs you row and the dialog from the record only, never from the ask, which agents can rewrite.
+  The person presses `v`, types `yes`, then `enter`. busmon then writes the answer and the proof
+  `{p}:promoteyes:<ask id>` in one change, refused unless the record names that ask and
+  sha. The ask panel answers no `promote-` question: master's open one opens the dialog, any
+  other is refused. Master then runs `agentbus promote approved <sha> <ask id>`. It exits 0 only
+  when the argument's sha, the record's and the proof's are the same; it then deletes both, so a
+  yes is used once. Push that sha and nothing newer. `promote:open` is master's alone and
+  `promoteyes:*` is busmon's alone, in the broker ACL, **so apply busmon's ACL row (`agentbus acl
+  sync`) after installing this build**. Until then master's `promote propose` is refused with
+  NOPERM. With the ACL off no yes can be proven: the person promotes from their own shell.
+- **Master answers about another project, and auto-pop is documented.** The master skill tells
+  master to read another project of the host (`projects`, `summary --all`, that project's board,
+  requests, verdicts and plan) and never act in it; the concierge window is replaced by busmon's
+  chat. It also says which pop roles the dispatcher starts by itself. busmon cannot hold a role
+  from auto-pop yet: `auto_pop = "off"` in `roles.toml` does.
 - **busmon's Memory page writes, the person's own acts (person-memory step 4, part b).** `a` opens the
   compose window: its first line `topic type importance` (prefilled with the selected topic and
   `preference standard`; `keep-both` or `supersedes=<id>` after it for a second decision on a topic),
@@ -2102,6 +2331,7 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   The store is read when the page opens. On a machine that is not the host (`memoryHere`: the host the
   project's services report, else the one holding the project's checkout), the page says where the
   memory lives and reads nothing. Adding (`a`), forgetting (`x`) and editing (`e`) came with part b.
+- **A `--needs answer` report is answered by the person's typed directive to its sender** (busmon-needs-answer-popup): a directive the person typed (`human=yes` and `typed=yes`, from the person) to the report's sender, after the report, closes its For you item and the decisions reminder never raises it again, whichever busmon, window or chat sent it. Before, only a send from the report's open page counted, and the reply key closes that page first, so the reminder came back after every snooze. A text agentbus composes in the person's name (`human=yes` alone) or one to another agent answers nothing. **An answer typed in the chat counts too** (chat-answer-closes): the chat sends a typed reply on the agent's newest message, which may be a later report than the question. A reply on a question closes that question; a reply on another message of the agent's closes its newest question the person had not replied past yet, and only that one, so an older question stays listed. An ask's answer closes no report. A report to read no longer takes an open question's place in For you: both are listed. Only a `--needs answer` report is a decision the reminder raises: master's plain report to the person, or a `--needs read` one, stays in For you marked read and never pops (before, it popped as "answer master").
 - **busmon shows which project it opened (busmon-project-badge, part 1).** For its first 3 s
   (`projectBadgeFor`, from the first poll) the project's name in the header is a pill in the accent
   colour (reverse video under NO_COLOR, the pill's own fallback). When neither `-p` nor
@@ -2114,12 +2344,18 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   other key leaves it open; a click on a button activates it, a click outside stays. Ctrl-C still quits
   at once, dialog or not, and so does a typed `/quit` in the palette. The setting `display.confirm_quit`
   (Display group, Shift+C "Ask before q quits", default on) turns it off: `q` then quits at once.
+- **busmon's header says when a quota stops the team** (busmon-quota-hold-mark): on the provider's quota,
+  `96% back HH:MM` while the dispatcher holds it (`hold:<provider>` in `{p}:quota`, the held window's use;
+  ui-state-line), and on the first line `‖ drained by quota <provider> <pct>% · resets HH:MM (no new task)`
+  while the run drains for a quota (`{p}:run`, state `draining`, why `quota:<provider>`). The mark is kept
+  before the pilot; the held figure is red. A failed read of the run keeps the last known drain.
 - **A report names its addressees, and a reply goes to its sender (busmon-reply-target).**
   `agentbus report --to <name>` now records the addressees on the report entry itself (field `to`,
   additive; older reports have none), so busmon's page shows the addressee (the person, or an agent), not "broadcast". In
   busmon, `i` or `r` on a message replies to its sender even when an unsent draft to another agent
-  is saved: that draft is held and opens again once the reply is sent (before, the draft opened in
-  the reply's place, its recipient shown as if it were the reply's).
+  is saved: that draft stays in its own recipient's slot (chat-v3-c1: one draft per recipient)
+  and is never in the reply's way (before, the draft opened in the reply's place, its recipient
+  shown as if it were the reply's).
 - **busmon plays a sound per event (busmon-sounds).** A new decision for you or a pane blocked on
   its client's prompt plays an embedded sound through this machine's player (paplay, pw-play,
   ffplay, mpg123 or mpv; afplay on macOS, PowerShell on Windows), at most one every 3 s. The
@@ -2127,8 +2363,14 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   `sound.mode = "bell"`.
   - Settings (config.toml or Shift+C, Attention): `sound.mode` (player, bell, off),
     `sound.volume` (0-100, 70), `sound.events`, `sound.quiet` (empty: `notify.quiet`'s) and
-    `sound.file.<event>`. On a sound row, ←→ picks an embedded sound or none and `p` plays it; a
-    .wav, .ogg or .mp3 of your own is written in config.toml (relative to its folder).
+    `sound.file.<event>`. Sound volume takes only a whole number from 0 to 100: a digit that would
+    leave that range is not typed, and the line beside the field says why (sound-settings-fix).
+    Enter on a sound row opens a list of the embedded sounds, none, and a file of your own; each
+    sound plays as the cursor reaches it, enter sets it, `p` on the row plays the one set. A
+    file of your own is an absolute path to a .wav, .ogg or .mp3 that a player found here reads:
+    a regular file, at most 4 MiB, reached through no symbolic link. busmon checks it again
+    before each play and plays the event's default when it fails. A relative path (accepted
+    before sound-settings-fix, read from config.toml's folder) is now refused: write it whole.
     `AGENT_BUS_SOUND=off` mutes busmon whatever the file says. With `sound.mode` unset, the old
     `waiting.bell = false` still means silent.
   - Ten sounds are embedded, each with its author and licence in `internal/sound/sounds/CREDITS`:
@@ -2140,13 +2382,18 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   - Only decision and prompt sound for now, and only they have settings (`sound.events` takes
     those two, `sound.file.decision` and `sound.file.prompt`). blocked, stall, fail, for-you, done
     and merged get theirs when busmon raises them.
+- **busmon opened on a project whose services are down offers `S` at once** (busmon-start-services):
+  the row under the header says "services down · dispatch <state>", with `S` (start services) and `M`.
+  `S` asks, then `y` runs `agentbus --project <p> service start` (dispatch, then missions; the agents
+  stay down), one run at a time, refused in an agent's environment. Unlike a project reached by a
+  switch, it is not read-only. A dispatch state not read yet offers nothing.
 - **busmon's plan reads its review ledger on every tick until it has caught up**, not every fifth
   tick: a fresh busmon used to show every review as `?` under "a read failed: states unknown" for
   about 10 s with 4,553 verdicts (5 s more per 2,000), though no read had failed. While that
   first read is the only cause, the board now says "reading the review ledger: states known in a
   moment"; "a read failed" is kept for a read that did fail.
 - **busmon reads `stuck` for an agent whose screen nobody recognises and that has not changed for
-  `dispatch.stuck_after`** (3 minutes by default; busmon reads the same setting as the
+  `dispatch.stuck_after`** (2 minutes by default since board item 1, the desktop bell with it; busmon reads the same setting as the
   dispatcher). It is judged from the dispatcher's observation of the agent's current process:
   settled, its client's signature reads neither ready, nor busy, nor a prompt. The state column
   says `stuck`, For you lists it as "stuck: its screen is not recognised and has not changed for
@@ -2192,6 +2439,89 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   - The Requests view (`r`, `/requests`) is titled "Requests", with the tab it came from as the way back
     ("esc back to Work"), instead of the tab bar; in the narrow layout the tab row is not drawn under it,
     and a click where a tab used to be switches nothing.
+- **busmon's worktree overlay (`F`) is read-only** (busmon-worktree-overlay, the person's directive
+  1796543708190-0; `f` stays the filter): on a Board card, or on a task's, request's or plan task's
+  page, it opens a modal like About with the task's worktree. The worktree is the one holding the
+  branch the board records, else `.worktrees/<task>`. It shows the path, the branch, ahead and
+  behind `origin/<delivery base>`, and the files changed since the fork point, committed or not,
+  untracked ones too. Enter shows one file's diff (an untracked file shows none), Esc goes back,
+  then closes. Health (F5) gains a `worktrees` line: how many linked worktrees, their disk use, and
+  the orphans whose branch no open board entry holds (detached ones included; `.release` never).
+  The git reads (`worktree_git.go`, the worktree list included) run with no `GIT_*` variable, no
+  prompt, no optional lock and no lazy fetch (`GIT_NO_LAZY_FETCH=1`: a promisor remote would run the
+  repository's `core.sshCommand`, security S1), with `core.fsmonitor` off, `core.hooksPath=/dev/null`,
+  `protocol.allow=never`, `--no-ext-diff --no-textconv`, submodules ignored, and every filter
+  driver the repository's config defines made inert through `GIT_CONFIG_COUNT`. No program the
+  repository names ever runs. Paths and diff lines are drawn through `Preview`/`DetailText`. A read
+  that fails says why, never "clean".
+- **busmon's chat says which of its panes has the keyboard** (`chat-ease`, busmon-chat-ease §2): the messages and
+  the input each have a title, on lines that were already drawn. The active one reads `▸ MESSAGES` or `▸ WRITE`, in
+  capitals, with a heavy bar `┃` at its left, so it shows without colours too. An unfolded report reads `▸ REPORT`, a
+  question `▸ QUESTION`, the agent selector `▸ AGENTS`. The cursor is drawn in the input only while keys go
+  there; otherwise the draft is dim. Beside the page, no mark means that the page has the keyboard. No key and no
+  click changed.
+- **busmon's chat with master: what waits for you is one pending line** (chat-inbox-plain-report,
+  chat v2.1 §3): above the question panel or the rule over the input, `◆ 1 pending report · master    Ctrl+R review`, or with several
+  `◆ 3 pending · master · report (1/3)` and `Ctrl+T next`; the key named is Ctrl+R, whichever key sends
+  (chat-v3-c3). No card in the thread and no "N waiting" band any more:
+  a report's message is drawn once, and its cleared line no longer repeats its words. What stays
+  pending, what clears it and the keys are unchanged: master's report to you is pending until read, a
+  `--needs answer` one until answered; Ctrl+R unfolds a report in the chat, opens another item's page,
+  or gives an ask's panel the keyboard (r3-pr8).
+- **busmon's chat: three pulsing LEDs while an agent works** (chat-led-spinner-2, chat-pulse-leds): the
+  status line under the chat's input marks a working agent with three mint `●` (`● ● ● master · working ·
+  12s`), always 5 cells wide. While the agent is pulsing (declared working and its pane seen running a
+  turn) a glow runs across them, eight frames of 160 ms; otherwise they stay still at full. The Agents
+  page keeps its single LED. `waiting.fade` off keeps them still; 16 colours draw the levels in lime,
+  green and gray, `NO_COLOR` as `●` and `◦`. While you type they step once a second, and run at full
+  speed again a second after your last key.
+- **busmon's chat: a thin accent on the composer** (chat-v21-visuals, chat v2.1 §1): its left accent is a
+  thin `│` (U+2502), mint while the text has the focus. The messages' bars are gone (r3-pr8).
+- **The chat outlives what it opens, and drafts are kept per recipient (chat-v3-c1).** A card's page,
+  the promotion's dialog or the ask's page opened from the chat suspends it; once they are closed the
+  same chat comes back (scroll, focused card, draft, cursor). Going elsewhere (a tab, a project switch,
+  another window, quit) saves its draft. Each recipient has its own draft with its cursor: `T` opens
+  master's thread with master's draft, never another agent's; `I` reopens the window closed last. A
+  second draft to one recipient is held and opens once the first is sent. Each agent's thread is kept
+  as left while busmon runs (`T` still focuses the oldest card). The wheel over the chat scrolls its
+  thread 3 lines; a click on "↓ N new" goes to the newest message.
+- **`chat.backgrounds` on: your messages in the chat are on a blue block** (chat v3 step C2; off by default
+  since r3-pr8): `#23456B` on dark, where muted and dim text get lighter greys to stay readable, and a
+  stronger blue tint on light; 16 colours and no colour draw no shade, the `› ` marks your lines. The time
+  is at the right edge (every time in one column) and the `?` mark after it.
+- **The chat has states, and a report is read inside it** (chat v3 step C3): a report is a folded
+  line in the thread, `▸ REPORT · <headline>  09:26`; its cleared card is a grey word on that head (`resolved 09:27`), no line of its own. **Ctrl+R** reviews the focused pending
+  item: a report unfolds in place (Review: its text, its actions, `▸ N sources` with `s`, `▸ Technical
+  details` with `t`; `R` reply into an empty composer, `V` its full page, `m` mark read, `↑↓` and PgUp/PgDn
+  scroll), a question's panel takes the keyboard (r3-pr8), any other card opens its page and the chat comes back after.
+  **Enter (or Ctrl+S) on an empty input now does nothing** but say Ctrl+R; the pending line names
+  Ctrl+R whichever key sends. A click on a message selects it (History: `↑↓` move, Enter unfolds a
+  report or a long message); a click anywhere on a report reviews it or folds it back. Esc closes one
+  level at a time: the details, the report, History, then the chat, the draft kept. A letter typed in
+  History or Review goes back to the composer and is typed there. Unfolding a report marks it read
+  (dev-review §C, the person's answer of 2026-12-22), as `V` and `m` do; folded on screen it stays unread.
+- **A question is answered in its panel in the chat, never with the composer's text** (chat v3 step
+  C4; the panel, r3-pr8): the focused question is in a panel above the input: `◆ DECISION · <agent>  k/n` in amber when it has options, `? QUESTION` in violet
+  when it has none, one numbered row per option, `›` on the selected one, and `Recommended`. **Ctrl+R** on it, or Enter on it
+  in History, gives it the keyboard (Decision): `↑↓` or a digit select (a digit never sends), **Enter
+  answers with the selected option**, `o` opens the free answer window (its draft kept per question;
+  the chat comes back after), Esc puts it off with nothing sent. The recommended option is selected
+  first, never sent. A drain, install, retro or promotion question shows its panel with one action,
+  Enter opens its ask page or the promotion's dialog. **A digit or a text typed in the composer is
+  now always a message**, even with a question waiting: the old "options shown, then 2 and send"
+  path is gone.
+- **The chat picks its agent with Ctrl+A; Tab moves the focus (chat-v3-c5).** `Ctrl+A`, a click on
+  the header's agent name (for a multiplexer that swallows `Ctrl+A`, GNU screen), or a window opened
+  with no recipient opens the agent selector over the thread: the team in its order (master, then
+  `roles.toml`'s roles, then the panel's other agents), each with its state and unread count, then
+  `@all`. Typing filters (`@` optional), the arrows select, the wheel scrolls the list, `Enter`
+  switches to that agent on its own draft (a name no row matches is taken as typed), and `Esc`
+  keeps the conversation and its draft (a window opened with no agent stays open as a broadcast:
+  a second `Esc` closes it). A text that is only `@prefix` becomes the filter. The `to:` field no
+  longer takes the keyboard. `Tab` / `Shift+Tab` now cycle the chat's states, Compose → History
+  (the newest message) → the focused pending card (a report unfolds, a question's panel takes the
+  keyboard) → Compose, and never switch agent; a `Tab` inside a paste is still text, and `Tab`
+  outside the chat is unchanged.
 - **A failed CI check goes back to its author, at most `ci.max_handoffs` times, then to the person (ci-loop,
   spec `2026-11-19-ci-loop-design.md`).** GitHub with `gh` only: the merge-queue pass's one `gh pr list` also
   reads `statusCheckRollup`; GitLab, Bitbucket and the local forge get no loop until they have a PR reader.
@@ -2205,8 +2535,8 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   toward the same cap, green does not reset it. At the cap the loop stops: master's directive (`wake=no`) and
   the person's notice (For you) naming `agentbus ci reset <pr>` (the person's only, refused in an agent's
   environment; also busmon's `/ci reset <pr>`). An owner that declared `blocked` or `waiting` holds a
-  hand-off, never the stop. Every write is `bus.FencedCIStep` (one fenced script, each part recorded):
-  **at least once**, a duplicate harmless (same text, same `episode`), never exactly once; a closed PR's field
+  hand-off, never the stop. Every write is `bus.FencedCIStep` (one fenced change: every part of the
+  step and the count, or nothing; the parts an earlier release left missing are sent); a closed PR's field
   is deleted (`bus.FencedCIForget`). The loop's failures are the merge-queue record's `ci` field, named by
   its health check beside the queue's outcome.
   - **The base is checked before a hand-off.** For the bases of the red PRs that reach a new decision, one
@@ -2230,6 +2560,96 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   - **No mark is not "green".** There is no mark when `ci.loop` is off (the rollup is not read), when the rollup is cut (100 checks or more), or under the git fallback (GitLab, Bitbucket, local).
   - **The base is not consulted.** A red base shows as red on its PRs too.
   - **busmon** does not show the mark yet.
+- **Claude Code draws its input box's rules with REP (`CSI n b`) since at least 2.1.352, when the
+  terminal says it repeats characters.** `x/vt` repeated the wrong one for `─` (runs of `ggg` on the
+  box), so an idle agent read `unknown`: busmon showed it stuck and the dispatcher did not see it
+  ready. `screen/repfilter.go` expands REP before `x/vt`. The holder runs the emulator: a fix there
+  reaches an agent only once its holder runs the new build. The folder trust dialog's words changed
+  in 2.1.353 ("Trust this folder?"); `agentstate/clients/claude.toml` reads both.
+- **`options.autocompact`: Claude Code's auto-compact window, per profile** (claude-autocompact). Claude
+  Code v2.1.334 compacts a 1M model near 400K tokens by default. A `claude-code` profile's `autocompact`
+  (`"auto"`, or 100000 tokens and more as digits, `k` or `m`) becomes `CLAUDE_CODE_AUTO_COMPACT_WINDOW`
+  in tokens, set by the launcher after `env_refs` and the shell (`rolecfg/autocompact.go`), so the profile
+  outranks the person's settings and a saved `/autocompact`; `"auto"` deletes an inherited one; absent,
+  nothing is touched. Env, not `--autocompact`: no flag joins the launch's required `--help` flags, and
+  an older claude ignores the variable. Refused with `env_refs` for the same variable, and by every other
+  client's option check. **Don't put it in the repository's `roles.toml` in the release that adds it**:
+  the previous release's update fails on an unknown Claude option. **Open:** whether the statusLine's
+  `context_window.used_percentage` counts against the model's context or the window; against the
+  context, a 400K window compacts near 37 % and `dispatch.context_alert`/`context_urgent`/`auto_compact`
+  never fire.
+- **The check gate (claude-bp item 1).** A role with `check_gate` (default: `coder`, `coder2`) runs
+  `agentbus roles turn stop` as its Claude Code Stop hook: the base's `scripts/check.sh`, at the
+  base tip the dispatcher recorded (never the worktree's `origin/<base>`), runs on the worktree
+  under `check.timeout` (8m); a failure keeps the agent going (exit 2), at most `check.max_tries`
+  (3) times an episode, then the stop goes through and master gets one report. With no recorded or
+  fetchable tip nothing runs (`unverified`, never a pass). `request done` and `report --done` from a
+  gated role need `--commit <sha>` where the last `agentbus check` passed on a clean tree, or
+  `--no-code "<why>"`. Every record is the agent's own (`{p}:checks`): a guard against mistakes, not a
+  barrier; the proof is the base's check.sh run again at the merge (CI). `agentbus doctor hooks`
+  lists what is missing; `agentbus doctor setup --write` renders `scripts/check.sh` from BUILD.md's
+  How to verify block and proposes the CI job, on `setup/guardrails`, never overwriting, never
+  pushing.
+- **Guardrail paths (claude-bp item 2).** `.agentbus/guardrails`, read from the base only, lists the
+  paths whose change can weaken the project's own checks; `.agentbus/**`, `.claude/**`,
+  `scripts/check.sh` and `REVIEW.md` are always on it (a floor the file cannot remove), and
+  `agentbus doctor setup` proposes the file with the defaults and the Verify block's manifests. The
+  dispatcher's merge-queue pass classifies each approved head's changed paths (`git diff-tree
+  --no-renames`, in its isolated repository) against it: a row that changes one reads `guardrail
+  change`, and a row it could not classify (a read failed, or a dispatcher older than this change:
+  restart the services after the update) reads `paths not classified: treated as guardrail`. On such
+  a row busmon's merge dialog lists the paths and takes the word `guardrail`, not `yes`, and writes
+  the person's `{p}:guardyes:*` proof beside the merge yes; `agentbus merge approved` refuses the
+  row without it, and `deliver` never calls a guardrail change small. The merge row also reads
+  amber `check.sh never ran on this head` when `scripts/check.sh` is on the base and the forge lists
+  no check (still mergeable). A gated Claude Code role (`check_gate`) launches with Edit denies on
+  the guardrail paths (its folder and `.worktrees/*`), Read denies on ignored secret files and an
+  Edit deny on the role manifest, built at launch and never committed; a shell still writes them:
+  the barrier is the merge, and against a direct push the forge protection `doctor setup` prints.
+- **Acceptance tests before code** (claude-bp item 3): a spec with new behaviour carries an `## Acceptance
+  tests` section, and the architect writes them first under `tests/acceptance/` on the spec's branch,
+  reviewed by one reviewer with the spec; master sends the coder's request only once they are on the base,
+  the plan task's `check` naming them. A coder's PR touching `tests/acceptance/` is a guardrail change
+  (the line is in doctor setup's `.agentbus/guardrails`, not in the floor). An onboarded project's "How to
+  verify" block names the acceptance runner, so `scripts/check.sh` runs them. A small task needs none.
+- **How many must approve depends on what a change touches** (claude-bp-4, `review.depth`, default
+  `paths`): a risky change (a path on `.agentbus/guardrails`, a protocol, setup, settings, skills or
+  delivery file, or one whose paths could not be read) needs two approvals, one of them foureyes; a
+  docs-only or a normal change needs one, and is refused while another reviewer's latest verdict is a reject.
+  `agentbus deliver` and the merge queue apply the same rule;
+  `agentbus review class` prints a branch's class and whom to challenge. `review.depth = off` keeps two
+  everywhere, and under `paths` `delivery.single_approval = small` is ignored (`agentbus doctor` says so).
+  `agentbus doctor setup` now also proposes `REVIEW.md`, which reviewers read at the base.
+- **Declared paths and the coder cap (claude-bp §5).** `request send --paths <glob,...>` records the
+  files a request touches; a first `request accept` is refused while another accepted request's paths
+  may overlap (literal prefixes, `**/*.md` overlaps all), naming it. `board.coder_cap` (the person's,
+  3) refuses a check-gated role's first accept at that many accepted by those roles project-wide; the
+  person's high priority passes the cap, never an overlap. A board entry either check cannot decode
+  refuses, naming it. An unreadable roles.toml counts coder and coder2, said on stderr.
+  `agentbus doctor hooks` lists accepted requests of gated roles with no paths.
+- **Periodic PR mining (claude-bp §6): every `mining.every_days` (14) or `mining.every_prs` (50)
+  merged PRs, whichever first, the dispatcher sends sentinel one fixed directive: `Mine the last <n>
+  merged PRs: run agentbus --project <p> mine --since <n>`.** The health loop checks once an hour:
+  `{p}:mining` (runtime) holds the window's start (Redis ms); the first check only starts it. The merge
+  count is the forge's (`gh pr list --state merged` since the start, GitHub with `gh` only); any other
+  forge, or a failed read, is an unknown count, which never fires on PRs (the days trigger still does). One
+  fenced script compares the start it was given, so one window sends once; with no sentinel registered
+  nothing is sent and the window is kept. 0 turns a trigger off, both 0 no mining; both apply live;
+  `mining.every_prs` takes 0 to 500, `mine --since`'s bound.
+  **`{p}:cihist`** (a record, dispatcher-only): the CI loop's pass writes one entry per head whose
+  checks finished, `{pr, author, result red|green, failing, at, n}` (the author is `CIOwner`'s,
+  master when unknown); a head keeps its first result, so a re-run that turns green keeps the red;
+  capped at 2000, the oldest tenth swept past it. Drafts and cut rollups are not recorded, and nothing
+  is recorded while `ci.loop` is off. A failed write is named in the merge-queue record's CI reason.
+  **`agentbus mine [--since <n>]`** (1 to 500, default `mining.every_prs`) prints, over the n newest
+  merged PRs (gh asked for 2n, kept by merge time; unreadable: the last `mining.every_days` days by
+  time, said in its first line), the reject verdicts' finding kinds repeated per path glob (the
+  directories of the files a reject's text names) and the failing checks repeated across PRs, each
+  with its verdict and PR ids. It prints no verdict text; a check name (forge text) is quoted, a kind
+  outside the ledger's fixed set is `(unknown kind)`. **After the upgrade the person runs
+  `agentbus acl sync --all`:** until then the dispatcher's user may not write the two new keys
+  (NOPERM, named in the merge-queue record and the dispatcher's log).
+- **`agentbus doctor permissions` and Claude's `sandbox` option** (claude-bp-7). The verb lists each worktree's `.claude/settings.local.json` allows and each role's launch allows, and flags one that covers a dangerous command (`rolecfg.DangerousCommands`, the table `codex-allows` now judges by too, which adds `gh pr merge` and `rm -rf` to Codex's list), or is not provably narrow (fail closed: a wildcard in the program position, an interpreter with an option or a wildcard, a wrapper such as `env`, `sudo`, `xargs` or `find`, shell syntax it does not parse), or writes a path some guardrail glob also matches (an exact intersection: a path that may be a directory reaches a guarded name under it, so `Edit(src/**)` names `REVIEW.md`), plus a gated Claude role launched without auto mode. A role with `delivers = true` (master, docs: decision 2026-11-02) is not flagged for its own launch allow of `agentbus deliver`; the same rule in a `settings.local.json` is; it reads only those files, changes nothing, and `--prune` prints the `jq` line for the person. A `claude-code` profile's `options.sandbox = true` turns Claude Code's Bash sandbox on with no way out (`failIfUnavailable`, no unsandboxed commands); the verb proposes it, never sets it.
 - **Health lists lost agents (cleaning-up-agents step 1c).** A new check, `agents-lost` (the dispatcher, every minute,
   a warn in hand), names every agent without a terminal that owes something or is required, with its reason:
   `2 lost: coder2 (required: self-repair relaunches it); docs (owns skill (accepted))`. It counts those lost
@@ -2263,6 +2683,24 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   git; outside a repository (git's own answer; a check that fails refuses), the dispatcher's `{p}:losable` record when under 15 minutes old), the
   report is not its own or its session cannot be resumed; never master. It then declares
   `idle "parked"`, and the dispatcher's stop closes its terminal (cleaning-5b).
+- **A parked agent comes back by itself when work waits for it (cleaning-up-agents step 6, §5).** The
+  dispatcher relaunches it on its saved session, on the profile its resume record names and the
+  manifest allows, in a new terminal, then types the wake line there. A parked pop too: auto-pop leaves
+  it to this rule, so `dispatch.auto_pop_live_max` does not count it. Nothing starts while the project
+  is paused or suspended, its provider or login is held, a terminal of the role runs or a holder gives
+  no answer: the work waits, and the dispatcher's log says why (`park-wake-wait`). The proof is a new
+  process on the parked session within 60 reads; the park record is then dropped (`park-woken`). With no
+  proof the agent stays parked, master is told once per park (mark `park-wake:<role>`) with the `pop
+  <role> --resume <session>` line (no session when the park and resume records disagree), and the failure counts in self-repair's budget
+  (`dispatch.self_repair_every`, `self_repair_per_day`; `agentbus self-repair reset <role>` clears it); a
+  wake that works counts nothing. Master is also told, once per park, when nothing can start for another
+  reason than a hold: at once for a budget or a crash loop from before the park, at the second try (a
+  minute) for a holder that gives no answer or a manifest that cannot be read. A process that registered without the proof is never typed to, and
+  keeps the park: close it with `agentbus retire <role>`, then `pop --resume`; if it names the parked
+  session later, the next try takes it as proved. It works with `dispatch.self_repair` off. A parked agent brought back
+  by hand loses its record at the next pass (`park-ended`). Self-repair no longer relaunches a parked boot
+  role (since step 5 it did, once the grace was over), and a parked required role no longer keeps a
+  reboot's record.
 - **A holder build that no longer answers (cleaning-up-agents step 3, spec §6.1).** `health holder` now names the
   agents of a build no holder answers whose process is gone and not done: `holder build <K> gone: 2 agent(s): docs
   lost, architect stopped`, each with the presence `agents-lost` judges. It warns when one is lost (or its presence
@@ -2315,6 +2753,39 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   master, never a snapshot without a tier; a boot role is never ended there. The holder evidence now
   carries each answering build's socket start (`HolderBuild.Started`). A planned switch's quiet notice
   comes with step 7.
+- **`agentbus --url` (`-u`) names one call's broker** (project-admin design §7.1), over `REDIS_URL`. It is
+  passed to `bus.Connect` as its host and never put in the environment, which `up`, `start` and `resume`
+  copy into the services' files (`service.CollectEnv`); `up` and `start` refuse it, an `up` relayed to a dispatcher started with `--url` included. The check of who calls
+  (`agentcaller.Ancestor`) keeps reading the environment's broker, where the caller is registered. The guards
+  that hold for `--host` hold for it: the Codex rules audit, the deliver denies, the notifications commands.
+  Refused before any connection, exit 2: `--host` with `--url` or with `REDIS_URL` set, an empty `--project`,
+  `--host` or `--url`, two different ones, an unknown option before the command, an unknown command.
+  So is `--url` for a command that reads the environment's broker or none: `acl`, `check holder-restart`,
+  `roles` (`doctor` and `adopt` take it) and the internal commands. `resume` of a
+  suspended project and `resume --all` refuse it too, exit 2, and change nothing: the services and agents they
+  start use the environment's broker. A resume that lifts a plain pause takes it.
+  **busmon follows the same rule** (`cli.SetGlobal`, `cli.CheckBroker`): no value, or two different ones, for
+  `--project`, `--host` or `--url` is refused, exit 2, and no refusal prints a URL. It still sets `REDIS_URL`
+  from `--url`, for the busmon that a project switch starts.
+  A `--url` must hold `://`: `unix:/path`, which `REDIS_URL` takes, is refused, since it would be read as a host
+  name. An unknown word is shown only up to its first `:`, `=` or `@`. With `broker.acl` on, the broker of
+  `--url` is sent the ACL user's password, as any broker the command reaches is: name only one you trust.
+- **The project commands name their project on the command line** (project-admin design §7.2, §7.3): `create`,
+  `up`, `down`, `restart` and `suspend` never take `AGENT_BUS_PROJECT`; `info` does. `namedForUp` and
+  `namedForDown` (`namedproject.go`) put `-p` where the command reads its word: after `-p x up` the next word is a
+  folder, never another project; every word is checked, wherever the options stand (an option of `up` that takes a
+  value is known by its `Arg` in the help table). `up` gives bootstrap the project under `--project`, and a folder as a path: `new`,
+  `recall` and `broker` are bootstrap's verbs. `create` (`createcmd.go`) is `start --save` without the `[start]` answer, plus the
+  claim of the id: it starts nothing, the broker included, and never writes over a template, one that cannot be read
+  included: `rolecfg.CreateTemplate` publishes it by a hard link, so an editor's late save is kept. It refuses `--url` and `--host`: `up` uses the environment's broker. Its claim comes before its template, so a run that stops is finished by the next one. `--dry-run` asks
+  `life.Seen.Would`, whose refusals must stay `Go`'s (`TestWouldIsGoThatWritesNothing`). A project made by an older
+  build, keys and no id, gets its id from its dispatcher, as with `up`.
+  **Its deny rule is added at launch** (`rolecfg.CreateDenies`), to each role that holds the deny of `past`, not
+  written in `roles.toml`: the shared list there is at `maxRules` (64), and an older agentbus that reads the file
+  refuses a longer one whole. Raise the limit one release before a rule needs it.
+  **A bare `suspend` still means every project**, with one line on stderr (`suspendBare`); step C5 refuses it.
+  In `projects --json` and `info --json`, `project_id` is `""` for a project with no id and `null` when it could not
+  be read; `info` says the same of its hosts, keys and past lives with `hosts_known`, `broker_keys` and `past_known`.
 - **No more writes from `anonymous` (cmd-identity-anonymous, 2026-11-16).** From a shell, `agentbus` writes as
   `AGENT_BUS_AGENT`, else as the person: `AGENT_BUS_HUMAN`, else the name `agentbus identity set` recorded in
   config.toml. With neither, a command that writes is refused with that fix; before, it was sent `from anonymous`,
@@ -2349,7 +2820,8 @@ change adds its own fragment there, never an edit here; the newest notes are in 
 - **The code-intel relay's backends (code-intel step 1f).** The relay can run one backend per worktree, each a child
   under `agentbus code-intel watch` with `GOTOOLCHAIN=local`, in the worktree, spoken to over MCP. It forwards a relay
   tool only to the backend tool its server entry maps; any other tool is refused and never sent, and only the answer's
-  text is passed on, with the revision it read. A backend stops when the client ends (stdin closed), when its worktree
+  text is passed on, followed by the revision it read, as text too: the reply has no `structuredContent`, which Claude
+  Code would show the agent in place of the answer. A backend stops when the client ends (stdin closed), when its worktree
   leaves `git worktree list` (checked at each call and every 30 s), after 15 minutes unused, and when a third would start
   (the least recently used first); one that ends, hangs past 2 minutes or fails its handshake in 30 s is stopped and
   started again at the next call. Since step 1h `agentbus code-intel mcp` starts them.
@@ -2394,10 +2866,16 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   `code_intel.read_only_roles` (no rename; foureyes, reviewer-codex) at its start, and `idle_stop` (15m),
   `max_backends` (2), `backend_memory` (2G) and `soft_memory_ok` (off) at each backend start and sweep. All seven are
   the person's alone (no env variable, `agentbus config set` refuses them); a value its rule refuses is the default.
-  Codex's profile counts the relay as a helper, not background work, only when the holder proves it: its executable
-  (`/proc/<pid>/exe`) is the holder's own agentbus and its whole argv exactly the relay's. A relay from another
-  agentbus (AGENTBUS_BIN not the holder's, or a binary replaced since it started) counts as work.
-  `code_intel.servers` comes with step 1i.
+  Codex's profile counts the relay as a helper, not background work, only when the holder proves it: its whole argv is
+  exactly the relay's and its executable (`/proc/<pid>/exe`) is an agentbus, by the main package Go built into it.
+  Any copy will do, the installed one, a checkout's (AGENTBUS_BIN) or one replaced by an update since it started; any
+  other `agentbus` command still counts as work. Until code-intel-bg-skip the path had to be the holder's own, which
+  runs from its own versioned directory: no relay matched, and an idle Codex agent read `process 'agentbus'`. Now it
+  reads `cannot inspect: its client reports none`, as any Codex agent with nothing running: Codex gives no source that
+  can prove it idle, so it is still not cleared, relaunched, swapped, suspended or retired. What changes is the reason
+  shown, and that the drain ask's second yes (agents whose background state is unknown move too) now moves it. The fix
+  is the holder's: an agent has it once its terminal runs on a holder of this version.
+  There is no `code_intel.servers`: the server table is code, so a server or a version changes by a reviewed PR.
 - **code-intel's binaries are the person's install** (code-intel §10, step 3): `agentbus code-intel install`, in your own terminal, builds each binary of `codeintel/pins.toml` (today gopls v0.24.0, with the pinned Go toolchain, which `GOTOOLCHAIN` downloads once) into `~/.local/share/agentbus/code-intel/<pins version>/bin/` on a typed `yes`, and keeps a binary only if its SHA-256 is the pin: a mismatch, or a platform with no pin, installs nothing. The relay runs them from there by full path, never a `gopls` on `PATH`; until installed, a code-intel call answers "is not installed: the person runs agentbus code-intel install". `roles doctor` shows per role whether code-intel is active (or why not) and each pinned binary ok, missing or wrong; `agentbus update` only prints "code-intel pins changed: run agentbus code-intel install". An agent's run is an ask in busmon (step 3b, its own fragment).
 - **An agent can ask for code-intel's install** (code-intel §10, step 3b). `agentbus code-intel
   install` run by an agent (its verified process ancestry, else `AGENT_BUS_AGENT` and
@@ -2429,6 +2907,15 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   `agents forget`, busmon's forget and `retire --forget` (yours or the dispatcher's) delete the
   agent's `{p}:helpers` field with the rest. An agent page lists at most 16 backends, then
   "and N more".
+- **Code intelligence from busmon (code-intel-busmon-toggle).** `code_intel.enabled` and `code_intel.roles` are the
+  person's to set from busmon's Shift+C (Services), `PersonEdit` like `board.wip_limit`: `agentbus config set` and
+  `unset` refuse them. Each has a "this project" row above the machine's: Enter writes the project's own value into
+  `[project.<p>]` of config.toml (`config.SetProjectAsPerson`, busmon alone), d removes it and the machine's applies.
+  busmon refuses every code_intel write when an agent runs it (its `AGENT_BUS_AGENT`, a registered agent among its
+  ancestors, or an ancestry it cannot read). `code_intel.read_only_roles` stays the person's file alone. An unknown key
+  in a `[project.<p>]` table now warns `unknown key` (it said "has no per-project value").
+- **`agentbus code-intel bench --project <p> [--calls n] [--seed n] [--daemon] <worktree>...` measures code-intel (code-intel-finish G2).** Run by a person or master, never by the dispatcher; it prints one JSON report and stores nothing. It drives its own relay over MCP stdio, its backends started under your `code_intel` settings (in soft mode none starts unless `code_intel.soft_memory_ok` is on). Per worktree: M1 the cold first call, M2 the backend's memory after the load and at the end (its own cgroup in a hard mode, `/proc` otherwise), M3 p50/p95 of `--calls` (20) warm calls of each tool on exported names drawn with `--seed`, M4 references' locations and the share cut at 200, M5 a rename and M6 the first call after a checkout of `HEAD~1`, both in a scratch detached worktree that is removed after (your worktree is never edited). `--daemon` (exactly two worktrees) adds M7: two `gopls -remote=auto;<id>` forwarders in a runtime folder of the run's own, the daemon's parent, cgroup and memory, whether it survives the first forwarder's stop, and the daemon killed at the end.
+- **`agentbus code-intel usage --project <p> [--json] [--days n]` shows how agents use code-intel (code-intel-finish G3).** The relay counts each tool call at its end, as its agent, in `{p}:ciuse:<day>`: one hash per UTC day, which Redis deletes 45 days after its first count (`EXPIRE NX`), so nothing needs pruning. It records the call's outcome (`answered`, `no-symbol`, or `refused:<reason>`, a fixed word such as `memory`, `worktree` or `owner`) and the latency (a sum and four buckets). `usage` reads the last `--days` (7, at most 45) and prints one line per agent and tool with the average, p50 and p95. Past 2 000 fields in a day, new calls count under `other`. A failed count never fails or holds up the call (at most 2 s); the relay says so once on its stderr. A reviewer's relay counts nothing, because its bus writes through the relay. The bench counts nothing. The counts are evidence, not proof: an agent could inflate its own, and nothing is decided on them.
 - **A Codex rules role writes only as itself (codex-auto-approve step 1).** A role on a Codex profile
   with `reviewer_rules = "on"` has its `status`, `report` and `verdict` refused unless the holder
   proves the caller runs in that role's own terminal (exit 1, before the bus); `verdict --as <you>`,
@@ -2460,6 +2947,13 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   refusal by Codex's automatic review shows Codex's words and is not seen. `EACCES` is also what a
   unix-socket broker whose socket mode refuses the user returns, with no sandbox: the check's
   remediation says so.
+- **Typing in the compose window no longer rebuilds the dashboard.** A key that only edits the window's
+  field skips `refresh`. Those keys are: a rune but `@`, Enter in the text, Backspace, Del, the
+  arrows, Home, End, PgUp, PgDn (Shift or not), Ctrl+Z and Ctrl+Y. The frame draws the window, the
+  dialogs and the footer over the base kept from the last full frame (compose-input-latency step 1).
+  Any other key, and any poll, tail event or resize, takes the full path and redraws the base. One
+  function, `fieldEdit`, decides: the coming chat's input uses it. `BenchmarkComposeKeyLive` gives
+  the figure at the live sizes (on this host, 17 ms → 3 ms a key, 14.9 MB → 1.4 MB).
 - **The concierge's broker side (concierge step 1a):** a new ACL user `concierge` (created by
   `./setup.sh acl on` with the others) reads every project and writes only the host project
   `concierge`'s own keys, never another project's `cmd`, board or lease; a process under the
@@ -2483,7 +2977,7 @@ change adds its own fragment there, never an edit here; the newest notes are in 
     the least rights the identity claims: a declared observer reads only, `AGENT_BUS_AGENT=concierge`
     gets the concierge user (a subset of agent's), and anyone else gets agent. The admin entry is still
     refused (security's note on 1a).
-- **The concierge runs manual, like security** (concierge-manual, the person's typed answer):
+- **The concierge runs manual, as security did until security-auto** (concierge-manual, the person's typed answer):
   profile `claude-sonnet-manual`, and `[roles.concierge.tool_rules]` allows only these
   commands, typed exactly: its boot (`agentbus --project concierge status concierge idle
   "concierge online"`, `agentbus --project concierge subscribe --drain --brief concierge`),
@@ -2494,6 +2988,16 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   commit stay denied; the Codex fallback stays read-only. `claude-sonnet-manual` now ships in
   `roles.toml`, so `examples/roles.specialists.toml` no longer defines it (appending the old copy
   to a current manifest is a duplicate-key error).
+- **A setting with a fixed set of values declares it in the registry** (config-closed-sets step 2):
+  `config.Key.Options` on every closed key (notify.detail, the event lists, services.manager,
+  delivery.forge, broker.acl…), and the file rule follows from it when the key has none of its own
+  (a value among the options; a list a subset, none twice), with the same "want …" refusal as
+  before (dispatch.self_repair's now reads "shadow (development mode only)"). busmon's own list of
+  ←→ choices is gone: the page cycles the key's options when there are 6 or fewer and the key is no
+  list, so Settings > Notifications > Detail is now chosen (`‹ summary ›`), no longer typed. A new
+  String key must declare `Options` or be listed, with the kind of its value, in
+  `openStringKeys` (`TestEveryStringKeyIsClosedOrListedOpen`); `Guarded` marks the keys a page must
+  never flip on one key press (`TestGuardedKeys`; the page's use of it is step 3).
 - **A conflicting approved PR goes back to its owner (conflict-owner §4, build B).** After the
   conflict check, each pass hands every conflict git confirmed to its owner, once per episode (the PR,
   or the branch in the git fallback, and its head; a base move under the same head is the same
@@ -2525,6 +3029,29 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   before and is named in the record's `conflict_check`, also printed by `agentbus merge-queue`.
   `mergequeue.ConflictOwner` (the board's claim or request branch, else a `<role>/` prefix that is a
   registered agent, else master) names the owner the hand-off goes to (build B).
+- **`agentbus economy` measures the tokens read per task** (context-economy step 1, spec §5): read-only (it runs with no identity set), for the person or master on the project's host. It reads the sessions `{p}:sessions` records for the project (each session's main transcript under `$CLAUDE_CONFIG_DIR/projects`, else `~/.claude/projects`; a subagent's transcript is another context and is not read), the board's requests, the verdict ledger and the bus history. It prints per role (sessions, requests, boot (a session's first request, even before `--since`), context p50/p90/max, cache read, wakes, requests per wake, compactions), per task and role (hours inside the measure, a review challenged before `--since` included: its challenge found in the history (one read from 7 days before it, a second of the whole history only when a verdict in range is left); a verdict whose challenge is gone from the history is not counted, and the output says how many, requests, context, output, bytes read from the bus, rounds; `~` when overlapping windows of one session split a request, `session not proved` when a task's session is not the one `{p}:sessions` records for its agent), per message type and role, and the sources ranked by carry (a fresh byte counted once for each later request of its session before the next compaction). `--since 7d`, `--by role|task|type`, `--top 10`, `--json`. It prints counts, sizes, role names, task ids, entry types and command classes from closed tables (a control character as `\xNN` in the text output; `--json` is for programs and carries a cell's text as JSON escapes it, so a bidi override such as U+202E stays as is), never a body, a tool result, a prompt or a command line. A Codex session (step 1b) is read from its rollouts under `$CODEX_HOME/sessions`, else `~/.codex/sessions`, followed across a resumed session's files: one request per new running total, its tool outputs classed by the `exec_command` call's command. Every role runs as the same Unix user, so the rule that no agent runs it on another agent's log is a rule of use, not a boundary.
+- **`agentbus show <id>` prints one bus entry whole (context-economy §8.3).** It reads what `history` reads,
+  the archive on this host and then the live streams, through the same function. It prints the entry's
+  stream, kind and time, who sent it and to whom, its ref, task, subject, head and decision when it has
+  them, then its full text: a report's or a verdict's `full`, a cmd's command. Unlike `history --thread`,
+  an entry whose ref is the id is not printed. A body's control and bidi characters print as visible
+  escapes (`\x1b`, `‮`); newlines and tabs stay. A missing id exits 1, and anything but a full
+  `<ms>-<seq>` id is a usage error. Observers may run it.
+- **A message body past its cap is sent and warned (context-economy §7.1).** `bus.cap_challenge`
+  (4096 bytes), `bus.cap_verdict`, `bus.cap_report` and `bus.cap_directive` (2048 each, the last for
+  `cmd`, `reply` and `request send`) measure UTF-8 bytes, below the hard limits (`CmdMaxRunes`,
+  `bus.report_full_max`). With `bus.caps = warn` (the default; `off` checks nothing) the command prints
+  one line per type on stderr, `challenge: 5,120 bytes, over the 4,096 cap (bus.cap_challenge). …`, and
+  sends. The person's entries (human=yes), agentbus's own notices and an ask are never capped. A
+  reviewer's relayed verdict, reply or report is warned in its own command, before its outbox write.
+  `enforce` comes with step 8.
+- **Compact default listings** (context-economy step 5, spec §9.1). `agentbus request` prints one line per open request: task, target, state, age, `thread=<id>`, `from=`, and the board's delivery, a possible duplicate and the deadline when recorded, the caller's own first. `--json` gives the whole record and `--all` adds done ones. `agentbus board` shows the rows not done and the caller's own done rows of the last 24 hours, and says how many done rows it left out; `--all` shows every row, and `--json` is unchanged. `agentbus verdicts --subject <s>` keeps its roll-up, head, notes and exit code, but prints a verdict's text only on each reviewer's newest line, older ones carrying `findings=N`; `--full` prints every text. Nothing is refused. Security's exact `agentbus request` and `agentbus board` allows still read what they need: target and thread.
+- **The wake line names the brief drain (context-economy §8.1).** The dispatcher now types
+  `Run: agentbus --project <p> subscribe --drain --brief <agent>`: one line per entry, its body cut at
+  `bus.read_clip` bytes (600 by default), on a character, then escaped, and ended
+  `… (+N bytes: agentbus show <id>)`; a person's entry prints whole. `--drain` without `--brief` still
+  prints JSON, every entry whole. Roles with an exact drain rule (security; the launch's `--project`
+  spelling) allow both forms this release; the JSON form's rule goes in the next one.
 - **The context alert escalates (context-escalation A, spec 2026-11-15-context-escalation-design.md §2, §3.1-3.3,
   §3.5, §5).** The alert's directive keeps its time (`FencedCmdOnceAt`, `context:<agent>:at`). An alerted agent
   with no hand-off standing (`bus.Handoff.VoidFor` against `{p}:agents`: same pid and start, same proved
@@ -2579,6 +3106,12 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   `agentbus promote` exists. CLAUDE.md and AGENTS.md state it for this project; decision note
   `docs/memory/decisions/2026-11-16-dev-branch-flow.md`. Plan-drift still reads `origin/main` until
   the next step.
+- **A stale background count clears when the process tree shows none.** A hooks task that runs as a
+  process of the client (a shell, a command monitor) is believed only while the dispatcher's process
+  source, read, sees a descendant at work: the Stop list of a resumed session can keep tasks whose
+  process is gone (master's `background task ×3`, busmon's `bg3`, 2026-12-15). The stall guard, the
+  drain and busmon's `bgN` now leave them out; a subagent or a workflow, which runs in the client, is
+  still counted; a tree not read changes nothing. The observation carries it as `bg_procs_read`.
 - **The dispatch service starts its own build's holder when none answers.** After an update
   restarts dispatch on a new build, the first time the service holds the lease it installs and
   starts that build's holder, as `agentbus up` does. The older holders keep their agents until
@@ -2593,6 +3126,120 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   imports the CLI or the screen, calls the mission runner, imports `os/exec` in a new file, runs a program not on its
   list or any shell, or imports a module package not on its list; a file path in an older note under `cmd/agentbus` for
   one of these files now reads `internal/dispatchsvc`.
+- **A click on a Board card selects it; on the card already selected, it opens its window**
+  (dev-review §B, `uxB2`). Its `◆` mark, on the card's second line, acts at one click: `◆ prompt` opens
+  that agent's terminal, whether the wait was seen on its screen, declared, or is a retro prompt;
+  `◆ ask` and `◆ merge` open the card's window, which sends nothing by itself; `◆ answer`, and a request
+  with no question, open the chat at it. A report from another agent that waits for an answer opens in
+  that agent's own thread, so the reply goes to it. A click on a group's line still folds it. Master's thread is now
+  the pilot's, whatever its name: before, the chat of a pilot not named `master` listed no open
+  question, and `T` opened on nothing.
+- **A code-intel relay says where each language server stands** (dev-review §E1). Each backend in
+  `{p}:helpers` has a `phase`: `starting` until it is initialized, `indexing` while a piece of work it
+  reports (`$/progress`) is open, else `ready`; a record with none comes from an older relay and reads
+  as ready. A backend is in the record from the start of its process, and one that ends by itself
+  leaves it at once. The relay writes the record when a phase changes, not at each progress report. It
+  now answers a server's own requests with no call in flight: gopls waits for the answer before it
+  reports work. An agent's relay takes this at its next start.
+- **busmon's header has an lsp badge, `lsp go`** (dev-review §E2), for the project's code-intel servers. It is hidden
+  while `code_intel.enabled` is off, and until the relays' records have been read
+  once for every role in `code_intel.roles`. A role taken out loses its record at once, even when that read fails.
+  - **Its colour is the first of these that holds:** red, a live relay's record is in error, unreadable or stale (the
+    agent page's rules); amber, a server starts or indexes; green, one is ready; dim, none runs and the next call
+    starts it. `lsp off`: no relay runs, or the server is not installed on this machine. Without colours it says
+    `go:err`, `go:idx`, `go:ok`, `go:idle`.
+  - **The pointer on it, or a click, lists the servers:** version, state, agent and worktree, any error first.
+  - **It takes only free room:** it is admitted after every other header item, so nothing moves or goes for it.
+  - A new pinned server needs its word in `codeintel.Languages`; a test fails without one.
+- **Your yes to merge leaves a record that any busmon can read** (`{p}:mergequeue:asked`, dev review F1):
+  who and when, by PR number and head, kept 25 h. It only serves the screens: `agentbus merge approved` never
+  reads it, and a yes whose record could not be written still stands (its audit line says "not marked").
+  Nothing to do after the update: with `broker.acl` on, only busmon and admin may write the record, and a broker already in sync refuses
+  it to every other user (this change alters no user's rules).
+- **After your yes to merge, the card stops waiting for you at once** (dev review F2): it is in Merge as `merging · yes 12s
+  ago`, in every busmon and after a restart, and `m` on it says `your yes is with master since 12s` instead of asking
+  again. While it waits, busmon has the merge queue read every 30 s, so a merged PR goes soon after its merge. If it is
+  not merged 10 minutes later, or is no longer mergeable (CI red, a conflict), the card waits for you again, amber and on the For you line, with `not
+  merged yet · your yes holds until 14:32`, then `your yes has ended · m to give it again`; `merge.approval_max` (30m)
+  sets that time, and one under 10 minutes brings the card back sooner. The inspector shows the words whole. With `broker.acl`
+  off there is no yes to give and no card moves. When the flash says `its card is not marked for another busmon or a
+  restart`, your yes did go to master: only the busmon you used knows it, for 10 minutes. The `other:` count of the other
+  projects does not read these yeses.
+- **The holder drain's acceptance tests (`tests/acceptance/holderdrain`) run the built `agentbus`, from two
+  builds, on real holders.** Each test has a machine of its own under `/tmp/hd*`: its HOME, run directory and
+  checkout, no service manager, `agentbus fake-client` as `claude`, the disposable test broker. Linux only (they
+  read the clients in `/proc`). A step's tests (`drD1` to `drD3`) run when
+  `holderdrain/testdata/acceptance-landed` lists it (the PR that builds the step adds its line) or when
+  `AGENTBUS_ACCEPTANCE` names it, and skip otherwise. A step's check:
+  `AGENTBUS_ACCEPTANCE=drD1 agentbus run --cap --test-broker -- go test ./tests/acceptance/holderdrain -count=1 -timeout 5m`.
+  `drD2` needs `-timeout 15m`: one of its tests waits the 3 minutes that a drain gives a client to prove
+  itself, and each drain looks at the background work for 11 s first. `drD3` runs busmon too, in a terminal
+  emulator beside the real holders.
+- **No start gives a role a second client while one is live in a terminal of the project** (dev-review step D1).
+  `pop`, `up`, `init`, auto-pop, self-repair and `holder drain` first ask every holder of the project, whatever its
+  build, then start with `sole`, which the holder judges again in the same step as the start. A role already live is
+  refused and named with `agentbus attach <role>`. `reload` and `swap` replace a client they have just closed and are
+  as before.
+  - **A holder that gives no answer is unknown, never absent**: a silent socket, and one with no valid key file beside
+    it, block every start of the project. The refusal names the socket, the unit and process its service manager
+    gives, the agents last seen there and the command that ends it, which ends those agents too: you run it, agentbus
+    never does. Without a service manager that command is `kill <supervisor>`, which now kills a holder still there
+    10 s after its SIGTERM (`service stop holder` too); a supervisor started by an older agentbus still waits for good.
+    A socket nobody listens on (a crashed holder's leftover) blocks nothing.
+  - **A holder that is stopping still answers**, until its last terminal has ended: its live roles are refused on
+    another build, and it starts nothing and takes no wake line. Its terminals end together, within 5 s (they ended
+    one after the other). A holder of the same build started meanwhile is refused as beside a running one.
+  - **`pop` holds the role's swap intent** (kind `pop`) from its look to its proof, and is refused while another
+    operation holds it; `up` skips a role whose intent is held, or cannot be read (that one is a failure). The intent
+    carries a nonce, and only its owner renews or ends it; so do `swap`, `retire` and `reload`. A pop's `begin` and
+    `failed` lines in `agentbus swaps` are records: readers that ask "was it retired?" look past them.
+  - **Auto-pop and self-repair**: a refused start is no failure. Auto-pop gives the start back and records why in
+    `{p}:autopop`; a self-repair attempt that ends `nothing started` still counts in its attempts.
+  - **Not covered**: a client started by hand outside the holder; two builds that start one role at the same moment
+    when one of them is `up` or `init`; an agentbus older than this one, still running (its holder, when it stops,
+    drops its socket before its clients end); a holder that runs but whose socket file was deleted; a client that
+    outlives a crashed holder. That last one, tried on Linux: a client in its own scope ends with its holder's
+    terminal (hangup), but one that ignores the hangup, or a child in its own session, lives on until that build's
+    holder is back (2 s) and stops the stale scopes.
+- **`agentbus holder drain <project>` is one action the person starts, and it ends by itself** (dev-review step D2).
+  It waits for the agents at work instead of skipping them; `--once` is the former single pass, with its table.
+  - **First it makes sure of the services.** One drain per project on the host (`drain.lock` in the project's state
+    directory; the second is refused, exit 2, naming the first one's pid). The holder of this build must answer: it
+    starts it as `up` does. A dispatcher of this host's services on another build is restarted, once nothing it is
+    replacing is under way (5 min at most), and must be ready within 60 s; one the person stopped stays stopped; one
+    outside the services ends the drain. Any failure here closes nothing and prints what to run.
+  - **Who may run it:** the person. An agent is refused by its variables, by a registered agent above the process, or
+    by any holder of this host above it.
+  - **Two obstacles need the person's yes, each for one terminal:** background work that cannot be read, and a
+    conversation that cannot be resumed (no session recorded, or a client whose resume is not verified: every client
+    but Claude Code). One question at the end, on a terminal (what was typed before it is dropped); else exit 3 and the command, with
+    `--unknown-background <agent>=<terminal>` and `--new-conversation <agent>=<terminal>`. An agent that a move would
+    put on an unknown profile is left whatever the yes.
+  - **The updater's drain (`--approved`) is one pass and starts no service.** It leaves an agent whose conversation
+    cannot be resumed on either yes; the ask says so, and master's daily report carries the person's command. A lock
+    held by another drain is exit 3: no failure is counted.
+  - **Ctrl-C, a hang-up and a closed pipe end it between two moves**, exit 3; a move past its close is finished. A
+    SIGKILL in a move can leave one agent stopped: the next drain names it with its command. `updates.drain_timeout`
+    kills the updater's drain that way.
+  - **`drain.ndjson`** (0600, beside the lock) is the last run, one line per change. Every agent of the project can
+    write it: it holds no command, and each reader checks its names and makes the command itself.
+- **busmon's `/drain` moves the agents left on an older holder build** (dev-review step D3); a click on the "holder
+  draining" notice opens it too. It names each agent, its build and the target one, and on the yes runs
+  `agentbus holder drain <project>` in a session of its own: closing busmon does not stop it. What a shell would show
+  is in `drain.log`, in the project's state directory.
+  - **The target build is the installed `agentbus`'s**, read from the new `agentbus build` line of `agentbus version`:
+    a busmon left open over an update is itself an older build.
+  - **It asks nothing when it cannot know:** a holder that gives no answer, a build it cannot read, a drain already
+    running, a terminal too small to show every agent. It says which. With no holder on this machine it shows the
+    command to run where the agents run.
+  - **The drain is drawn under the alert line whoever started it**, one row per agent, its last line for a minute. A
+    drain started in a shell is answered in that shell.
+  - **The last question** (background work that cannot be read, a conversation that cannot be resumed) comes only after
+    a drain that this busmon started. Its lines are exactly the pairs the yes passes. `/drain` asks again after a no.
+  - **`drain.ndjson` is not trusted:** every agent can write it. A malformed name or id drops its line, every text is
+    filtered, and no command is read from it. The drain checks each pair again before it moves anyone.
+  - **Who may use it:** the person, by the same check in busmon as in `agentbus` (`agentcaller.RefuseDrain`). It is
+    defence in depth, not a boundary.
 - **A reply to agentbus is never an agent's backlog** (escalate-agentbus-noise). A retro, a
   friction signal or a trust reminder is sent from `agentbus` (or `retro`), and its target's reply
   is addressed back to that name. The dispatcher used to treat it as an unregistered agent and escalate
@@ -2607,8 +3254,8 @@ change adds its own fragment there, never an edit here; the newest notes are in 
     - "dispatch down", "dispatch failed" or "dispatch gave-up" otherwise.
   - **Where it shows:**
     - For you's merge line reads "merge queue unknown: <why>";
-    - the header's health summary adds it after `?N` ("stopped" for short in the compact header);
-    - the quota gauges get one "(<why>)" after them when a provider has no reading at all.
+    - the header's state line says the dispatcher's own state beside the `?` it causes, and the label on
+      Health (the pointer on it, or a click) says "not measured (<why>)".
   - **When dispatch runs, or its state is unknown,** the old wording stays.
 - **A role may be popped on another profile by name: alt_profiles (fable-profile-architect).** A
   role's `alt_profiles` in `roles.toml` list profiles `agentbus pop <role> --profile <p>` and a
@@ -2626,24 +3273,64 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   floor, within 24h, it now also delivers a challenge whose gate is still open on the agent and a
   tracked request not yet accepted, as it already did a person's entry. The consumer
   group was never the cause: every path creates it 24h back, and a drain delivers such an entry.
-- **In busmon's recap (`R`, "Where was I?"), `n`/`→` and `p`/`←` move to the next or previous row**,
-  as `↓`/`↑` do: the reader's next/prev keys, whose list on the recap is its own rows. Before
-  this they did nothing there (fix-whereami-keys).
 - **busmon goes back to auto-scroll by itself (follow-resume).** The setting `display.follow_resume_after` (Display,
   "Back to auto-scroll after"; 0, the default, is off) returns Activity, once scrolled away from its newest lines,
   to auto-scroll after that long without input (a key, a click, the wheel), as G would; an expanded line closes
   with it. Nothing moves while auto-scroll itself is off (`display.follow`), or while a dialog waits for you.
   It applies at the next poll.
+- On macOS a pop judged done is forgotten again: the forget's script compared the registration's `pid_start` through cjson, which prints a 16-digit macOS start as `1.7e+15`, so every pop-end forget read "another process is registered" and was held. It now compares the digits, as the other identity scripts do.
 - **For you lists a `--needs` report only when it is addressed to the person** (foryou-needs-master):
   `agentbus report <agent> --to master --needs answer …` asks master, and no longer appears in busmon's
   For you, triage or Work view, nor counts in `agentbus summary`'s "reports (24 h)"; `--to <person>`
   does. An agent asks master; master asks the person.
+- **foureyes records its own verdicts without Claude Code's auto mode check** (foureyes-verdict-allow, the person's
+  answer to ask 1797949381322-0). Auto mode refused some of them as `[Self-Approval]`. `[roles.foureyes.tool_rules]`
+  now allows `agentbus verdict --as foureyes …`, and the launch adds the `--project <p>` spelling for its own project;
+  `roles/foureyes.md` gives that form. The CLI refuses an `--as` that is not `AGENT_BUS_AGENT`, not first, or given
+  twice. Deliver stays denied; merge, `gate close` and another agent's verdict have no allow, so auto mode still decides
+  them. What it costs: no classifier reads a foureyes verdict any more, one on a change of a role's own text included.
+  Probed on Claude Code 2.1.355: a chain, `$( )`, backquotes, `<( )`, an output redirect and an input file from outside
+  the working directory fall out of the allow. A plain `$NAME` does not: its value lands in the verdict's text, as it
+  already did for `agentbus status foureyes …`. It takes effect at foureyes' next launch.
 - **A Claude Code agent boots by itself (fresh-agent-boot).** Its launch passes one fixed first
   turn on the command line, after the role's system prompt: "Run the On boot steps of your role
   now." (`rolecfg.BootLine`), fresh or resumed (`--resume`), so an agent started by `up`, a pop, a
   reload or the self-repair no longer sits at an empty prompt, unbooted and "agent unknown", until a
   person types into it. Nothing types it: the dispatcher's lines stay the wake line and `/clear`.
   Codex and agy already take the role prompt as their first turn; Kimi and Grok are unchanged.
+- **A plan task naming neither `board` nor `review` is reviewed under its id** (G8): the plan view reads the verdicts and the merge-queue item filed under the task id, as this team names subjects; before, such a task read no verdict at all ("no verdict yet" forever). A person's task and a mission task have no review subject, as before. `agentbus deliver --task` is unchanged: a task naming neither still proves its branch's verdicts. A gated task still needs an approval quoting its check verbatim (`check: <check> => exit 0 at <head>`).
+- **A request done with a short `--commit` now gets its `merged` record** (plan-lifecycle §A2, G8): the
+  merge queue's pass resolves the recorded commit (7 to 64 hex digits) in its own repository with
+  `git rev-parse --verify`, judges the full sha, and writes `merged.head` as that full sha; a short
+  commit that names no commit there, or more than one, is not judged and is tried again when the base
+  moves. Before, only a full 40- or 64-digit commit was judged, so tasks closed with `--commit $(git
+  rev-parse --short HEAD)` stayed "in review" in the plan.
+- **A role that does not deliver is denied a direct push to the base and main, where its client can express it (guardrail-push-deny).**
+  Every role without `delivers = true` (all but master and docs, which deliver and promote) gets, at each
+  launch, denies of `git push` to the project's delivery base and to `main`, never committed: Claude Code in
+  its `--settings` (`Bash(git push * dev)`, `* dev *`, `*:dev`, `*:refs/heads/dev`, `* +dev`, `* +refs/heads/dev`, `--all`, `--mirror`),
+  grok as `--deny` flags in the same form (held even under `bypassPermissions`), agy as exact prefixes in its
+  session file (each remote of the launch folder, no flag, `-u`, `--set-upstream`, `-f`, `--force`,
+  `--force-with-lease`; the branch, `HEAD:<branch>`, `+<branch>`, `+HEAD:<branch>`, `<branch>:<branch>`). A feature branch push is not denied here; the push lock refuses it (push-lock).
+  **Not covered: codex and kimi-cli.** Their deny rules live only in the person's own config (every session
+  of that client on the host) or in a trusted project's folder, never in one session; the launch prints
+  `note: a push to … is not denied for codex` and adds no deny; codex's line is not printed when the push lock
+  holds (push-lock). **The limits:** agentbus enforces these
+  rules only inside the client's session, not on the forge; a rule matches command text, so `git -C <dir>
+  push`, an env prefix, a full path to git, `sh -c`, an alias or a bare `git push` on a branch that tracks
+  the base pass. agy cannot name a flag after the branch or a `refs/heads/` target. For a plain push these
+  denies are the barrier: the forge's branch protection here refuses only a force-push or a deletion
+  (the person's correction, 2026-12-20), unless the person sets it to require a pull request, which
+  `agentbus doctor setup` prints the steps for; the codex/kimi note says nothing in the session stops it. `agentbus deliver` and promotion push from agentbus itself, not through the client, and only
+  master and docs run them: unaffected.
+- **`roles/security.md` gives security's allowed commands one per line** (harness audit P4). Seven
+  git commands were joined with `|`: typed as shown, the line was a pipeline no exact rule matches.
+  `TestSecurityTypedCommandsAreExactRules` holds the block to the role's exact allow rules.
+- **busmon's header icons for dispatch and missions changed** (header-icons-swap): with
+  `display.icons = nerd`, missions is `nf-md-calendar_clock` (U+F00F0) instead of `nf-md-rocket_launch`,
+  and dispatch is `nf-md-call_split` (U+F00FB) instead of `nf-md-send`. The codepoints come from Nerd
+  Fonts v3.5.1's `glyphnames.json`. Without a Nerd Font, dispatch's fallback is `⇉` instead of `➤`,
+  and missions keeps `⚑`. The F1 legend shows the new icons.
 - **The relay of host commands (herdr exit §4.2, step 10a; wired in 10b).** After the cutover the holder
   refuses `Start`, `Close` and `Submit` from inside an agent's terminal, so a host command run there sends the
   dispatcher a host directive on `{p}:cmd` (`type host`, target `dispatch`, `wake=no`): a closed set of names,
@@ -2651,7 +3338,7 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   (`bus.HostOp.Validate`: an agent exactly when the op takes one, a profile only for swap and pop, every name a
   `ValidName`), never argv or text. The dispatcher's own goroutine (`dispatch/hostops.go`, beside the
   reconciliation) reads them every 250 ms while it holds the lease: one outside the set gets `refused: <why>`;
-  otherwise `bus.FencedHostAccept` (one fenced Lua script, Redis `TIME`) accepts it only within 5 s of its entry
+  otherwise `bus.FencedHostAccept` (one fenced change, Redis `TIME`) accepts it only within 5 s of its entry
   id and writes the `accepted` reply in the same step, or replies `expired`; an id more than 1 s ahead of the
   server clock (an explicit `XADD` id) is `refused` (security S10a-1); a directive already handled is `seen`. Accepted ones go to one serial worker (64 queued at most; a full queue fails the operation), joined
   when the loop ends, which marks the operation `running` under the lease (`bus.FencedHostRunning`, only from
@@ -2662,8 +3349,8 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   either late. The command side
   (`relayHostOp`) exits 0 on `accepted` and 1 on anything else; its deadline is 5 s after Redis `TIME` at the
   send (never after its own id: a forged entry ahead of the clock pushes later ids forward); with no reply by
-  then, after a last read, it withdraws the directive (`bus.WithdrawHostOp`, an `HSETNX`-like script on
-  `{p}:hostops`, atomic against the accept: a withdrawn directive is `seen` and never acted on, however late the
+  then, after a last read, it withdraws the directive (`bus.WithdrawHostOp`, a record in
+  `{p}:hostops`, written only when there is none, atomic against the accept: a withdrawn directive is `seen` and never acted on, however late the
   dispatcher reads it; withdrawn too late, the dispatcher's reply is there and is the answer), and only then
   prints the spec's "the dispatcher did not answer within 5 s … Nothing was done" text. Since 10b, main sends
   the directive for each of those commands run with `AGENTBUS_TERM_ID` set, and the dispatch service's `Run`
@@ -2693,28 +3380,34 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   sends sentinel a bus directive (the dispatcher wakes it); its crontab line and the services' env file carry
   no `HERDR_*`; the suspend snapshot has no herdr session; `up` has no `--session`; self-repair's hold kind is
   `holder`. Rollback: reinstall the release tagged as the last with herdr.
-- **`agentbus holder drain <project> [--ignore-background]` (herdr exit step 6d2, `holderdrain/`).**
-  Finishes an older holder build's drain on the person's word, never automatically. A shell that
-  carries an agent's identity (`AGENT_BUS_AGENT` or `AGENTBUS_TERM_ID`) is refused. Nothing is done
+- **How `agentbus holder drain` moves one agent (herdr exit step 6d2, dev-review D2, `holderdrain/`).**
+  It finishes an older holder build's drain on the person's word, never automatically. Nothing is done
   while any holder socket of the project does not answer (its terminals would be unseen). Each agent
   whose live terminal is on an old build, in name order, one at a time, is moved by the reload
   protocol (`agentbus reload`'s, on the holder):
   1. the reload intent, so the dispatcher neither wakes nor clears it, and a wake being typed is
-     waited out (10 s);
-  2. the same idle process re-checked;
+     waited out (10 s). It is the drain's own by its nonce: renewed right before the close, right
+     before each start and every minute of the proof wait, and ended by the drain only while it is
+     still its own; lost to another operation, it stops the drain at that step;
+  2. the new holder's check that it can start this very launch (10 s), then the same idle process
+     re-checked, and its terminal the role's only live one on every holder of the project: a holder
+     that gives no answer stops the drain, another live terminal under the agent's name skips it
+     (close that one by hand first);
   3. the old terminal closed and its program gone, so two clients never run one session;
-  4. the new terminal started on the current build with its `{p}:resume` session;
-  5. its proof within 3 min: a verified status whose pid and start time are the new terminal's
-     program or one of its descendants;
+  4. the new terminal started on the current build with its `{p}:resume` session and profile, once
+     more when that start is known to run nothing (refused, or its program ended before its proof);
+  5. its proof within 3 min: its client's own word, the session its SessionStart hook names on the
+     very process in the new terminal. A client with no such hook is taken for moved once its program
+     has run 10 s, and its line says so;
   6. the swap ledger's `reloaded` entry and a `relaunch` event.
-  A start that fails or a missing proof stops the drain (exit 1); the ledger records it with the way
-  back (`agentbus up <p> --resume`), and an unproved new terminal is left running. An agent that
-  declares or shows `working`, is `blocked`, has a person active, a typed unsent line, an
-  unreadable terminal, a swap in progress, a process the bus does not prove in that terminal, or
-  background work running or unknown (spec 4.3b, judged over a 10 s CPU window after a first look)
-  is skipped and named; exit 3 means "run it again later". Codex, Grok, Kimi and agy have no
-  authoritative background source, so they always read unknown: the person drains them with
-  `--ignore-background`, which lifts that check only. Only when every holder still answers and
+  A second failed start or a missing proof stops the drain (exit 1); the ledger records it, and the
+  drain prints the way back: `agentbus --project <p> pop <role> …` when no holder has the role live,
+  else `agentbus --project <p> attach <role>`. An unproved new terminal is left running. An agent that
+  declares or shows `working`, is `blocked`, has a person active, a typed unsent line, a swap in
+  progress or background work running (spec 4.3b, judged over a 10 s CPU window after a first look)
+  is waited for, or skipped with `--once`. Codex, Grok, Kimi and agy have no
+  authoritative background source, so they always read unknown, and only the person's yes
+  moves them. Only when every holder still answers and
   nothing is left on an old build does it run `service gc` and write `holder-drained`.
   `termhost.Term` now carries the terminal's client profile (`Profile`), which the look judges with.
 - **`holder` warns `holder_restarted` (herdr exit step 6d2, `health/holder.go`).** When the
@@ -2807,6 +3500,52 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   of them host an agent ("answers but hosts no agent" otherwise). `agentbus up <project>`
   installs and starts the missing holder beside the old one, without touching the agents.
   `waiting-holder` now means that no holder of the project answers (agent-screen-blocked §1).
+- **holder drain reads the hook records (holder-drain-auto 1A).** The drain's runtime now reads
+  each agent's hook record (`{p}:bgtasks:<agent>`, written by its Stop and SubagentStop hooks), as
+  the dispatcher always did: one reader, `dispatch.HooksFrom`. A Claude Code agent whose last turn
+  ended within the hour with nothing running no longer reads "background unknown: its hooks could
+  not be read" in `holder drain`; one idle for longer still does, until the per-process record of
+  step 1B. A record listing a running task or sub-agent skips the agent as running work.
+- **One hook record per process, kept while it lives (holder-drain-auto 1B).** An agent's hook record
+  moved from `{p}:bgtasks:<agent>` to `{p}:bgtasks:<agent>:<pid>-<start>`: a duplicate role process
+  writes its own, and a reader reads only the process it judges. A local agent's record has no TTL;
+  the dispatcher deletes the key of an ended process (its pid gone or reused) once a minute, fenced,
+  and logs each deletion (`"op":"bgtasks-drop"`). It deletes the old per-agent keys the same way on
+  its first pass. A relayed agent's record keeps a 7-day TTL. A record listing running work is not
+  read after an hour, so a lost Stop never holds an agent; an empty one is read at any age, so an
+  agent idle for hours no longer reads "background unknown" in `holder drain`. Each record now
+  carries the hook's monotonic clock reading (`mono`) and its event's `session`. Until an agent's
+  next Stop after the upgrade, it has no record under the new key and reads unknown, as before.
+- **The holder records each terminal's last input (holder-drain-auto 1C).** A terminal's activity
+  now carries the last time the holder wrote input to its program: a viewer's bytes (focus
+  reports excepted), held bytes at their release, and both writes of a dispatcher submit, but
+  never the emulator's answers to the program's own queries. It is stamped on the host's
+  monotonic clock, for the drain's idle proof, and on the wall clock, for display. It lives in
+  the holder's memory only: a restarted holder starts every terminal at none. An older holder
+  does not report it, and its input reads unknown, not none. A failed clock read counts as input
+  after any record.
+- **Claude Code launches refuse turns from outside the terminal (holder-drain-auto 1D).** Every
+  Claude Code launch's `--settings` now carries `"disableRemoteControl": true` and
+  `"crossSessionInbound": "refuse"`, and its environment `CLAUDE_CODE_DISABLE_CRON=1` (set last,
+  over any inherited value). So an agent takes no Remote Control session from claude.ai or the
+  phone app, no cross-session message, and no session cron: `/loop` and scheduled tasks are off
+  in agents. The launch also passes none of `--channels`, `--input-format`, `--sdk-url`. This is
+  defence in depth for the drain's idle proof, which never rests on it (managed settings outrank
+  `--settings`). It takes effect at each agent's next launch.
+- **`holder drain --once` prints a table (holder-drain-ux).** A header names the build the agents move to
+  and how many are on an older one; then one row per agent (agent, moved or skipped, why in
+  plain words, what to do next), grouped by reason ("skipped: working (1)", "moved (2)"), and
+  a last line. Two old terminals under one name are one row, the second noted on it: it holds no
+  agent, is never moved, and stays until closed by hand; while its program lives, the agent stays too. `--json` prints the same report as one
+  object (build, agents, a result per agent with its kind, reason and next action, exit,
+  summary): busmon reads it, and the updater runs `holder drain --approved <ask> --json` and
+  reads it, its log keeping the table. The first update to this release is run by the previous
+  updater, which reads the drain's old lines: its report to master then lists no agent moved or
+  left, while its exit code still decides; the next tick runs the new updater. An unknown background state says what was checked ("its
+  process list could not be read") or "cannot inspect: its client reports none". A redis-server
+  or valkey-server in an agent's tree still counts, named by the address its process title shows
+  ("redis-server on /tmp/review-x/r.sock 2h, a test broker you can stop"): the holder reads that
+  title only for those two programs, and only Redis's own form, never an argv.
 - **The holder contains its screen emulator (holder hardening G1, part 1; spec §7.1).** Each terminal's
   x/vt emulator runs in its own goroutine (`holder/emu.go`, `emuLoop`) behind a 4 MiB queue. The read loop
   never waits on it: tail, viewers and `readSeq` move on. Its lock is `t.emu`; `t.mu` never runs it.
@@ -2905,7 +3644,85 @@ change adds its own fragment there, never an edit here; the newest notes are in 
 - **A person named `anonymous` is nobody too (identity-anonymous-human, 2026-11-17).** With `AGENT_BUS_AGENT` unset,
   `AGENT_BUS_HUMAN=anonymous` or `[identity] as = "anonymous"` in config.toml no longer passes as the person's
   identity: a write from the shell is refused with the fix, as with no identity at all (reviewer-codex on #571).
+- **busmon's header services carry icons and hover labels; the Agents footer line is gone**
+  (busmon-kanban step 2; ui-state-line): with `display.icons = "nerd"` bus, health, dispatch and missions show
+  a Nerd Font icon beside their name (`agent-font` uses ⇄ ♥ ⇉ ⚑; `off` none), the first thing to go for room. A
+  running change reads `Missions tests 12/40` in the header instead of under the Agents table. Resting the pointer on a
+  service, or clicking it, shows a one-line label of fixed words and the state word (gone on a key, a
+  move off, or after 4 s); clicking health still opens F5. busmon now asks the terminal for every
+  pointer motion; outside the idle view a motion is not input, so a resting pointer no longer holds
+  off the idle view or Activity's follow resume. F1 lists the icons.
+- **busmon's hover labels reach the gauges and the Agents flags** (busmon-kanban §7.2, step 2b): a pointer
+  resting on a gauge's provider icon (`display.icons` nerd or agent-font, wide header) says that provider's
+  quota state (`claude — usage quota of its accounts (busiest window 62% used)`, `held until 15:44`, `not
+  measured yet`); on an agent's flags cell it says what each flag drawn there means (`held: its provider's
+  quota is held, no wake · code-intel ✗: its code index is not working`). Fixed words only: a fallback
+  profile, a lost agent's reason or a wake state the bus holds never reach a label. A click shows the same
+  label (and still selects the agent); it goes on a move off, a key, or after 4 s, and never shows under a window.
+- **busmon's "waits for you" count is the Board's one count** (busmon-kanban step 3; since `ux-b1.md` every entry, no longer every card): the header
+  strip (decide + merge), the idle view's count and the projects page's "for you" now count the same
+  thing; a card is placed from its task's records (Blocked > Merge > Review > In progress). A merge
+  counts only when your `m` may do it; an approved merge still amber (CI, state) is the Merge column's
+  and no longer in the strip. The stall-guard items are the alert line's, not counted. Stale, body
+  lost, a review held past 24 h and an unclosed review are marks on a card, never a column of their
+  own. Tab 1 still draws Now: the Board's renderer is step 4.
+- **busmon's tab 1 is the Board** (busmon-kanban step 4): one card per task in the column of its
+  stage, drawn In progress · Review · Merge · Blocked (`d` adds Done), a card's warning a
+  `⚠` mark on it, never a column. Now's sections and its Flow line are gone:
+  the column headers carry the counts. `←` `→` and `h` `l` move
+  between the Board's columns that hold a card, over the empty ones (they still switch tabs on Plan and Activity; tabs stay on `1-3`),
+  `↑` `↓` between cards, `enter` opens a card's drawer under the board (on a group card or a
+  `› N queued` line it unfolds, as `space` does), `w` writes to the card's owner (an unclosed review's
+  "close it if merged, else challenge a reviewer" written in, or the nudge of a marked or
+  blocked card); nothing is sent until you send. A column needs 36 cells: below the four, the Board
+  shows as many as fit and names the others in a `‹ … ›` strip beside the tabs, and the Agents panel
+  folds to its one summary line (enter on it or a click unfolds it until the next resize). `f warn`
+  (or `f ⚠`) keeps the marked cards only. `T`, `R` and `F2` are unchanged in this step.
+- **busmon's Triage view is gone** (busmon-kanban step 5): `T` and `/triage` walk the Board's
+  For you line (`ux-b1.md`) instead of opening a summary page. `n` `p`
+  on an ask page and `u` on the summary went with the walk. `Tab` cycles the frames Agents › Board ›
+  Plan › Activity › Agents at every width (the Plan's Releases column after the Plan while it is
+  shown), `shift-Tab` back; `1-3` still jump straight to a tab.
+- **busmon's card drawer says enough that `v` is not needed** (busmon-kanban PR2): a Board
+  card's detail is at most ten lines (since `uxB2`, `enter` opens the card's window). The rule shows the card's age. Under it come, in order:
+  what the card needs from you (an ask's open question, or a waiting agent's words); its last
+  message in full (its thread's newest entry, else the waiting agent's report); its linked PRs
+  (number, title, CI, approvals); and its plan's done and remaining (over the task's group, else
+  the whole plan, with the next task). A message longer than the drawer ends with
+  "… N more lines: v reads it". Older thread entries no longer show in the drawer; `v` still opens
+  the full page.
+- busmon's Requests view is gone (busmon-kanban PR4): `F2`, `r` and `/requests` no longer open the Board with the filter all, and the palette has no `/requests`. Every open thread, those between agents too, stays one filter away: `f`, type `all`, enter (F1's `f` line says so). The chat window that replaces it is a later step.
 - **busmon's settings page chooses `person.language` from a list** (language-picker): Enter on "Your language" opens the ISO 639-1 table under the row, each entry its code, its own name and its English name (`fr  Français (French)`), the current value under the cursor; typing filters with the command palette's ranking (`fr`, `fran` and `french` all find it), and only a list entry can be written. `agentbus config set` and a hand edit of config.toml are still judged by the key's own rule (refused, or `invalid` and `en`). Any setting given `Options` in `config/keys.go` gets the same list.
+- **The person's follow-up does not wait for the 60 s wake window (latency-1).** One prompt per agent per
+  60 s still holds, except for an entry with `human=yes` once the agent has drained since its last wake: it
+  is reserved on the next pass, one early wake per drain. The wake record's `drained` field keeps that fact
+  when a later pass moves the progress marks (a cleared queue, a message held during a turn). `ReserveWake`
+  is unchanged: `Decide` sets `Early`, and the loop asks it for the age it read instead of 60 s, so
+  the lease, a pause and a newer wake still refuse. `human` proves nothing: a forged one gains that one
+  earlier wake per drain.
+- **A machine keeps the files of one life of a project's name** (project-admin design §2.2 to §2.4, `internal/life`).
+  The broker names the life, `{p}:project-id`, and this putting of it on a broker, `{p}:project-copy`; the machine's mark,
+  `<state>/agentbus/<p>/life`, says which it serves. `up`, `start`, `resume`, `init`, `pop`, `reload`, `swap`, `restore`, the
+  services and busmon's delete compare the two (`life.Here.Look`) before they start or move anything:
+  - **the same life**: they go on. A life restored on another broker is the same one; its earlier copies stay in the mark.
+  - **nothing here**: `up`, `start`, `resume`, `init` take the machine, and set files of unknown origin apart in
+    `past/unknown-<time>/`; `pop`, `reload` and `swap` say `agentbus up <p>` first.
+  - **another life**: refused, nothing done, `agentbus -p <p> past close <id>` named. A service stops for good, with exit 0;
+    `agentbus health` says why.
+  - **the broker cannot say**: refused. A service exits 1, so its manager tries again.
+  - **A delete closes the life here**: its files go to `past/<id>/`, 0700, and `life.json` there lists the steps done; a stopped
+    close goes on at the next one. From a machine that never served the life, only the keys go. While the mark holds an earlier
+    copy nothing is erased, and the template, settings and backups stay.
+  - **`agentbus past`** lists what earlier lives left on this machine; **`past close <id>`** ends one that was deleted elsewhere. It is
+    the person's, who types the project's name; it needs a broker that answers, any one, to tell who asks. With `--url` that broker is asked about the life; the
+    environment's still says who calls, so it must answer too. `roles.toml` denies
+    `past`, and `past close` after a global option; the command refuses an agent whatever the spelling,
+    and whatever runs under a holder of this host, whichever broker `REDIS_URL` names.
+  - **The update**: `service restart` of the new build writes the first mark, from the broker of the unit's own settings. A machine
+    that was off at the update needs one `agentbus up <p>`.
+  - No new project may be named `logs`, `updates`, `codex-rules` or `reviewer-auth`, and no mission change `history`, `past`, `life`, `marks-dispatch` or `marks-missions`: those
+    folders are Agent Bus's. A project that has one of the four names all the same keeps its run files where they are when its
+    life closes: that folder holds every project's files, so only what bears its id or its name exactly moves.
 - **busmon's light theme paints its own background** (white) on every cell, so `display.theme = light` reads on a dark terminal too; dark keeps the terminal's background, and 16-colour or `NO_COLOR` never paint. Each role keeps a minimum contrast in both themes (4.5:1 for text and muted, 3:1 for the rest but frame lines; `theme_contrast_test.go`): Dim, the dark inactive tab and xiaomi's light colour were raised to meet it.
 - **Login expiry, part 1: the reader and the identity (login-updates r9 §3.1-3.3, `loginexpiry/`).**
   No behaviour changes yet (part 2 runs the check). `loginexpiry.ReadFile` reads one field,
@@ -2988,6 +3805,12 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   `codex` row with the command as its note. Nothing installs it; after the person does, the client
   fingerprint flow reloads the Codex agents. No line for Grok and agy (no version endpoint) or Claude
   Code (it updates itself).
+- **Master answers the person as an assistant, not a relay** (`roles/master.md`, after "Answer a person on
+  the bus"; the person's approved text, 2026-12-27). The answer comes first, in plain words, then its
+  advice with the reason and the cost of the other choice; after an absence, one brief of what waits,
+  what changed and what went wrong. Commit, gate and message ids stay out unless asked; PR numbers and
+  the closing sources line stay. An ask's id goes in that line: it alone lets busmon match a
+  report to the ask (`targets.named`). Advice is never consent. A running master follows it once relaunched.
 - **`agentbus checkback <duration> "<what>"` (master-idle §4, part B).** An agent with work in flight off the bus
   (a test run, a build) says when to look again: one field per agent in `{p}:checkback` (a runtime kind), `{due_ms,
   what, set_id, count, first_set_id, norm}` written by a script on Redis `TIME` (`due_ms` = `TIME` + the duration,
@@ -3025,11 +3848,19 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   check-back once due. An open `waiting` is the person's turn (`ok`). The hook (`idle-master` joined the StallWake ids in `dispatch/health.go`) wakes master
   once per episode (8 bytes of SHA-256 of the sorted item keys `head:`/`req:`/`cb:`) through
   `bus.FencedCmdOnceAt`: mark `stall-master` and `stall-master:at` (the entry's id, Redis time) written with the
-  entry in one script, so the cmd stream's cap or `busmon --reset` never loses the wake's time. Same episode, the
+  entry in one change, so the cmd stream's cap or `busmon --reset` never loses the wake's time. Same episode, the
   wake at least `master_idle_after` old: one notice for the person (`stall-master-person`); the `:at` missing:
   none, the detail says `wake time unknown`; master cannot act (`dispatch.CannotAct`): the notice at once, no
   wake. On any pass, master's check-back set on the same `what` more than `dispatch.checkback_max` (3, `0`
   never) times is one notice (`checkback-person`, episode master + `what` + `first_set_id`).
+- **`agentbus mem new` warns of a note with a similar title** (the person's brief §6): before it creates the note, it compares the new title's words with every existing note's title under `docs/memory` (decisions, lessons, open questions, journal: the first `# ` heading, else the file name) and lists each note sharing two words, or one when either title has only one; case, punctuation, a plural s, short and common words do not count. It is a warning on stderr: the note is still created, exit 0, so update or supersede the old note and remove the new one when it is a duplicate. A note it cannot read is named too, its likeness unknown.
+- **Memory notices are about the holder unit, not an agent** (memory-alert-noise): an agent over its
+  share of the unit's cap is only busmon's amber `mem` cell, since the share is no kernel limit.
+  Master is told, wake=no, once per episode when the unit's total use reaches `limits.warn_at` of
+  the unit's cap, naming its largest agent. Master is woken only when the unit stays at 90 % of its
+  cap for 2 minutes. An episode ends after 5 minutes 10 points below its threshold, and none
+  repeats within 30 minutes, so a capped test run no longer re-alerts on every pass. The dispatcher
+  removes the old per-agent `memory:<agent>` marks it finds. `holder-memory` health is unchanged.
 - **A delivered PR is a For you row within seconds, and only once both reviewers approved it.**
   `agentbus deliver` refuses a head that two reviewers did not approve (`--single-approval <reason>`
   in an emergency: the reason goes in the request's body and on the bus). After a delivery it marks
@@ -3038,6 +3869,7 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   before the person can merge it. The queue's base is the project's, as deliver's (the template's
   `[delivery] base`, else `delivery.base`). The reminder popup (`waiting.popup_after`, Shift+C)
   lists merges with the other decisions; 0 turns it off.
+- **busmon's merge popup no longer lags a merge by minutes** (merge-popup-stale). The popup lists the dispatcher's last pass, which reads GitHub's open PRs every 5 minutes, and a merge marks nothing due, so a PR you merged stayed listed until then (a squash merge too: the pass judges by the open list, not by the head's ancestry). Now, while the popup is open on a merge row or a merge page is shown, busmon marks the queue due at most every 30 s, the pass runs within seconds, and a merged PR leaves at busmon's next read. The popup's bottom border says `merge queue checked 12s ago`, with the failure when the last check failed. A PR still listed after you merged it takes `x merged` then `y`: the row leaves at once, your statement is recorded for a day (`{p}:mergequeue:said`, person-only under the ACL) with an audit line (`merge-said`), and the queue is marked due. A wrong statement hides that PR's head for a day; a new push (another head) shows it again. busmon still runs no git or gh.
 - **`agentbus merge-queue` prints sections with aligned columns (the person's idea i30).**
   - **The sections:**
     - Ready to push: each PR's `#<n>`, subject, head, approvers, CI, and its one conflict state
@@ -3095,11 +3927,11 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   - **Blocked rows** (a conflicting PR, a PR approved only at an older head) are merge rows too,
     amber, with their own detail page. `agentbus summary` counts and names them among the merges.
   - The `m` and `p` keys come with step 3.
-- **The person merges from busmon with a typed yes that master checks once (merge-ready step 3).**
+- **The person merges from busmon with a yes that master checks once (merge-ready step 3).**
   - **`m`** on a merge row (the popup, or the merge page): on a row that is not mergeable the footer
     says `m: not ready — <first reason>` and nothing opens. On a mergeable row a confirm asks
-    `Merge PR <n> (<head12>)? Type yes`; an amber row on `CI not read` alone states that reason
-    first. `yes` writes the yes's proof, `{p}:mergeyes:pr<n>-<nonce>` (the head, the broker's time,
+    `Merge PR <n> (<head12>)?`, answered with `y` or a click (ui-merge-y); an amber row on `CI not read` alone states that reason
+    first. The answer writes the yes's proof, `{p}:mergeyes:pr<n>-<nonce>` (the head, the broker's time,
     a day's life; under the broker ACL only busmon and admin may write it), then one typed reply
     to master, ref `merge:<n>:<16 hex nonce>`, qid the full head (`bus.TypedMergeApproval`). A
     reply alone, which any agent can append to the cmd stream, approves nothing. busmon refuses `m`
@@ -3110,7 +3942,8 @@ change adds its own fragment there, never an edit here; the newest notes are in 
     key, the proof included, so both the write and the check refuse unless the broker says
     otherwise (`bus.MergeACLEnforced`): the connection is an ACL user, not `default`, and the
     `default` user cannot log in with no password nor with any password the host knows
-    (`REDIS_URL`'s whatever user it names, `REDIS_PASSWORD`, `redis.env`, each ACL user's file).
+    (the connection's own and its broker URL's, `REDIS_URL`'s whatever user it names,
+    `REDIS_PASSWORD`, `redis.env`, each ACL user's file).
     A probe that cannot tell refuses. On this default-off setup busmon's `m` says so and writes
     nothing; the person merges in their own shell, or turns the ACL on (`./setup.sh acl on`).
   - **`agentbus merge approved <pr> <head> <ref>`** is master's check before a merge, refused to
@@ -3139,6 +3972,124 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   - **Where the barrier is:** the broker's ACL. `bus.ACLRules` gives `{p}:missionops` write to
     master and the dispatcher, never to `agent`, and that is enforced only once `broker.acl=on`
     (step 4b, not built yet). Until then the CLI's refusal is a courtesy message.
+- **A profile may follow its model's line: `follow = "generation"` beside an exact `model` (model-follow §3-§5, step 2).**
+  The `model` is the floor. Each launch reads the model table and runs the highest listed id of the same
+  prefix, codename, variant and generation (`gemini-4-hydrogen-high` → `gemini-4.1-hydrogen-high`); a new
+  generation or codename is only held, never run. If the table cannot say (missing, failed or older than
+  7 days), the launch runs the floor. If the floor is gone and nothing follows it, the role's first
+  `fallback_profiles` entry runs, on every launch, else the launch is refused with what to do. The launch
+  says each of these on stderr (`note: model-follow: …`). `follow` is refused with `tier`, without `model`,
+  or on a client alias (`opus` already follows). A `tier` profile may add `family = "gemini"` (one of
+  claude, gemini, gpt, grok, kimi), so agy's google tier never resolves to a Claude row; `models check`
+  judges it the same way. Gemini rows now have tiers: `-low` fast, `-medium` workhorse, the other levels
+  frontier; flash rows keep theirs. `roles doctor` and `swap --back` read a `family` tier and a follow profile
+  as the launch runs them, a fallback launch on its fallback's model. The hourly `model-catalogue` check still
+  judges a follow profile as a pinned model (its `newer` when the line moves is expected) until step 4. No
+  shipped profile sets `follow` yet (step 5). The person's typed yes and the audit line come with step 3.
+- **A follow profile's launch now keeps its trail on the bus (model-follow §4, §6, §7, step 3).**
+  `roles launch` reads the profile's two records: `{p}:modelyes:<profile>` (the person's yes to a new
+  generation or codename, made over today's floor; only busmon and admin may write it under the ACL users,
+  and busmon's dialog that writes it comes with step 4) and `{p}:modelfollow:<profile>` (the id it last
+  followed). A launch that followed records the id; one that followed, held a proposal, ran stale, fell back
+  or was refused writes a `model-follow` audit line (actor the role, target the profile; History's Audit
+  list), the entry's outcome `refused` only when the launch is. A dry run writes nothing. A bus it cannot
+  reach, or records it cannot read, are said on stderr and the launch decides from the floor; a failed
+  write never stops a launch. A floor changed by a PR leaves both records ignored. `roles doctor` and
+  `swap --back` read the same records.
+- **`agentbus broker run` is the native broker, and nothing uses it yet** (native-broker step 3): every project
+  stays on Redis. It serves `<data home>/agentbus/broker/` (0700, one `<project>.db` each) on `broker.sock`, holds
+  `broker.lock` while it runs, and makes no project. Two brokers on one directory, a directory open to others, or one
+  on a network disk are refused with the reason. A `.db` file is the broker's alone: never open it for writing beside it.
+  In Codex's read-only sandbox and in Claude Code's the socket is refused, as Redis's port is today.
+- **The native broker has its service, and nothing installs it yet** (native-broker step 4). `agentbus up` starts it only
+  when this machine has a project on it (`<data home>/agentbus/broker/<project>.db`), and none can be made there yet.
+  `agentbus broker status` says what answers, its service and its projects; `start`, `stop`, `restart` and `remove` are the
+  person's, refused inside an agent, and `remove` keeps the projects' files. One per host: `agentbus-broker.service`,
+  `dev.agentbus.broker` under launchd (in `~/Library/LaunchAgents`, so it starts at login), or a detached
+  supervisor with neither (log: `<state home>/agentbus/logs/broker.log`). The health check `native-broker` reads "not used on this machine" until then.
+  `agentbus update` and its rollback restart it when it runs; `setup uninstall` offers to remove it.
+- **A project on the native broker can be taken whole** (native-broker step 5, first part; still no project there). The broker gives a copy
+  of a project's file while others write, puts one in its place (the former stays 14 days as `<project>.db.replaced`,
+  and comes back by itself if the broker is killed in between; a file that would not open is refused first), makes, deletes and lists
+  projects, and tells who watches which ones changed. At its opening, a file more than half free, by
+  more than 16 MiB, is made smaller. `agentbus broker status` shows each project's size; the hourly health check
+  `native-files` fails for a file that is damaged or does not open and warns past 256 MiB. Never copy a `.db` file by hand while the broker runs: its last
+  writes may be in the `-wal` beside it.
+- **`agentbus backup` and `restore` take a project of the native broker** (native-broker step 5, second part; still no project there). The archive
+  holds its whole file, `native/<project>.db`, beside the Redis projects' lines. Such an archive is of format 2, which an older agentbus
+  refuses. `restore --force` replaces the file, also a damaged one, and the former stays 14 days as `<project>.db.replaced`. A restore never
+  moves a project from one broker to the other: it is refused when the project is on the other one here. The broker must be running
+  (`agentbus broker start`). A native project nobody can copy is left out of the archive, which the others still have, and the run fails and
+  names it; its earlier archive is kept. Until the audit trail is converted, a `--force` on a native project warns that its audit line is not written.
+- **busmon shows the projects of the native broker live** (native-broker step 5, third part; still no project there): on the Projects page (`M`) and
+  in the header's `other:`, the broker says which project changed and busmon reads that one again. Projects on Redis are read as before. What waits
+  and who works are read too, now that the streams' rules are converted. A native project is opened, suspended and deleted there
+  as any other. The daily backup waits up to two minutes for a native broker that restarts.
+- **A project is opened where its file says** (native-broker step 6, first part; still no project there). One with a
+  `<data home>/agentbus/broker/<project>.db` is on the native broker, any other on Redis; there is no setting. A native project needs no
+  Redis, and is refused with `--host` or `--url`, which name one. Never put a file there by hand, nor take one away:
+  the project would go on from what Redis last had of it.
+- **The lists of projects cover both brokers** (native-broker step 6, second part; still no project on the native one): `busmon --list`, the
+  Projects page, `agentbus summary` and `tokens`, a suspend of the whole host, the backup of every project, and the check that a command is the person's and no agent's. What Redis
+  still has of a project that moved is not listed, and goes when the project is deleted. If a deletion says that it could not delete the file,
+  delete the project again. While projects are on both brokers, a Redis that does not answer leaves no list and no deletion.
+- **`AGENTBUS_TEST_MIRROR=1` runs the tests of `bus/` on both brokers**: each operation is done on Redis, then on a native file with the same
+  records, and what differs is printed (`docs/testing-redis.md`). The copy itself is now `internal/bothbrokers`, which the script and these tests share;
+  no program links it (`TestNoProgramKnowsBothBrokers`). A test where several write at once past the brokers goes in `manyWriters` (`bus/mirror_test.go`).
+- **`scripts/redis-to-sqlite` moves a stopped project from Redis to the native broker** with `--move`; without it, it rehearses: a copy to a temporary
+  file, every record compared, the file deleted. Redis is never written. Its README has the order of the commands, how to go back, and how an old
+  archive goes through a disposable Redis. A module of its own, which `go test ./...` at the root does not reach: run its tests from its folder after a
+  change to `broker/`, `bus/`, `service/` or `internal/bothbrokers`.
+- **A cleared agent always resumes** (no-silent-wait S1): after the auto-clear, a proof of the new
+  session that comes after the 30 s "not confirmed" hint still sends the resume directive (the hint no
+  longer settles the clear). With no proof, master is woken at 2× `dispatch.clear_stall_after`
+  (`<agent>'s pane shows no new session …`), and the person gets one notice at 3× naming the step
+  (`in <agent>'s pane type: agentbus reports <id>`), which settles the clear. clear-stall no longer
+  speaks of a record under a clear reservation for its session. With `clear_stall_after` = 0 the hint
+  settles the clear, as before.
+- **An open gate always has a live reviewer** (no-silent-wait S2, health `gate-owed`, master): every open gate
+  (`AllGates`, an unregistered role's too) older than `dispatch.quiet_after` climbs a ladder by its reviewer, once per
+  episode (the reviewer and its owed refs; marks `gate-owed:`, `gate-owed-master:`, `gate-owed-person:` + the role).
+  Declared idle, live, not armed, its challenge read: a waking directive (`gate <ref> (<subject>, from <author>, open
+  since <t>) is open: run agentbus gate <you>, then verdict, or verdict inconclusive with why`), master one period
+  later, the person one more. Retired by the dispatcher as done with `auto_pop = any`: auto-pop starts it, its
+  challenge's id against `end:<role>` aside, every cap and the person's hold applying (the loop re-reads the gate first);
+  a decline or a failure, a challenge no longer retained, or still not running at 2x wakes master with `agentbus pop
+  <role>`. Working, waiting, blocked, armed, quota-held, retired by master or the person, `auto_pop = off`, or its pane
+  gone: never nudged, master at 2x, the person at 3x. A stuck screen (`dispatch.stuck_after`) or a client prompt is left
+  to its own rule, said in the detail. Rungs 2 and 3 say what the reviewer is doing: `last tool <name> at <hh:mm>; last
+  output <age> ago` (`output moving`, or `unknown` with its reason: no transcript for a non-Claude client, session not
+  proved, no fresh reading). The usage snapshot gains `last_tool`, `last_tool_ts` (the transcript's last `tool_use`
+  name, never its input). A challenge trimmed from the cmd history is owed, not "not judged"; review-queue keeps only
+  its half-approved case.
+- **An accepted request never idles silently** (no-silent-wait S3): idle-implementer also warns for an
+  implementer holding an **accepted** request, idle past `dispatch.idle_after`, with no declared status,
+  report or cmd of its own since the accept (a turn hook's flip is no word; a write in the accept's own
+  second is not counted, the board keeping seconds). The agent gets a waking directive (`you hold
+  <task>, accepted <t>, idle since <t>: continue it, agentbus request review <task>, or agentbus request
+  block <task> <reason>`), master one period later, the person one more period later; each once per
+  episode (the agent, its tasks and their accept times). Armed, hand-off declared, parked, quota-held,
+  waiting, review or blocked: nothing. A cmd or report stream trimmed past the accept's second
+  proves nothing: no rung, the detail says so.
+- **A dispatcher notice for the person rings unless another event already rings it (no-silent-wait S4).** Each person notice the dispatcher writes now carries the `mark` of the check that wrote it, and the desktop/phone notifier drops only team-stall's (`stall`, covered by the team-stall event) and the holder's (`holder-down`, covered by the holder's fail). Before, it dropped every notice whose text began `Stall guard: `, so idle-master's notices to the person (master idle with work in hand, woken and idle again, a check-back postponed again and again) never rang; they now ring when `notify.on` is on, and show in busmon Activity as before. Entries written before this version have no `mark` and keep the old text rule.
+- **A damaged `notify-last.json` no longer stops notifications** (spec config-closed-sets §2.1). The record was replaced by a rename without fsync, so a crash could leave it empty (xfs, ext4). Every dispatch pass then failed at its first read and nothing was sent again, and `agentbus notifications test` said "the outcome was not recorded". Writing the record now syncs the file before the rename, then syncs its folder. The next writer (a pass, a test, a setup), holding the host lock, moves a record that does not parse to `notify-last.json.bad`, replacing an older `.bad`. It then starts a fresh record carrying a `reset` field. The reset forgets the hour's counts, so up to `notify.max_per_hour` extra sends can go out in that hour. Until then, readers that only read (`agentbus notifications status`, busmon Settings, health) say "notify-last.json is damaged". After the reset, a target shows "record reset <when>" until its next outcome. Health is now Fail ("nothing is sent") when notify.on is set and no pass can work with the record: it cannot be read at all, or it is damaged and its folder cannot be written, so it cannot be set aside (a read-only mount, wrong permissions).
+- **busmon's Now tab reads in plain words (now-tab-readability).** Master down and a dispatcher
+  escalation that names no task are one red health line over the list, not task rows. Each row is
+  its task, owner, state (never cut), what is going on in words ("silent 3h since accept", "waits
+  foureyes 5d", "approved by foureyes, waits merge") and the next key ("! answer", "m merge",
+  "enter, i nudge coder2"): no bus id or SHA on a row, and no prio column when no task has one.
+  A review moves to Needs attention when a reviewer has held its gate at the current head over
+  24 h; a board entry left in review with no open gate (approved, or merged under another subject)
+  stays In progress. Waiting groups the tasks after the same blocker under one folded line
+  ("3 after cleaning-5", enter opens it), and a plan title drops a lead-in that repeats the task's
+  id. Enter opens a row's drawer, at most three lines (the last directive, the last reply, the
+  keys); enter on the open row opens its page, the whole history; esc closes the drawer.
+- **A turn lost to an API error (nsw-api-error).** Claude Code launches register `StopFailure` (run instead of `Stop`
+  when an API error ends the turn) to `roles turn end`, never the check gate's `turn stop`: the agent reads idle at once.
+  `bus.EffectiveState` also reads a **declared** `working` as idle after `dispatch.turn_stale_after` with the client
+  seen ready, only for an agent whose turn hooks are proved to run (`bus.TurnHooksProved`: `claude-code` with its
+  SessionStart hook's session proof, `ident_session_at`, for this process): an Esc or a lost end hook after the agent
+  declared `working`. Grok, Codex and the other clients keep their declared `working`.
 - **The observer role (the person, 2026-11-25).** A session agentbus does not launch, such as claude-ao
   (the Orchestrator), declared in roles.toml as `[roles.<name>] kind = "observer"`, with no other key:
   no profile, terminal or tool rules; start, pop, relaunch and self-repair never see it (it is kept
@@ -3162,7 +4113,9 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   - It allows, with no prompt and outside the sandbox, only the rules spelling `agentbus --project <p> <verb> …`: the role's own `verdict --as <role>`, `report <role>`, `status <role>`, `subscribe --drain [--brief] <role>` and `gate <role>`, and `reports` and `thread` for anyone. An environment prefix, a redirection or `$(…)` matches no rule.
   - The file pins the binary: a `host_executable` line names the launch's own `agentbus` (`AGENTBUS_BIN`, else the launching binary, as given and resolved). When Codex resolves executables, an `agentbus` at any other path (a session's own build, an old `~/go/bin/agentbus`) matches no rule and asks. An `AGENTBUS_BIN` that is not an absolute path ending in `/agentbus` writes no file: a warning, and the role's calls ask.
   - The file is user-wide: your own Codex sessions match it too. So `agentbus` runs a rules role's writes and its drain only from that role's own session, proven by the holder, and refuses before any read any allowed call that carries `--host`, another `--project`, or words after `gate <role>` or `subscribe --drain <role>` (exit 2).
-  - `roles.toml` turns the option on for `codex-review` only in the release after v0.36.0; until then set it in your own `ROLES_TOML`.
+  - The binding covers every role the project's existing file names, not only the manifest's rules roles: after an upgrade an old file (one that still names `concierge`) keeps binding that name until a rules role's launch rewrites it. A file there that agentbus cannot read or parse binds every writer: `status`, `report`, `verdict` and `subscribe` then run only from their role's own holder terminal, and refuse from your shell; fix or delete the file.
+  - `roles.toml` turns it on for its two Codex profiles, `codex-review-frontier` and `codex-review`: `reviewer-codex`, on the first, gets the file. A role that reaches such a profile only as a fallback (`concierge` on `codex-review`) gets none: its launch says so, its bus calls ask under the profile's own approval, and its calls are not bound to its terminal. Only a role's own profile or an alternate (`alt_profiles`) counts.
+  - The pin is by path, but Codex still matches a bare `agentbus` by its name, whatever PATH resolves it to. So keep the agent's PATH clean: no relative or empty entry (`.`, `::`, a trailing `:`), and no directory Codex may write (its `writable_roots`, the workspace) ahead of the pinned `agentbus`; the sandbox's `writable_roots` is the limit of what a reviewer's own session could plant there.
 - **A plan task can carry a check (onboarding step a1).** `docs/plans/*.json` takes `check` on a task (one line, 1
   to 200 printable characters: no control, format or bidi character) and `checks: "required"` on the plan, which makes every agent task
   carry one. busmon's task page shows it in full, and says so when it cannot draw a character as written. Nothing enforces it yet: done still derives as before. Ship
@@ -3302,6 +4255,16 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   - `start --yes` and `--save` refuse an agent caller (`AGENT_BUS_AGENT`, or a registered agent
     among the ancestors). Where the broker cannot be read to check, they refuse too: run
     `agentbus start` without `--yes` in your own terminal.
+- **Every Opus role starts at medium effort** (opus56-effort-medium, the person's answer to ask
+  `1797946202603-0`): `reasoning = "medium"` on `claude-opus`, `claude-opus-fallback` and
+  `claude-opus-manual` in `roles.toml`, so coder, coder2, foureyes, architect, security and infra launch
+  with `--effort medium`. Before, no profile set a level and the one saved in a single pane
+  (`modelSettings` in `~/.claude/settings.json`, written by `/effort`) became the whole team's at the next
+  start: they ran at `xhigh`. A running agent keeps its level until it is relaunched; `/effort` in its
+  terminal still wins for that session, and so does `CLAUDE_CODE_EFFORT_LEVEL` wherever it is set. Every
+  project whose template names this `roles.toml` gets it too. A Claude Code whose `--help` lists no
+  `--effort` is refused at launch ("lacks required launch flags"): update it. Sonnet, Haiku, Fable and the other vendors are
+  unchanged. For another level, change `reasoning` in the profile, or give a role its own profile.
 - **busmon's header counts what waits in the other projects (project-switch-ux item 3).**
   - **The counter:** "other: N for you · M merge (O)", summed over this broker's other projects.
     N is the for-you rows other than merges, M the merges waiting. It shows only when something
@@ -3312,6 +4275,51 @@ change adds its own fragment there, never an edit here; the newest notes are in 
     of the sum; it never counts as 0.
   - **`O`** opens the project with the most for-you rows as the header counts them (merges apart, then merges), by the same checked switch, so `B` comes
     back.
+- **A project's history archive belongs to its id, not to its name** (project-lifecycle P0a). A project created again
+  under a deleted one's name showed the deleted one's conversations (SEC-01). Each project now has a random id on its
+  broker, `{p}:project-id`, which the dispatch service claims once and nothing replaces; it goes when the project's
+  keys are deleted. The archive is `$XDG_STATE_HOME/agentbus/<project>/history/<id>/`, and every reader (busmon's chat
+  and History page, `agentbus history`, `show`, `thread`, `economy`, `mem person`, the approval checks) opens it through
+  that id alone. With the broker down no archive is read, since nothing says which one is the project's.
+  - **After the upgrade:** the restarted dispatcher copies the project's archive into its new directory at its first
+    pass, seconds for 256 MB. Until then the readers show the live streams and say `this project's archive is not ready
+    yet: agentbus health history says why`; an approval or a retro whose reply is no longer in the stream says the same and waits. A project whose dispatcher you do not start again stays there.
+  - **The broker's rules need `acl sync`** when `broker.acl` is on: the dispatcher may not write the new key before.
+    `agentbus update` runs it; after an install from a checkout, run it yourself from busmon's row, or with
+    `agentbus acl check`, then `agentbus acl sync --all --expect <digest>`. Until then nothing is archived, the streams keep their
+    entries (`cmd` about a day), and the archive resumes with no gap once it has run.
+  - **What is copied:** the entries the broker proves are this project's: those not older than the oldest entry any of
+    its streams still holds. Older ones stay behind, and `agentbus history` and the History page count them: `<n> older entries
+    kept under this name are not proved to be this project's: set apart in <path>`. An archive that two brokers fed is
+    not copied at all; an entry that says other than the broker's entry of the same id shows one.
+  - **The old files stay on the disk.** `history/*.jsonl`, copied or not, is never read, changed or pruned any more,
+    `history.keep_days` included, and it holds conversations. Delete those files by hand if you do not want them; a later step will
+    do it.
+  - **`history.keep_days = 0`** still archives nothing, but the project gets its id, and its older archive stays readable.
+  - **A new health check, `history`,** warns at the first failed attempt with the reason, and fails after an hour.
+  - Going back to an older build brings the defect back, and that build does not see the archive in `history/<id>/`.
+- **A backup and a restore follow the project's id** (project-lifecycle P0b). A backup took all of a project's
+  `history/`, a deleted project's conversations of the same name included, and a restore wrote into that shared folder.
+  A backup now takes `history/<id>/` alone, the id read at the same instant as the project's keys, and a restore writes
+  there alone. `{p}:project-id` is a record, so a restored project is the same project, its history readable at once.
+  - **A project with no id yet has its history left out of new backups:** `left out: state/<project>/history (nothing says
+    yet which project of this name wrote it…)`, with `--secrets` and in the daily run too. That is every project whose
+    dispatcher has not run since the upgrade, a suspended one included. The files stay on the disk; start its dispatcher
+    once (`agentbus resume` or `up`), and before that keep a backup made before the upgrade: `backup.keep` counts the new ones.
+  - **A backup from before the ids** may hold two projects' history. A restore of its keys and files together draws the
+    project an id and copies what the restored streams prove, by the rules of the P0a note: `history: <n> entries copied to
+    <path>`, and how many stay in the backup alone. `--files-only`, and a project with no key in the backup, leave the
+    history out and say so. The copy holds the dispatch lease for its few seconds; it fails, counted refused, when a
+    dispatcher has it, and the keys and the other files are restored all the same.
+  - **A restore of the keys alone, or one whose history could not be copied,** leaves the dispatcher to look at what an
+    older build kept in `history/`. It takes nothing there that is newer than the backup: a restore records where the
+    streams ended, `{p}:restored`. One such entry, and none of that folder is copied; it stays on the disk. A project
+    restored by an older build has no such record.
+  - **Ctrl-C** stops a restore between two steps (`interrupted: only what is said above was done`) and removes what it had
+    unpacked. A second one kills it.
+  - **What is on this host already is not touched:** files kept in `history/` by an older build, or another id's, are neither
+    read nor changed by a restore. A backup whose `project-id` is malformed restores nothing of that project.
+  - An older build restores a new backup's files to the same place, but does not read them there.
 - **A terminal is closed only once the holder proves it is the agent's own.** The dispatcher's park stop and pop end, `retire` and `swap` read the pane from `{p}:agents`, which any agent with broker credentials can write. They now close it only when the project's holder lists it alive, in the project, named for the role, with the program it spawned being the snapshot's process (same pid and start) or an ancestor of it (start times read now). Otherwise nothing is closed and the reason is given: the park stays stopping, the pop is not ended, and retire or swap exits 1. A holder that cannot be read refuses the close too (security F1, pane-close-binds-pid).
 - **Self-repair and reload close an old terminal only if the holder lists it as that role's.** Both read the old pane from `{p}:agents`, which any agent with broker credentials can write. They now go through `termhost.CloseOwn`, which closes the pane only when the project's holder lists it in the project, named for the role. The old process is dead by then, so the holder's record of the name is the proof. If the check fails or the holder can't be read, nothing is closed and the relaunch stands. Self-repair's message to master and reload's stderr say why the old terminal was left (security F1b, pane-close-f1b).
 - **`person.language` (env `AGENT_BUS_PERSON_LANGUAGE`, default `en`) is read by master's role
@@ -3352,6 +4360,11 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   change in its old process, even when the binary was replaced in place): the service parses the plan too
   (`plan.Load` in the stall checks, review-queue, the notify facts), and a service still on the old binary fails
   those reads (team-stall, review-queue, plan-drift unknown).
+- **The Plan inspector shows a task's declared paths.** A plan task with `paths` (claude-bp §5, the
+  globs master passes as `request send --paths`, and what `request accept` checks for overlap) gets a
+  `paths <glob>, …` line in busmon's Plan inspector, after its Board and done lines; a task without
+  paths draws none. It is seen in the inspector at the right (from 149 columns, with the chat closed): the
+  strip under the tree shows only the inspector's first two lines.
 - **An approval names its head (plan-lifecycle step 1a).** `agentbus verdict … approve` with no `--head` is refused:
   "an approval names the head it read: --head $(git rev-parse HEAD)"; a reject may still omit it. A mission subject
   (`mission:<change>/<id>@<full sha>`) names its own head: with no `--head` the verdict records that sha, and a
@@ -3471,12 +4484,12 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   open ask is "answer in busmon: For you, ask <id>" and `agentbus answer <id> <question> --choice
   <label>`. Nothing is run for the person: the command is text to read, from a plan the person
   approved.
-- **busmon's Plan tab is redrawn (plan-lifecycle step 6a, §B).** A row is step, task, agent, state
+- **busmon's Plan tab is redrawn (plan-lifecycle step 6a, §B).** (Its rows are now `ux-p2.md`'s.) A row is step, task, agent, state
   and priority, one line each. A task that waits on the one drawn above it gets `├─` or `└─`. The
   order puts in-hand work first, then ready tasks by priority, then waiting ones after what they wait
-  on (Concierge's step 1 now comes before step 2). Groups are headers with a next fact: Enter folds
-  one, `c` folds all, and a finished group starts folded. `f` filters the tab alone (`ready`,
-  `@agent`, words), and Esc clears it. Colours are three (`ready` green, `for you` orange, the rest
+  on (Concierge's step 1 now comes before step 2). Groups are one line each, several open at a time
+  (`ux-p2.md`). `f` filters the tab alone (`ready`,
+  `@agent`, words), and Esc clears it. Colours are three (`ready` cyan, `for you` orange, the rest
   plain or dim). The drawer (`p`) keeps its old layout. Step 6b adds the releases overlay, the task
   page's new fields and the timeline; 6c the UNPLANNED section.
 - **busmon's Plan tab, step 6b (plan-lifecycle §B4, §B5, §B7).** From 160 columns the strip under
@@ -3500,8 +4513,7 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   started is the track alone. `display.rendering` applies: basic keeps whole `━` cells, a locale without UTF-8
   draws `=` and `-`. A group with tasks done and the rest not started now reads `in progress`, not `not started`.
 - **busmon's Plan view, after the person's two reviews (views-redesign §4.1, §4.2).**
-  - **The drawer:** `p` and `P` open it under For you, which takes the whole width with only its
-    own rows (`shellDrawer`).
+  - **The drawer:** gone (board-plan F): `p` and `P` show the Plan tab full screen.
   - **The board:**
     - one header line (the plan, a bar, done/total, what is left and what is for the person), then a
       rule (`planHeader`);
@@ -3524,9 +4536,8 @@ change adds its own fragment there, never an edit here; the newest notes are in 
       One blank row sits between the tab bar and the header line.
     - The drawer's free height goes to the active tab under it (`fitDrawer`, the layout's
       `Drawer`), but not when that tab is the Plan.
-  - **Releases column (plan-tab-r3 item 5):** from 130 columns the Plan tab has a column on its
-    right (`withReleases`, the layout's `Side`, a quarter of the zone between 32 and 44 cells,
-    after the Plan in the Tab order); `V` shows it below 130 and hides it from 130. Its rows: next
+  - **Releases list (plan-tab-r3 item 5; an overlay since board-plan F):** `V` opens it over the
+    Plan (`withReleases`, the layout's `Side`), never a column, never in the Tab order. Its rows: next
     with the decided ideas, the loaded plan highlighted, then the release tags newest first with
     their date and their plan's planned task count (a plan file holds no completion, so never
     "done"). Enter opens a release's plan read only (`ovRelease`). The source is the project's
@@ -3538,14 +4549,15 @@ change adds its own fragment there, never an edit here; the newest notes are in 
     with `dropCells` (two cells), because `FitLine` can merge the mark with a blank glyph.
 - **The plan's writes are master's (broker-hardening step 4, ACL answer b).**
   - **Refused to other agents:** `agentbus plan load`, `link`, `done`, `note`, `ignore` and `clear` refuse
-    another agent's environment (`AGENT_BUS_AGENT` other than master).
+    another agent's environment (`AGENT_BUS_AGENT` other than master), and so do `attach` and `next add|drop`.
+    A process under another registered agent is refused too, whatever its environment says.
   - **Still open:** master and the person; `plan show` to everyone. `plan priority` keeps its
     person-only rule.
   - **docs' delivery:** when docs (or any deliverer but master) delivers, its plan link becomes a
     directive to master carrying the command to run (`agentbus plan link <task> --pr <n>`).
   - **Where the barrier is:** the broker's ACL. `bus.ACLRules` gives the `agent` user no write on
-    `{p}:plan`, `{p}:plan:facts` or `{p}:plan:ignore`, and that is enforced only once
-    `broker.acl=on` (step 4b, not built yet). Until then the CLI's refusal is a courtesy message: an
+    `{p}:plan`, `{p}:plan:facts` or `{p}:plan:ignore`, and that is enforced only with
+    `broker.acl=on`. With it off the CLI's refusal is a courtesy: an
     agent calling the bus functions directly is not stopped.
 - **busmon, after a project switch (M, o; project-switch-ux, PR 1).**
   - **Back:** `B` goes back to the project the switch left. The switch passes `--from=<p>`, so `B`
@@ -3561,6 +4573,59 @@ change adds its own fragment there, never an edit here; the newest notes are in 
     config.toml's notify.*), the palette's follow, attach and the Projects page's delete. `S`,
     its y/n and navigation still work. It lifts as soon as dispatch runs.
   - **`o` alone still starts nothing.**
+- **`agentbus projects` groups projects by state** (`cmd/agentbus/projects.go` gathers,
+  `projects_text.go` draws): NEEDS ATTENTION (partly up: something runs and something that should does
+  not), RUNNING, UNKNOWN, STOPPED, NOT STARTED (a template the broker has never heard of), LEFTOVERS (no
+  template, nothing running); an empty group is not shown. Only NEEDS ATTENTION names what is down and
+  the command for it: `agentbus up <p>`, `agentbus -p <p> resume` for a suspended project (a suspend
+  stops the services and leaves the agents), `agentbus -p <p> service start` without a template. AGENTS is
+  alive/total of the template's agents, plus `n?` for those nothing is known of: never counted dead, no
+  more than a parked agent, which left on purpose (3/4 under RUNNING). UNKNOWN exists because the broker
+  or the service manager can be unreadable: it is said once at the top, and a project it leaves in doubt
+  is not called stopped; so is one whose template is there but does not parse. LAST ACTIVE is `busmon
+  --list`'s time. On a narrow terminal the directory is shortened from its start, then dropped, then LAST
+  ACTIVE; a pipe gets everything, without colour. `--json` keeps every field and value (its `dead` still
+  counts a parked agent) and gains `state`: `attention`, `running`, `unknown`, `stopped`, `not_started`,
+  `leftover`. It suggests no command that starts every project at once.
+  Over a shared broker a project may live on another host, where its units and pids cannot be seen from
+  here (`projects_hosts.go`): a service that host refreshes (`{p}:services`, 20 s) makes it RUNNING, with
+  `on <host>: dispatch service` under the row and `elsewhere` in `--json`, and nothing it runs is called
+  down here; an agent whose pid may be another host's is unknown, never dead. One that is not seen running
+  is UNKNOWN (`last seen on <host>`), never a leftover: nobody is asked to clean up what may live
+  elsewhere. With a template here it is STOPPED only when every agent of it is dead here: one never verified may
+  live there. A broker that gives those records and not its clock leaves the project UNKNOWN: an old record is not
+  a service that runs. An agent of another boot id is of an earlier boot of this host only when it was proved before
+  this boot and the template, a unit or the records say the project ran here; with none of them the row
+  says it cannot tell. A dispatcher run by hand writes no record: its project is judged by its agents.
+- **`agentbus promote approved` works under the broker ACL (promote-noperm).** It used to delete the
+  person's proof `{p}:promoteyes:<ask>` (busmon's alone), and master's user got
+  `NOPERM No permissions to access a key`. It now records the used ask in `{p}:promote:used`
+  (master-only, kept for the proof's life) and deletes only `{p}:promote:open`; the proof expires on
+  its own. A script that only reads a key another user owns names it in ARGV, not KEYS: the broker
+  checks a script's KEYS for read and write.
+- **A role that does not deliver cannot `git push` to the project's repository: git itself refuses (push-lock).**
+  At each launch the launcher adds `url.<target>.pushInsteadOf` rules to the client's `GIT_CONFIG_COUNT`,
+  `GIT_CONFIG_KEY_n` and `GIT_CONFIG_VALUE_n`, for each remote of the launch folder and the usual spellings of its
+  repository, so `git -C`, `sh -c`, a full path or an alias is refused too, feature branches included:
+  `'/dev/null/agentbus-push-lock/this-role-does-not-push/ask-master-to-deliver' does not appear to be a git repository`.
+  Fetch, pull, commit and worktrees work as before. master, docs and your own terminal push as before; a push you
+  type inside a locked agent's client (`! git push`) is refused. Claude Code, codex, grok and agy are locked;
+  kimi-cli and other adapters are not. No role with `delivers = true` in `roles.toml`: nobody is locked.
+  A remote that could not be locked gives one line at launch: `note: a push to <remote> is not locked for <role>: …`.
+  **To turn it off**, for this machine, in `config.toml` (yours alone; an agent's next launch applies it):
+  ```toml
+  [delivery]
+  push_lock = "off"
+  ```
+  or for one project under `[project.<name>.delivery]`, whose word wins. The denies by text (guardrail-push-deny) stay.
+  **It stops an agent that forgets, not one that means to: it is no security boundary**, the forge's branch rules are.
+  Not covered: unset variables (`env -i`); an address with user info, a port, other capitals, an ssh host alias, no `.git`,
+  or through a symbolic link; a remote added or changed since the launch; a remote whose address may hold a secret (any
+  `?`, a user name other than `git` over ssh, a `<helper>::` address) or that only your own git config names: both
+  reported at launch. A token written in an address's path looks like a repository's name: it is copied to the
+  client's environment and, for codex, its arguments, which every user of the machine can read. Also not covered: codex with `GIT_CONFIG_*` entries of your own and a
+  policy that drops them; a write through the forge's API (`gh api`, `gh pr merge`); an observer's session; a tool that
+  sets its own `GIT_CONFIG_COUNT`.
 - **The automatic update, step 4a: the quiet test and the check pass (quiet-update-auto §4.3,
   §4.5).** `agentbus update --auto --check` finds the release with a fetch that never prompts
   (`GIT_TERMINAL_PROMPT=0`; `GIT_SSH_COMMAND=ssh -o BatchMode=yes` unless the person set one; two
@@ -3641,9 +4706,9 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   proof. With the ACL off, busmon refuses the yes. Each tick keeps that answered ask readable (`KeepDrainAsk`, its expiry and its proof's pushed a week out): the gate reads who asked, so the yes holds until a newer install. Exit 3 retries the next tick. Exit 0 tells master without a wake.
   Three failures in a row wake master once, and the tries go on. The agents left are reported 24 h
   after the yes, then daily. An ask unanswered past `updates.max_wait` is told once. The second yes
-  moves agents whose background state is unknown (nil, or judged unknown: Codex, Grok, Kimi, agy),
-  never running work. `holder-draining` stays amber past `limits.holder_drain_stale_after` while
-  that yes is found. `updates.drain = "off"` opens no ask. `updates.drain_timeout` (10m) kills a
+  moves agents whose background state is unknown (nil, or judged unknown), never running work, nor an
+  agent whose conversation cannot be resumed (Codex, Grok, Kimi, agy; dev-review D2).
+  `holder-draining` stays amber past `limits.holder_drain_stale_after` while that yes is found. `updates.drain = "off"` opens no ask. `updates.drain_timeout` (10m) kills a
   drain child's process group.
 - **`agentbus update` removes the old release trees nothing needs** (quiet-update-auto spec §5, the first
   build step). After a successful update, right after the old snapshots, each
@@ -3728,6 +4793,90 @@ change adds its own fragment there, never an edit here; the newest notes are in 
     Nothing is written for it, and the registry's defaults are unchanged (Q9 open).
   - **Unchanged:** the config keys are the same, nothing is migrated, and `H` still opens History
     on this page.
+- **busmon's round-3 acceptance tests (`tests/acceptance/busmon`) run only for a PR that has landed
+  or is asked for.** Each test runs busmon's built binary in a pty on the disposable test broker. It
+  runs when `cmd/busmon/testdata/acceptance-landed` lists its PR (`pr2` … `pr10`, one per line;
+  each coder PR adds its own line) or when `AGENTBUS_ACCEPTANCE` names it (`pr3,pr4` or `all`),
+  and skips otherwise; a PR so named fails without a test broker rather than skip. A step's check:
+  `AGENTBUS_ACCEPTANCE=prN agentbus run --cap --test-broker -- go test ./tests/acceptance/busmon -count=1 -timeout 20m`.
+  `tests/acceptance/**` is a guardrail path: a coder never edits it; a wrong test goes back to
+  the architect.
+- **busmon's Board groups key on the cause word** (board-plan-chat-r3 PR 3,
+  §1.1, §3 C1 and C7, §6 Q1 A): the columns are In progress, Review, Merge, Blocked (`d` adds Done; the For you
+  column is a line now, `ux-b1.md`).
+  Merge holds what is approved; an empty column is narrow. Review no longer
+  puts merge-ready cards first. Three or more cards of one column with the same cause word
+  (`blocked`, `failed`, `unclosed`, `stale`, `body lost`, `conflict`) fold into one line
+  `▸ <word>  n`, whoever owns them; a click or `enter` unfolds it, and `w` on a group nudges only
+  when all its cards have one owner. B3's banner is gone: the header's `◆ N for you` stays on the
+  Board. A card never draws its row's title: line 1 is the
+  task's id, else the agent's name, or `PR <n>` for a merge with no task; the inspector has the title.
+- **busmon's Board marks stale blockers and its inspector says what blocks and what to do**
+  (board-plan-chat-r3 PR 4, §1.1 "Stale", §1.2, §3 C11 and C12, §6 Q4 A): a card in Blocked for
+  more than 48 h shows its age red after `⧗` (`!` without UTF-8). On a Blocked card the Task inspector opens with
+  *What blocks* (the card's stage, state and reason, its ⚠ marks, its review count, each item
+  waiting on you, the task it waits on; else its owner's message), then *What to do*; a card in progress
+  opens with its eight steps, then *What to do*; any other card with *What to do* alone, its words whole
+  under its fields. *What to do* is the card's keys exactly as the footer draws them: the card's own keys (`!`, `m`, `y/n/x`, `t`, `w`, `r`, `v`)
+  now lead the footer, so a narrow footer drops general keys first, and they replace the drawer's
+  old keys line at the box's bottom. On a retro card, `y`, `n` and `x` open the retro's answer page
+  with yes, no or later selected; nothing is sent until you answer there. A retro prompt waiting in
+  an agent's terminal (an agent waiting with a message whose first word is `retro`) reads
+  `y/n/x in the terminal · t go there`: busmon never answers it, and `t` attaches to that terminal.
+  On every other card `y` still copies and `x` still closes an untracked thread.
+- **busmon's In progress cards show a progress bar read from facts** (board-plan-chat-r3 PR 5,
+  §3 C13, §3.1): line 2 is `owner · ▰▰▰▱▱▱▱▱ <step under way>` (`#`/`-` without UTF-8) over eight
+  steps, each from one field and never inferred: accepted, branch (the board entry's or the
+  request's), commits (`request.Commit`), PR opened (a merge item of that branch; `?` for the git
+  fallback, `Number` 0), CI green (`{p}:cihist` at the head, then the item's CI; else `?`), review,
+  approved (the ledger's approvals at the head against the class's count, 2 unclassified), merged
+  (`closed_on_merge`; a task closed `done` without it shows `?`). The Task inspector lists the
+  steps (✓ · ? ✗, `▸` on the one under way) under its fields (over *What to do* for a card in progress). busmon now
+  reads `{p}:cihist` beside the merge queue and the verdict ledger with or without a plan. The bar
+  stands still: its filled cells go from a light green on the first step to a dark one on merged, each
+  step its own shade in every bar; one green in 16 colours, the glyphs alone under `NO_COLOR`.
+- **busmon's Queue is one line under the Board, opened or closed** (board-plan-chat-r3 PR 6, §1.4):
+  `▸ Queue  16 waiting · 9 other open · 0 requested   Q or click` is always drawn, at 0 too (not in a
+  pane too short for one card and a line, nor over the narrow tier's detail). `Q`, or a click on that
+  line, opens it with the focus in it, or closes it. Open, the line stays first, then the filters
+  (`[` `]`), the table's header and one row per task (task, agent, state, what it waits for), and the
+  Board gives up that height, about 40 % of its rows. The maximized mode is gone. A click on a
+  task's row does nothing yet; `j` past the columns' bottom reaches the Queue, `esc` leaves it.
+- **busmon's Plan draws stacked bars, and a click opens a group** (board-plan-chat-r3 PR 7,
+  §1.5; since `ux-p2.md` several groups are open at a time; since `ux-p1.md` the plan's bar is 68 cells after its count, and a group has one under 100 columns only): the summary starts with a 40-cell bar of every task's stage, and each group's line has its own
+  of 20 cells: green done, blue in review (`▓` once in the merge queue), green `▒` working, cyan ready,
+  red blocked, grey `░` waiting, each stage with a task at least one cell. The counts follow in the same
+  colours, and the percent is gone. On a narrow terminal the bars give up cells, then go, then the titles
+  are no longer aligned, before a count is cut; without colour each stage keeps its own glyph (`█ ▓ ▒ ─ × · ░`, or `# = + - x . _` in ASCII).
+  The opened row stays on its screen line,
+  unless its first task would be off screen: then the list scrolls by the least that shows that task, on
+  its last line (pr7b). A list too short for both keeps the row. `space` no longer
+  opens every group. The wheel's scroll in the Plan now holds between two polls.
+- **busmon's chat has no bars, bands or boxes, and asks you in a panel above the input** (board-plan-chat-r3
+  PR 8). An agent's message is `● <agent>` with its text under it, yours starts `› `, the time at the right;
+  a report is one line, `▸ REPORT · <headline>`. A message over 8 lines shows its first 5 and `▸ n more
+  lines`: a click anywhere on it, or Enter on it in History, unfolds it and folds it back; the row a click
+  acts on lights up under the pointer. A question is a line in the thread, `◆ <question>  answered 23:03`,
+  with your answer once under it, `↳ you 23:03: <words>`. **Under 151 columns the focused item's question is
+  in a panel above the input** (from 151, see `uxB3`): `↓` on an empty input, Ctrl+R or a click on it gives it the keyboard, `↑↓` choose
+  (nothing is sent), Enter or a click on an option answers, Ctrl+T shows the next question. **Esc puts the
+  question off first** (it stays pending and counted; Ctrl+R or Ctrl+T brings it back) **and closes the
+  chat on the second press.** A drain, install, retro or promotion question still opens its own page. The
+  agent's status is under the input, its three LEDs a space apart. `chat.backgrounds` is now off by
+  default; Markdown code blocks have a background and inline code its own colour, everywhere busmon
+  draws Markdown.
+- **`/cleanup` in busmon settles the work that stands still** (board-plan-chat-r3 PR 9). busmon counts
+  the tasks blocked over 48 h, the reviews with no gate open, the plan tasks still in review whose
+  request is done and recorded merged, and the plan items with no movement for 7 days (one with no dated
+  event is not counted). Past 10, a "Cleanup proposed" item is in For you, the chat and the count;
+  opening it, or `/cleanup` at any time, shows what qualifies and sends nothing. **Enter there asks
+  master** (recorded as yours, not as words you typed; the chat and your drafts stay as they are),
+  which answers with an ask of at most 6 rows, each with its proposed verdict; busmon draws it
+  as a table: `y` applies the row's, `n` keeps it as it is, `e` answers in your words, `A` applies every
+  row you have seen after a question that names them. Master acts on answered rows only. The table is an
+  ask from master whose question ids all start with `cleanup-`; while it is open it replaces the item. A
+  row that does not fit the screen takes no `y` or `n`; one that has just come, or that an answer has
+  just selected, takes none for half a second, so a held key answers one row.
 - **The holder's reaper waits 2 seconds before taking an exited child it did not start.** It
   reaps the orphans a holder inherits as a subreaper. Taking any zombie at first sight raced the
   process's own commands (os/exec), whose `Wait` then failed with `waitid: no child processes`.
@@ -3786,6 +4935,19 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   `agent-launch` refuses a role that is not its environment's `AGENT_BUS_AGENT` (typed in master's terminal it
   launches only master; the holder sets each terminal's own) and a `--resume` session that `{p}:resume` records
   for another role. A `--resume` whose records cannot be read (broker down) is refused; a fresh launch reads none.
+- **The acceptance tests of the redesign's Board (`uxB1`, `uxB2`, `uxB3`) are in `tests/acceptance/busmon`**
+  (`ux_b1_test.go` to `ux_b3_test.go`, what they read on the screen in `ux_helpers_test.go`). The older tests whose
+  rule changes ask `inForce` which one to hold. They run when `cmd/busmon/testdata/acceptance-landed` lists the PR (the
+  PR that builds it adds its line) or when `AGENTBUS_ACCEPTANCE` names it, and skip otherwise. A PR's check:
+  `AGENTBUS_ACCEPTANCE=uxB1 agentbus run --cap --test-broker -- go test ./tests/acceptance/busmon -count=1 -timeout 25m`.
+- **A reject carries its findings** (code-intel-suggest §4.1). `agentbus verdict … --finding
+  <kind>[,<kind>...] <author> reject`, the kinds fixed in `bus/findings.go` (`missed-reference`,
+  `compile/type`, `test-failure`, `logic`, `design`, `style`, `other`). A reject without one, or with
+  an empty or unknown kind, is refused and writes nothing; `--finding` on an approve or an
+  inconclusive is refused. The rule is `Verdict.validate`'s, so the relay holds a hand-written outbox
+  entry to it too: a reviewer with an older agentbus cannot reject through the relay until it is
+  updated. The ledger stores `findings` as a JSON array in the list's order; an older entry, or one
+  that does not parse, reads as none.
 - **busmon no longer depends on tcell** (`remove-tcell`): the theme keeps its colours in its own
   `Color`/`Style` (`cmd/busmon/color.go`, tcell's semantics); the goldens are unchanged. `go.mod`
   drops `gdamore/tcell`, `gdamore/encoding` and `golang.org/x/text`.
@@ -3796,12 +4958,12 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   write put on an entry reads as none. busmon reads it (triage-dedupe step 2, `triage-by-target.md`): a
   report is a triage item only with `needs`.
 - **A request nobody can accept can still be closed.** A tracked request whose body cmd retention
-  removed (`availability: missing`), or that expired before anyone accepted it, refuses `accept`,
+  removed and the history archive does not hold (`availability: missing`), or that expired before anyone accepted it, refuses `accept`,
   and `done` needed an accept, so it stayed open forever (concierge-memory-opinion, 98 h). Its
   target, or its sender (usually master), now closes it with `agentbus request done <task> <why>`,
   unaccepted. The board entry records `closed_unaccepted` (`body missing` or `expired`), and the
-  reply goes to the other side. A request whose body is there still needs an accept, and the sender
-  never completes one its target accepted. The accept refusal names the command.
+  reply goes to the other side. A request whose body is there, in the stream or in the archive, still needs an accept (an archive
+  that cannot be read refuses the close: run it again), and the sender never completes one its target accepted. The accept refusal names the command.
 - **`rerere.enabled` is on in the shared repository, `rerere.autoUpdate` is not.** Master ran
   `git config rerere.enabled true` once (merge-conflicts spec §3, the person's yes of
   2026-11-21). The cache is shared by every worktree, so a conflict resolved once replays for
@@ -3854,8 +5016,8 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   percentage of one core: `180` is 1.8 cores; absent until the window's first sample, so after a dispatcher restart). A host that reads
   no RSS (no `/proc`) publishes no memory. No process name is published, as for `bg_procs` (spec §5);
   a reader on the same host may look `top_pid` up. busmon's columns and master's notice come next.
-- **busmon shows each agent's memory and CPU** (agent-resource-limits step 3d, §5). On a full wide
-  agents table (at least 110 cells, so not beside For you) the `mem` and `cpu` columns follow `ctx`:
+- **busmon shows each agent's memory and CPU** (agent-resource-limits step 3d, §5). `X` adds
+  the `memory` and `cpu` columns to the agents' rows, at every width:
   the agent's terminal tree's resident memory and its CPU over the dispatcher's window (`180%` is
   1.8 cores), from a fresh observation of the agent's current process, a dash otherwise. The agent
   detail adds a Resources line with the largest process's size and pid, and its name only when a
@@ -4027,6 +5189,7 @@ change adds its own fragment there, never an edit here; the newest notes are in 
     reference, more than 3 sentences or 600 characters added. Markdown marks and HTML tags inside a word are removed before the word checks.
     Routing to the peers is the next step: every row still goes to the person.
   - Retros filed before this update have no scope: `retro show` prints none for them.
+- `agentbus retro propose` no longer panics with `config: identity.as has no per-project value`: the person's names that narrow a general row (identity.as, person.name) are machine settings, read as every other reader reads them; a name that cannot be read (a config file that does not parse, a value the registry refuses) narrows the row to project, and a test refuses any `config.ProjectValue` on a key that is not a Project key.
 - **A verdict's author must be the challenger of the challenge its `--ref` names.** `agentbus
   verdict --ref <id> <author> …` refuses, writing nothing, when `<id>` is open on the reviewer
   and was opened by another agent (the message names the challenger to use); master's and the
@@ -4048,10 +5211,44 @@ change adds its own fragment there, never an edit here; the newest notes are in 
 - **A retro answer that says yes in more words** ("1 — yes, apply it (typed=yes). …") is now
   `to confirm`: never applied, never put on the rejected list (only a bare `yes` approves). A row
   recorded rejected by the earlier parser is cleared by master with `agentbus retro unreject
-  <task> <n>`: one script removes its rejected field and sets its outcome to confirm, refused
+  <task> <n>`: one change removes its rejected field and sets its outcome to confirm, refused
   unless the person's answer reads as a yes with words and the rejected list names that row, and
   unless the holder proves the caller runs under master's own terminal (AGENT_BUS_AGENT=master
   alone is refused).
+- **A change to what the roles may do is risky: two approvals, one of them foureyes** (review-class-own-rules, security's
+  finding on foureyes-verdict-allow). `roles.toml` (at any depth), `roles/**` and `rolecfg/**` are on
+  `review.NeverSmall`. Before, `roles.toml` and `rolecfg/**` were normal and a role's prompt, a `.md`, was docs-only, so
+  one approval delivered a change to the approving reviewer's own rules. As the rest of that list, it holds in every
+  project: a repository whose own code sits in a root `roles/` (Ansible) now needs two approvals there. An open PR on
+  these paths is judged by the new list once the dispatcher and the `agentbus` that delivers it are updated.
+  The files that say what the ledger holds of an approval are on the list too, all under `cmd/agentbus/`:
+  `verdictcmd.go` (the `verdict` command and the subject it records under), `verdictinconclusive.go` and `relayed.go` (the other two
+  ways to the ledger), `verdicthead.go` (the commit it names), `verdictauthor.go` (the author it judges, and both
+  providers), `identityguard.go` and `rulesbind.go` (the name it is recorded under, bound to the caller); and the proof
+  that binding reads, `dispatch/ident.go` with `ident_*.go`, and `holder/host.go` (the terminals it looks for the caller
+  in; the socket paths, wire and server under it are normal). `main.go` still calls `bindRulesCaller` before any command
+  and is normal: `TestRulesBindingInMainBeforeTheBus` fails when the call goes. `mission/conductor.go`, which writes a
+  skipped review's entry, is on it too. `TestLedgerWritersAreRisky` fails when a new file of the module writes a
+  verdict and is not on the list, `TestWhatAnApprovalSaysIsRisky` when a function that decides what an approval says,
+  or who says it, moves to a normal file.
+- **`agentbus review pick <subject> --author <agent>` names the code reviewer to challenge**
+  (review-diversity §2). It picks the first available role that reviews code, in `roles.toml`
+  order (foureyes, then reviewer-codex), whose model family is not the author's. The family is
+  the author's snapshot provider, or a reviewer's current profile's provider when it is stopped.
+  On the shipped manifest a Claude author gets reviewer-codex and a Codex author gets foureyes.
+  When none is available, it names one of the author's family with `same-model review` and why
+  each other one is not. "Available" means running, or startable by auto-pop, and not quota- or
+  login-held. "Running" is what `agentbus agents` shows (`bus.Presence`): a reviewer with a
+  snapshot but no live terminal is stopped or lost, not running, and the line says so. When the
+  holder can't be read, the declared state counts as running, and the line says that too. It writes nothing, and master still sends the challenge. A role's `reviews` is
+  `code`, `security` or `design`. The ui advisors are `design`, so they are never picked for a
+  code PR. The defaults are compiled in: `roles.toml` takes a `reviews` key only once a release
+  that reads it is installed (the installed loader refuses keys it does not know), as with
+  `auto_pop`. A merge queue row with no current approver that reviews code (`reviews = "code"`) of another
+  family than the author's shows `same-model review` in `agentbus merge-queue` and on busmon's merge
+  card: a security or design approve never clears it, and with `roles.toml` unread none does. The mark is computed
+  from the verdicts' recorded providers, and an unknown provider never counts as another family.
+  It blocks nothing. The family is declared by the agent, not proven, so it is advice only.
 - **Reviewer broker users (`broker.reviewers`, the person's, empty until the relay ships).** With
   `broker.acl` on, a role it names (by its process tree, or by its name with no agent above it) logs in as `rev:<project>:<role>`: it reads its project only (no
   `SCAN`/`KEYS`/`RANDOMKEY`) and writes only its outbox, its inbox's group and its receiver/armed keys; a
@@ -4100,6 +5297,17 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   while a live `rev:` user would keep its old password (its project without a template here: the same
   three ways; one no longer made: run `acl on` first). A new project needs `acl on` again on that host;
   the rotation and `update` regenerate nothing.
+- **reviewer-codex runs a challenged head's tests without asking (the person's yes, 1797238655356-0).**
+  For a review challenge addressed to it, its role (`roles/reviewer-codex.md`) now treats three more
+  steps as authorised in advance: its own review worktree at the head, its own disposable test broker
+  (`agentbus run --cap --test-broker`) and the test run, all removed afterwards. Every other step still
+  asks the person (the read-only `git log`, `git diff` and `git show` of a review never did), and a test still never points at the project's broker. This is the role's text: the
+  Codex sandbox or client may still ask you to approve a call it blocks.
+- **reviewer-codex runs on `gpt-6.3-astra`, openai's frontier model, at high effort** (the person,
+  2026-12-22), through a profile of its own, `codex-review-frontier`. The effort is pinned because Codex's
+  default for that model is `low`. Sandbox, approvals and Codex rules file are unchanged. A review uses more
+  of the openai windows (`agentbus quota`). The concierge's fallback stays `codex-review`, on `gpt-6-luna`.
+  A running reviewer-codex changes at its next launch.
 - **Every Claude Code role starts in auto mode but security and infra** (roles-auto-mode, the person
   2026-11-24): coder, coder2, foureyes, architect (and `claude-fable`), sentinel, deploy and docs move
   from `bypassPermissions` or `acceptEdits` to `auto`; security and infra stay `manual`, master was
@@ -4108,9 +5316,16 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   rings: a worker can now stop on a prompt where bypass never stopped. Workspace trust is still not
   pre-accepted (Claude Code has no flag or setting for it; first-run-trust option (b) stands), and
   Codex ignores a `-c projects."<dir>".trust_level` override (tried on codex 0.169). reviewer-codex
-  runs on `gpt-6-luna`, read-only, with `reviewer = "auto_review"` (Codex's `approvals_reviewer`: its
+  runs read-only (its model: the reviewer-codex-stronger note), with `reviewer = "auto_review"` (Codex's `approvals_reviewer`: its
   automatic review answers escalations, the person no longer does; announced as elevated at launch),
   and every Codex agent's status line shows the tokens used (`tui.status_line`).
+- **`agentbus roles doctor` reads as a table, notes and a conclusion.** Its columns are as wide as their
+  widest cell. A verdict's why, an agy role's risk and a popping role's rules move under the table as
+  `notes:`, each named by its agent. Code-intel marks what the person chose as optional (`–`: a role
+  left out of `code_intel.roles`, a client it does not serve). With `code_intel.enabled` off, it shows
+  one line, and a missing binary is "needed once code-intel is on", not an error. The last line is the
+  `conclusion:` (problems, to check, optional and off), after the host's cgroup line. `--json` and the
+  exit codes are unchanged.
 - **The run, counted (run-budget §2 and §5, step 1).** `{p}:run` (a hash, runtime kind) is written only by the
   merge-queue pass, after its own write, through `bus.FencedRunPass` (fenced, Redis `TIME`): `started_at`,
   `paused_ms`, `seen_at`, `deliveries`, `state` (`running`; draining and stopped come with step 2), `since`, `why`,
@@ -4130,7 +5345,7 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   write: `run.max_duration` or `run.max_deliveries` reached moves `{p}:run` to `draining` (`bus.FencedRunDrain`:
   `drains` + 1, the episode `<started_at>:<drains>`), and master gets one waking directive (mark `run-drain`) and
   the person one notice (mark `run-drain-person`), each by its own once-mark, told again on each pass of that state until written (none twice). While it drains, `request send` is
-  refused to an agent (`bus.ErrRunDraining`, in the publish script) and allowed to the person (no
+  refused to an agent (`bus.ErrRunDraining`, where the request is published) and allowed to the person (no
   `AGENT_BUS_AGENT`, as `deliver` recognises them: defence in depth); team-stall reads `ok` (`run draining: ready
   plan tasks wait`); idle-master still wakes master for undelivered heads. A run draining for a limit stops
   (`bus.FencedRunStop`) when nothing is in flight (a requested or accepted task, an undelivered head, an open gate (any gate key, a reviewer offline included),
@@ -4145,23 +5360,46 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   project), and the run goes on when that provider is clear (every window under the warn threshold, no hold) or
   its hold is released; a limit reached meanwhile replaces `why`, and the run then stays draining. Not in step 2:
   `{p}:held`, the held directives and the silent client's screen hold (`run.screen_hold_max`).
-- **security runs its review work without a prompt only where the command is exact**
-  (security-allow-rules, the person's typed answer). It stays on a manual profile, and
+- **security's review work is allowed outright only where the command is exact**
+  (security-allow-rules, the person's typed answer). It ran on a manual profile until security-auto, and
   `[roles.security.tool_rules]` allows only these commands, typed exactly: the full suite in the
   review checkout, `agentbus run --cap --test-broker -- go test -C .worktrees/security-review ./...
   -count=1 -timeout 25m`, with and without `AGENTBUS_RELEASE_GATE=1` (a disposable Redis of its own,
   never the project broker); `go vet` there; removing that checkout; and `git status`, `git diff`,
   `git diff --stat`, `git log --oneline -20`, `git rev-parse HEAD`, `git worktree list`. No
   wildcard: a broad read allow filtered by ask rules was bypassed four times in review, so every
-  command with a free argument prompts, adding the checkout (it names a commit), `git show`,
-  `git log -p`, `git diff-tree`, `git blame`, a focused test, `git fetch`, the redis tools and every
-  bus command among them. The test allow needs an agentbus with `--test-broker` (#950): an older
+  command with a free argument has no allow rule: adding the checkout (it names a commit),
+  `git show`, `git log -p`, `git diff-tree`, `git blame`, a focused test, `git fetch`, the redis
+  tools and every bus command among them. Such a command prompted in the manual pane; since
+  security-auto, Claude Code's auto mode decides it (it may run it, refuse it or ask). The test allow needs an agentbus with `--test-broker` (#950): an older
   one refuses the flag.
+- **security starts in Claude Code's auto mode** (security-auto, the person on the bus,
+  `1797194747240-0`: "oui sécurity en mode auto"). `[roles.security]` uses the `claude-opus` profile
+  (permission `auto`) instead of `claude-opus-manual`; its exact allow rules are unchanged. A command
+  they do not name no longer prompts by default: Claude Code's auto mode decides it. infra and the
+  concierge stay manual. Relaunch security (or pop it again) to pick the profile up.
+- security's pane no longer stops on a wake: `agentbus subscribe --drain security` and `agentbus gate security` are exact allows, and the launch adds the `agentbus --project <p> …` spelling of its four boot reads (request, board, the drain, gate) with the launch's project only. `verdicts --subject <s>` has no allow rule (a free argument): it prompted in the manual pane, and since security-auto Claude Code's auto mode decides it. Relaunch security to pick the rules up.
+- **A popped security pane boots without a prompt** (security-boot-prompt). Its role text now gives its three boot commands exactly, each typed alone, and `roles.toml` allows exactly those: `agentbus status security idle "security online"`, `agentbus request`, `agentbus board` (the project from the launch's `AGENT_BUS_PROJECT`). The old text (`agentbus status idle …`, no name) left the pane to compose its own boot, a chain with `$AGENT_BUS_PROJECT`, which Claude refuses to match against any rule ("A variable in this command can't be checked before it runs"), so every pop waited for you. It was a manual-mode permission prompt, not Claude's first-time auto-mode notice: security launched with `--permission-mode manual` until security-auto. Anything else on the bus (`thread`, `subscribe`, `report`) has no allow rule: it prompted then, and auto mode decides it now.
+- **`agentbus request` lists the open requests only**; `--all` adds the done ones (security-boot-requests). Every boot reads the bare list as "what is waiting", and it had grown to every request ever made (hundreds of KB). Security, whose allow rule is the exact command with nothing after it, filtered it with a script and stopped on a permission prompt at every boot. A reader that needs a closed request uses `--all` (with `--json` for every field) or `agentbus board`.
+- **security's usual command forms of push, commit, reset, redis-cli, curl and wget are denied,
+  whatever auto mode would decide.** Its `[roles.security.tool_rules]` deny `git push`,
+  `git commit`, `git reset`, `redis-cli`, `curl` and `wget` beside `agentbus deliver`
+  (security-denies): a deny wins over any allow and over auto mode's classifier. The denies match
+  command text, not effect: another spelling or another program with the same effect matches
+  none; no ask rule matches it; auto mode classifies it and may still ask the person after repeated
+  blocks. Forms that pass, examples and not a complete list: `git -C <dir> push`, an env prefix
+  (`FOO=1 curl`), a full path to the binary (`/usr/bin/curl`), `sh -c`, `git -c`, `git merge`,
+  `git cherry-pick`, `git checkout`, `git restore`, `nc`, a python or bash `/dev/tcp` one-liner.
+  Security also reaches the project broker through `agentbus` by design: this is not a sandbox.
+  `agentbus verdict --as security` is not denied: security records its verdicts with it, and auto
+  mode decides it. A running security pane takes the rules
+  at its next pop.
 - **The dispatch service's escalation target reaches every check (service-escalate-to).** Under
   `agentbus service run dispatch --escalate-to <agent>` (or `AGENT_BUS_ESCALATE_TO` in the project's env
   file), the stall checks (team-stall notice, clear-stall, review-queue, idle-implementer, plan-drift,
   idle-master), the self-repair watcher and the reboot judge now escalate to that agent, as the loop
   did; before, they still went to master. The foreground `agentbus dispatch --escalate-to` was not affected.
+- busmon: the header's dispatch and missions items use a square (■ running, □ off or disarmed), never an agent's round state dot; missions reads "armed" or "disarmed" while the conductor runs. The Agents footer no longer repeats them: it shows only a run's progress ("N running · <change> · tests n/m") while missions run; paused and quota holds stay on header row 2.
 - **busmon's Services page lists the project's holders, and `service stop holder <build>` stops
   an old one** (agent-screen-blocked §4, the person's Q5).
   - Each holder line shows its build, whether it runs (`running`, `not answering` when its unit
@@ -4211,6 +5449,11 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   so an edit there applies live too. A new key needs its entry (`TestEveryKeySaysWhenItApplies`), and when you move a
   read from a service's start into a pass, or back, change its entry; busmon's own switch is held
   equal to the registry by `TestBusmonAppliesAgreeWithTheRegistry`.
+- **`./setup.sh update` never runs `git pull`.** It fetches (three tries: a fetch can lose a ref
+  lock to an agent's fetch in the same checkout), then `git merge --ff-only @{upstream}`. `git pull`
+  merges what FETCH_HEAD marks for merge, and an agent's `git fetch` there rewrites FETCH_HEAD
+  between pull's fetch and its merge: "fatal: Cannot fast-forward to multiple branches"
+  (setup-update-fetch-race). A branch with no upstream is refused before any fetch.
 - **Sibling steps run in series, enforced on the board** (sibling-enforce step 1). Each
   `request review --more` with a recorded base lists its branch in the request's `open_steps`. A
   review of another branch, and the target's `request done` (and `report --done`), judge every listed
@@ -4229,8 +5472,8 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   merge-base with the base, `size: small: N lines, M files`, `small (docs only)` (every path
   `docs/**` or `*.md`; within the same limits, the person's answer to §6 Q2), or `not small (<reason>)`: over the project's `small_max_lines` or `small_max_files` (150, 5), a binary
   or unreadable row, or a never-small path (`bus/**`, setup, broker and ACL files, secrets, CI,
-  `skills/**`, and the gate itself: `deliver.go`, the classifier `deliversmall.go`, the rule `deliversingle.go`, its glob matcher
-  in `filepick/`, `mergequeue/**`, `config/**`). The single-approval rule reads it
+  `skills/**`, the roles' `roles.toml`, `roles/**` and `rolecfg/**`, and the gate itself: `deliver.go`, the classifier `deliversmall.go`, the rule `deliversingle.go`, its glob matcher
+  in `filepick/`, `mergequeue/**`, the files that record a verdict (`review-class-own-rules.md`), `config/**`). The single-approval rule reads it
   (`single-approval-2.md`).
 - **One approval for a small change, per project** (single-approval step 2, spec
   2026-11-21-single-approval-design §3.1, §4; the person's §6 answers).
@@ -4269,6 +5512,26 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   busmon reads that ledger at most once a minute, a page at a time over the whole window (`bus.VerdictsSince`). A merge item's page also shows
   deliver's `delivered on one approval` trace for its head, taken only from a report by master or
   docs (the deliverers).
+- **An escalation ends with a `resolved` cmd from the dispatcher** (wake=no, to the escalation target,
+  `ref` = the escalation's id): on rule 1's clear, the agent's progress, an identity change, a re-arm,
+  and its own pop end's forget; busmon's Now then stops showing it. A new message alone ends nothing
+  (the wake record carries `esc_id`). Master's own `retire --forget` sends none, so an escalation of an
+  agent retired by hand stays shown until it trims (stale-queue-drain §2).
+- **A gone agent's untied queue is drained, not escalated** (stale-queue-drain §3): when its pane is
+  gone with its process ended, or it is not registered and not retired, and nothing ties the queue
+  (a person's entry, an open ask, request, task, gate or mission, a swap intent, a terminal named for
+  it, an entry newer than the judged one or younger than the escalation threshold), the dispatcher
+  acks it and tells the escalation target "drained N message(s) for <agent> …: <ids>". Nothing is
+  deleted: `agentbus thread <id>` shows each; to have them delivered again, move the group back by hand
+  (`XGROUP SETID {p}:cmd <agent> <id before the first>`). Any tie escalates as before.
+- **foureyes and security declare their own state without a prompt** (status-allow-wildcard): each
+  has one prefix allow, `Bash(agentbus status <role> *)`, and the launch adds
+  `agentbus --project <p> status <role> *` for its own project. Another role's status, another verb,
+  a chain with a part not allowed, or a `$( )`, backquote, `<( )` or redirect in the text has no
+  allow rule (Claude Code 2.1.340, probed): Claude Code's auto mode decides it, for security too
+  since security-auto. A "don't ask again" lands in the main checkout's
+  `.claude/settings.local.json` and reaches every later pane in the repository, every role's:
+  check what it allows before saying yes.
 - **`agentbus summary` (status-summary step 2, §3.1, §3.3): where the project stands, read
   only.** `agentbus [--project p] summary [--all] [--json]` prints one line per section: For you
   (counts per kind from `attention`, the definition busmon's For you uses, plus the reports of the
@@ -4325,7 +5588,7 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   `human=yes` and `draft_by=master`, never `typed=yes`, so it never passes a typed gate (`TypedApproval`). Each press
   writes one audit line, `open` or `reply` (`draft by master`), with the report's id.
 - **A stuck screen rings the desktop once per episode** (`dispatch.stuck_after`,
-  `AGENT_BUS_STUCK_AFTER` in whole seconds; default 3 minutes, `0` off). A screen counts as
+  `AGENT_BUS_STUCK_AFTER` in whole seconds; default 2 minutes since board item 1, `0` off). A screen counts as
   stuck when it is settled, its client's signature reads it as neither ready, nor busy, nor a
   prompt, and it has not changed for that long in the same process. The ring says
   `<project>: <agent>'s screen has not changed for <d> and is not a prompt agentbus knows
@@ -4334,6 +5597,14 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   client update that changes the idle screen can make several agents of that client stuck at
   once, one ring each. The observation gains `screen_since`, the time of the first reading of
   the current screen; no screen text is written (agent-screen-blocked §3).
+- **busmon offers to start the team (reboot-resume §4, narrowed):** when the project's holder answers
+  and no agent has a terminal (after a reboot, typically), busmon asks once "Start the team of <p>?";
+  Start runs `agentbus up <p> --resume` as from your shell (its output in the project's suspend.log),
+  Not now (the default button) asks nothing more until the team was seen up again and leaves
+  "team down" with the command on the alert row. Not after `agentbus down` or a suspend (run.json),
+  never in a busmon an agent started or a read-only one. `busmon.propose_team_start` (Attention, on)
+  turns it off. `services.start_at_login` is different: it starts dispatch, missions and the holder
+  at login, with no agent and no one asked.
 - **`agentbus run --cap --test-broker -- <command>` brings its own test broker** (verdict-inconclusive
   §7.4): a fresh `redis-server` in `.tb-<pid>` under the working directory (unix socket, or
   127.0.0.1 on a free port when the path is too long), `AGENTBUS_TEST_REDIS_URL` set for the command,
@@ -4345,7 +5616,24 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   relative entry is ignored. The test binaries of `trust` and `cmd/agentbus` set it to the temp root,
   so an empty `/tmp/.git` (a sandboxed command's leftover) no longer makes `/tmp` every test folder's
   repository; the release-update gate builds the previous release's archive with `-buildvcs=false`.
+- **Every Claude Code launch denies the tools that reach past the team** (Timon evaluation §1.4): `ListAgents`, `SendMessage`, `SendToProject`, `SendToProjectContext`, `RemoteTrigger` and `PushNotification` are in the launch's `--settings` deny, whatever `roles.toml` or your `ROLES_TOML` says; a bare name keeps the deferred tool from loading at all (probed on Claude Code 2.1.337).
+  - Why: they message another session of the machine, a cloud agent or your phone, off the bus: no stream records it and no 4-eyes gate sees it. The team talks through `agentbus`, and notifications go through `agentbus notify`.
+  - What it costs: an agent can no longer send a follow-up to a subagent it spawned (`SendMessage`); it starts a new one. `AskUserQuestion` stays allowed: you may still talk in a pane. Codex, Kimi and agy launches are unchanged.
 - **The Tokens page (U) reads its 7-day column per row** (tokens-layout): each project's sparkline is scaled to its own busiest day, so its shape shows, while the bar beside it compares projects; the right-hand number is the seven days' in+out (`7d total`), and the in/out columns are today's. The sparkline is 14 cells of daily data: `{p}:tokens` keeps one row per day, so a 6-hour resolution would need a bus change, which waits for the person. Bar rows are one line with a blank line between them, and an account window's name (`7d-fable`) is shown in full.
+- **A Claude Code launch writes every `Bash(...)` deny and ask again in each form rtk runs a command in
+  (tools-t0).** rtk's hook rewrites a command to `rtk <command>` before Claude Code matches its rules,
+  and `rtk` is not a wrapper the client strips; its runners `rtk bypass`, `rtk proxy`, `rtk run`,
+  `rtk err`, `rtk summary` and `rtk test` run the command after them unchanged. So `Bash(git push * dev)`
+  alone no longer matched the push that runs, and an ask such as infra's `ansible-playbook` stopped
+  asking. The launch adds `rtk <pattern>` and `rtk <runner> <pattern>` for each, derived from the lists
+  (`rolecfg/rtkdeny.go`), never committed, and never an allow. A list holding any `Bash` rule also takes
+  the forms that run any command whatever its words: `rtk -*`, `rtk rtk *`, and `rtk <runner> -*`,
+  `rtk <runner> rtk *` for each runner, so `rtk run -c "…"` or `rtk bypass rtk git push …` is denied
+  (or asked) whole; `rtk bypass <command>` stays outside them. Not covered: a command after a variable
+  assignment (`rtk run X=1 git push`) or a wrapper (`rtk bypass timeout 5 git push`, `nice`, `nohup`,
+  `env`, `command`), a rename (`cat` → `rtk read`), another rewriting hook, `sh -c`, a
+  path to git. grok, agy, Codex and kimi launches are unchanged. The forge's branch protection stops only a
+  force-push or a deletion of `dev`/`main`, so for a plain push these launch denies are the barrier.
 - **For you holds one item per target (triage-dedupe step 2, `foldLines` in `cmd/busmon/tea_foryou.go`).**
   A merge item is keyed by its PR (`merge:pr:<n>`, else `merge:branch:<b>`), so a rebase keeps it; its
   page still opens by head (`attentionItem.Head`). A line naming exactly one live target (`#<n>`,
@@ -4392,13 +5680,86 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   draws every bar, gauge and sparkline in ASCII, whatever is set.
 - **busmon's bars and gauges take colour ramps (tui-rendering step 3).** In `fine` from 256 colours up, each
   filled cell has its own colour along a ramp; in 16 colours the fill keeps one role colour, and `basic`,
-  `NO_COLOR` and ASCII are unchanged. The Agents `ctx` column shows a known context fill as a 6-cell bar and
+  `NO_COLOR` and ASCII are unchanged. The Agents `context` column shows a known context fill as a 10-cell bar and
   its percent: amber from `dispatch.context_alert`, red from `dispatch.context_urgent` (busmon reads both
   at start; it shows the raw tokens only when no fresh fill is known). The account cards' window gauges take
   the usage ramp (amber 80 %, red 95 %). On Tokens the 7-day sparkline is two braille rows (28 cells when the
   row has room), the largest day printed beside it, and more than three projects with no tokens in the week
   fold into one line. The progress bar moves by eighths, and each In progress card in the kanban shows a
   short one.
+- **Ctrl+L empties what is being typed in busmon** (ui-ctrl-l; the person, 1798395307989-0). It works in the
+  chat, in the window's other uses (an ask's free answer, an idea, a memory), in the one-line input
+  (message, palette, filters, the Board drawer's reply box) and in the agent selector's filter. Nothing is
+  sent and the thread stays. In the window it is one undo step: Ctrl+Z brings the text back, a pasted
+  block whole. A pasted image is its path in the text, so it leaves the message with it; its file stays
+  under the attachments and Ctrl+V puts it back. The recipient, the mode and an attached row (the chip)
+  are not typed: they stay. In History, Review and Decision the text has not the keyboard: the key
+  does nothing. The chat names it in the help only, as Ctrl+Z: its footer has no room left at 120
+  columns. The settings' and notifications' fields, the project picker and the typed confirmations
+  (merge, promotion, ACL, delete) do not have it: short values, erased with Backspace.
+- **An ordinary PR is merged from busmon with `m`, then `y` or a click on `[ Merge ]`** (ui-merge-y, the person's
+  answer 1798374075081-0). The word `yes` is no longer typed. A PR that changes a guardrail path (roles,
+  permissions, acceptance tests), or whose paths were not classified, still asks for the word `guardrail`.
+  - **What never answers:** Enter, `m` (it opens the box), a paste, a held key's repeats, a click outside
+    (it closes the box, as `n`, esc and `[ Cancel ]` do).
+  - **A key with Alt closes the box, as esc does**, the guardrail one too: a terminal that delivers esc and the next
+    key together makes them Alt and that key, so esc then a quick `y` would be read as Alt+y.
+  - **Only what is on screen counts:** when the question or a button is cut off, or the terminal is too small,
+    `y` and the click do nothing. `y` is judged at the press and again when it acts, 50 ms later.
+  - **The PR is looked up again first:** when its head moved, it left the queue or it is no longer ready, the box
+    closes and says that nothing was sent. When it became a guardrail change, the box asks for the word.
+  - **Keys that arrive within 50 ms of each other are read as a paste**: press `y` alone. For 0.7 s after it, `y`,
+    `e`, `s` and Enter are dropped, so a held key or the old `yes`, Enter does not reach the next card.
+  - **The record is the same as before:** the proof, one reply to master with `typed=yes`, `said=yes`, and an audit
+    line; `agentbus merge approved` checks the same things (one use, that head, its age). `typed=yes` on it now
+    means that you answered this question in busmon, not that you typed the word.
+- **A paste's line breaks are made one kind by the functions that take it** (ui-paste-cr; `pasteBreaks`, in
+  `pasteCompose` and `notifyPaste`). LF, CRLF and a lone CR (what `tmux paste-buffer -p` sends) all give
+  the `[Pasted …]` block in the chat, from the terminal or from Ctrl+V; the agent selector's filter and a
+  notification field take the first line. A new function that takes a paste calls `pasteBreaks` too.
+- **busmon's second line is the state line, on every page** (ui-state-line, mock-up E): the services on
+  the left, the quotas on the right. The first line keeps the project, what waits for you, the pause, the
+  pilot, the notices, the theme switch and the clock. No row is added.
+  - **Signs:** `●` fine, green and still; `!` look at it, with a word; `?` not measured; `–` off or not
+    started. There is no check mark. While the bus is down, every other service reads `?`; while the
+    dispatcher does not run, Health reads `?` even if its last words were "2 to do".
+  - **Quotas:** a held provider says `back HH:MM` after its figure (this replaces `‖ held by quota …`), with
+    its day when that is not today (`back tomorrow 14:00`, as `display.date_format` writes it); an old reading
+    says `45m old`, a forecast `~2h10 left`. With the bus down the last figures stay, without colour.
+  - **When room is short, these go in order:** the icons, the bars, the forecast, the age and a run's tests, all
+    but each provider's fullest window, the fine services (`● 3 others`, its dot grey when one of them is), the
+    problems' words, the services' names but the problems' (`● 2  ? 1`), then the least used providers. A held
+    provider goes last.
+  - **The alert line** also says a broker that does not answer (first), and missions that failed, gave up or do
+    not run. A health check "to do" is not broken: it has no alert.
+  - **On a terminal under 12 rows** the header is one line: the services' short form, and each provider's fullest
+    window as far as there is room. A problem named there keeps its click and its label; a count has none.
+  - The lsp badge is unchanged (`lsp go`): it takes free room only, after the services.
+- **busmon's quick light or dark switch** (ui-theme-toggle): `☾` (dark on screen) or `☼` (light), left of
+  the clock on the first line. A click, also over the open chat, or `/theme` (`/` or Ctrl+P) shows the
+  other theme at once and writes `display.theme` in `config.toml`. No letter key: `/theme` is the
+  keyboard's way, and the one left when a narrow header has no room for the icon.
+  - With `display.icons = "nerd"` the icon is the Nerd Font's full moon or sun (`nf-md-moon_waning_crescent`,
+    `nf-md-white_balance_sunny`) and a blank cell, both cells clickable; `off` and `agent-font` keep `☾` and `☼`.
+  - It writes `dark` or `light`, so it ends `auto`: `C` sets `auto` again.
+  - Under `--theme` or `AGENT_BUS_BUSMON_THEME` the screen still switches, but nothing is written: the
+    message line names which of the two decides at the next start (a project switch, `/project`, is one).
+  - A write that fails leaves the new theme on screen and says it is not saved. On a stopped project
+    opened read-only, the switch is refused, as every setting.
+  - With NO_COLOR or without true colour the two themes share their colours: the choice is saved, only the
+    icon turns, and the message line says so.
+- **busmon's unread mark is an envelope (✉), and the badge opens the chat at the oldest unread entry.** The unread
+  dot used to be the same glyph as an agent's working LED; it is now U+2709, in Activity's mark column,
+  the header badge (`✉ 2 unread`, `✉ 2` below the wide tier), For you and master's last-message line.
+  It counts only what is addressed to you by its own fields: an agent that waits for you shows in For
+  you, its report to another agent is no longer counted. A click on it, or `u`, opens the chat on the
+  sender of the oldest unread entry, scrolled to it; again, the next one, and the oldest after the
+  last; with none, a flash says `nothing unread`. An entry no chat shows (a dispatcher's notice, an
+  agent with no status, one older than the thread) opens its page. A plain message is read when the
+  open chat on master shows it, or when the envelope goes to it in any agent's chat; a report once it
+  is unfolded or its page opened; `c` and `master N new` leave a report unread. The envelope never
+  sets Activity's filter: while one is on, Activity's title shows `filter: <text>  ×` and a click
+  on it clears it, as Esc does. `is:unread` typed after `f` still lists the unread lines.
 - **A project folder without Git starts without missions (up-git-repo, 2026-11-16).** A project needs no forge and no
   repository (the person's answer). Only the missions service (the conductor) needs Git, and it used to wait for
   one out of sight (`no Git repository in <dir>: run git init there`, seen only in its state). `agentbus up` (and
@@ -4423,6 +5784,95 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   and no terminal restart nothing. Holders and agents are never touched. Seen 2026-11-16: three other projects
   kept the old binary after an install. The services started before this build list as
   `no build recorded` until restarted once.
+- **busmon U page: inspect the 24h chart, and each agent's 24h.** Enter focuses the chart on its newest 15-minute bucket; ←→ step one bucket, and the line under the chart gives its local start and end and its exact input and output, or "no reading" for a gap the dispatcher's pass did not cover. Esc leaves the inspection before it closes the page. The agents panel adds a 24h sparkline per agent (input + output on that agent's own scale, shape only; the numbers stay authoritative), dropped first when the panel narrows. Without a 24h reading (only daily totals) enter does nothing and the arrows keep next/prev.
+- **The U page is the Usage overview** (busmon-usage, PR3): account limits, the 24h chart and the seven
+  days side by side, then the open project's agents and the insights: the open project only (the
+  all-projects list is gone, and the page no longer scans the keyspace for it). The chart needs `{p}:tokens:q15`: before a dispatcher has written it the chart is left out
+  and the seven days take its room; a bucket the pass did not measure is a gap, never a 0. Below 150
+  cells the insights go under the agents, below 100 every panel stacks and the page scrolls. The
+  agents' bars are each one's share of the project's day (100 % = the whole bar).
+- **The tokens pass also writes `{p}:tokens:q15`** (usage overview PR1): the counts of `{p}:tokens` per
+  15-minute bucket, the last 24 hours by Redis `TIME` (`_meta.from` is the first bucket), replaced whole
+  each pass. A bucket with no field is a measured zero only while `_meta.partial` is false; while a
+  restarted dispatcher is still rescanning, every bucket is a gap. busmon's U page reads it for the open
+  project only (the 24h chart); the agents' ACL user cannot write it.
+- **busmon's Board has a For you line, and no For you column** (`uxB1`, redesign plan §4.1): over the
+  columns, `For you 3  T  ◆ merge <title>  ◆ answer <title>  ◆ read <title>`, oldest first; what does not
+  fit is counted (`+2 more`). `T`, or a click on the header's `◆ N for you`, goes to the first entry, then
+  to the next, wrapping, from any tab; a click on an entry goes to it. An entry with a card selects it (a
+  filter that hid it is cleared, and busmon says so); one with none (a report, an agent that waits and holds
+  no task, a draft, a promotion, an ask whose task the Board does not hold) opens the chat at it. Neither sends
+  anything. A card with an entry stays in its stage's column, amber, first, and never in a group; a blocked
+  one goes to Merge or Review when it is there too, else to In progress, as a queued or a done one does, and
+  its second line says `blocked` or `done`. A plan task that is yours to decide is in In progress, `◆ yours`.
+  The header, the line, the projects page and the calm screen show one number: every entry, so a card with
+  two asks counts 2, and master's chat reply on a card counts nowhere (its card has `◆ answer`, not amber).
+  "Nothing waits for you" is said only when the asks, the merge queue and the terminals of the agents at work
+  were read; else `For you ? not known: questions, merges, coder` names what was not, and a line with entries
+  adds `? merges, coder` (more than two agents are counted, `? 3 agents`). Master's last words are over the line, two rows at most. On a short
+  screen master's sentence goes first, then the blank rows, then the diagnosis; the line stays to the last.
+- **busmon's Board cards carry titles, and a card opens in a window** (`uxB2`, redesign plan §4.2): a card's
+  first line is its plan task's title, else its request's first line, else its id. A request's title comes
+  from the messages busmon has read since it started, so an old request can show its id. Where the task
+  inspector is not drawn, a line under the columns gives the selected card in full:
+  `▶ <title>  <owner> · <state> · <id>`. `enter`, or a click on the card already selected, opens the card's
+  window over the columns: title, id, group, owner, state, what it waits for, and its actions as buttons that
+  name their key; `v` still opens the whole page. Under 80 columns the first `enter` opens the detail, the
+  second the window. A card with a question opens on the question, **with no option chosen**: a digit, an arrow
+  or a click only chooses, and `enter` sends. On the Board `!` opens the same window, and a retro's `y`, `n`
+  and `x` choose in it; no other key does for a retro. In a question's window `v` opens
+  the whole question, not the task's page. A window the screen cuts answers nothing and says so; before that
+  it cuts a long context, then drops its first line and its buttons (their keys still act). `esc` or a click outside closes and keeps a typed draft; `T` goes to the
+  next thing that waits. The whole ask page (from Agents, Activity or `v`) is unchanged: a digit answers there.
+- **busmon's chat is beside the page from 151 columns, and `c` opens or closes it** (`uxB3`, redesign plan
+  §4.3): on every tab, at the right, `chat.width` percent of the screen (**40 by default, was 60**), 40 cells
+  at least, 111 left to the page. It is open the first time busmon starts; open or closed is then remembered in
+  busmon's local file. Beside the page it does not take the keyboard: `i`, or a click in its input, does, `esc`
+  or a click on the page gives it back, the draft kept. Under 151 columns it opens over the page with the
+  keyboard, as before; a resize under 151 closes the one beside, its draft kept, and it is back on a wide
+  screen. **`c` is always master's chat; `w` now writes to the selected card's owner**, what `c` did on a card.
+  With a question's window open `c` changes nothing and says so. Closed, the footer says `c chat · 2 new`.
+  There is one pane at the right: the chat, or with it closed the task inspector, which the Plan now has at the
+  right from 149 columns (beside the chat, the strip under the tree). Beside the page a question is one
+  line of the thread, `A question waits for you about <task>  ← open`: the line, or `Ctrl+R` while you write,
+  opens the card's window, the one place that answers it. A question no card holds
+  (about no task, or one with no record) opens in the same window, from there, from `T` and from a click on the
+  For you line; under 151 columns `T` still opens the chat at it. `/hide-older` takes the thread's messages off this
+  screen and says how many, and whether a question still waits; again, they are back. Nothing is deleted or
+  sent, and it is remembered per agent in the local file. The input grows to six lines (was eight).
+- **busmon's Plan sets its groups against the states** (`uxP1`, redesign build plan §5.1). The first line is
+  the plan's name, `21 of 34 merged` and a 68-cell bar. The word is `merged` only when every done task names a
+  merge (a pull request, a delivered ref, or a request the merge closed), else `done`; `K done on the Board, not
+  in the plan` stays. Then the Board's own diagnosis; a stall of the plan that it does not say keeps its amber `⚠`
+  line. Then `You: one merge, two answers and one task of yours`, not drawn when there is nothing; `? merges`
+  after it names a source not read.
+  - **Eight columns, each with its total:** merged, merge, review, working, for you, blocked, ready, waits. Each task
+    is in one: a merged task stays under merged whatever is asked on it, a merge you can do is under merge in amber,
+    any other task that waits for you is under for you, else its stage's column. A group's row has `8/12`, then its
+    tasks' numbers, `+3` for those with no room (amber when one of them waits for you). A click on a number opens the
+    group and selects the task; one the filter hides is a click on the row. The groups' bars are gone.
+  - **By width:** numbers from 120 columns; a count per cell from 100 to 119, or where the chat leaves the page under
+    110 cells; under 100 the groups keep their bar and counts in words, and the first line its counts.
+  - **The inspector is at the right from 149 columns** (was 120), where the columns keep 110 cells beside it; else
+    the strip is under the list.
+- **busmon's Plan unfolds, several groups open** (`uxP2`, redesign build plan §5.2). The tab opens with the first
+  group that has a task to do. `enter` or a click on a group's row opens or folds it, the row held on its screen
+  line; the others stay. **`F`** opens every group shown when one at least is folded, else folds them all. `j`/`k`
+  stop only on the rows drawn. The groups open are in busmon's memory only and start again with another plan.
+  - **A task's line:** its number (the order in the group), title, owner, state in words, priority mark, age. The
+    state: `waits for you: question` (or `merge`, `prompt`, `answer`, `your task`), `in review · foureyes`,
+    `blocked · <reason>`, `in progress`, `can start`, `after <title of the task it waits on>`, `merge queue` (a merge
+    you cannot do yet), `? state unknown` after a failed read; `+1` counts the ones left out. The age is since the
+    request's last change of state, the oldest open review or the oldest question. The tree's `├─`, the columns'
+    names and the Impact column are gone: Impact is in the inspector.
+  - **`W`** lists the same tasks under what each waits for, each heading with its count: Waits for you, Blocked, In
+    progress, In review (the merge queue too), Can start now, Waits for another task; `State unknown` when a read
+    failed, `Merged` after `d`. A heading with no task is not drawn. `W` again gives the groups back, the selected
+    task's one open.
+  - `F`, `W` and `d` keep the selected task selected and on its screen line while the list can scroll. A task that
+    leaves the list hands the selection to its neighbour. A filter whose matches are all in folded groups opens
+    the first of them.
+- busmon's agents are a strip over every tab, one line by default: how many work, are free, held (`!`), not measured (`?`) or off (`–`), then who is held and why. `E` (or a click on a view's word) steps to those held or at work, then to all; the view is kept in busmon's local file. `X` adds the client, messages waiting, memory, processor and flags to the rows. `enter` or a click now opens an agent under its row, with its terminal (`t`), a message to it (`w`) and its page (`v`); `enter` opened the page before. The Board's width no longer folds the agents. Under 80 columns `4` still lists them all, and `enter` there opens the page.
 - **A review that could not finish records `inconclusive`, never a reject (verdict-inconclusive step 1).**
   `agentbus verdict … <author> inconclusive "<what could not run, and why>"` (the cause and
   `--ref <challenge id>` required, `--head` optional) is in the ledger and the audit trail and counts for nothing: every reader takes a
@@ -4434,8 +5884,8 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   latest approve or reject, none, or that the ledger could not be read). `verdicts --subject` shows its line
   with `(counts for nothing: <r>'s approve at <head12> stands)`; busmon shows it muted. An older
   binary reads the value as a reviewer's latest (deliver refuses until the update).
-- **`agentbus --version` and `agentbus -v` are `agentbus version`** (protocol, then build), read as the first word
-  only and, like `version`, without a project.
+- **`agentbus --version`, `-V` and `agentbus -v` are `agentbus version`** (protocol, then build), read before the
+  command only and, like `version`, without a project.
 - **busmon's IDEAS lists the idea notes too (views-redesign step 1).** Beside the broker's ideas (`agentbus idea`),
   Work's IDEAS and the Kanban's Ideas card list the notes of `docs/memory/open-questions/` still `proposed` or
   `active` (`memory.OpenQuestions`), read in the project's checkout on this machine: its template's `working_dir`,
@@ -4447,7 +5897,7 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   With nothing owed but the person's plan tasks to decide (Work's decide rows), the empty For you panel's first line
   reads `N decisions in the plan (3 Work)`, attention role, and the "Next for you" pointer stays under it; an owed
   request keeps its `Owed by you: N requests (Requests)` line, above. "Nothing expected from you." only when nothing
-  is counted. The Kanban's For you cards drop the repeated `decide · you`: the first line is the glyph and the title
+  is counted. The Kanban's cards that wait for you drop the repeated `decide · you`: the first line is the glyph and the title
   (a merge card's `merge PR N`), the second the age and the place (who asks, `#<plan task>`).
 - **busmon's Board flags a late or lost tracked request (views-redesign step 3).** One line per task (TASK, OWNER,
   STATE, AGE), the alerts first, oldest alert first, then the open tasks newest first; done tasks are hidden, `d`
@@ -4471,7 +5921,7 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   tab, beside Activity, Board and Work (`←`/`→` step across the four); it is no longer an alias to Work's NEXT. `p`
   and `P` still open the same roadmap as a drawer. The tab's frame names the plan and its progress, never a for-you
   count; `d` shows DONE; Enter opens a task, Esc returns to the tab; `r` opened from it returns there. Sections: NOW (in progress, in review, answered,
-  blocked), APPROVED (both reviewers approved, waiting for delivery or the merge; folded when empty), NEXT (not
+  blocked), APPROVED (the needed approvals given, waiting for delivery or the merge; folded when empty), NEXT (not
   started and unblocked, the person's decisions among them, read `decide`), LATER (blocked by another task, then the
   low-priority tasks, blocked or not), DONE as a count. NOW and NEXT sort by priority, then file order. A plan task
   may carry `"priority": "high"` or `"low"` (`"normal"` and absent are the same); the row's first cell is `↑` or `↓`,
@@ -4485,7 +5935,7 @@ change adds its own fragment there, never an edit here; the newest notes are in 
   file's `priority`; the task's fact time is kept, since a priority is no progress; a reload keeps it while the task
   stays in the plan). The Plan reads the person's level over the file's. An agent is refused, as for `request
   priority`, and `roles.toml` denies `Bash(agentbus plan priority*)` to agents as a second layer. `request send`
-  starts the request for that task at its level, in the same script: the plan task is the one whose `board` field
+  starts the request for that task at its level, read when it is sent: the plan task is the one whose `board` field
   names the request's task, else the one with its id and no `board` field. A request already sent keeps its own
   level (the command says so and prints the `request priority` line that moves it; nothing for a done request). The
   v0.29 plan's three `LOW:` titles are now `"priority": "low"`: a running plan takes it at its next `plan load`.

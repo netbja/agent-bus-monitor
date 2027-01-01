@@ -270,7 +270,7 @@ func (m *Model) cleanupKeyPress(k Key) tea.Cmd {
 			if d.enter.IsZero() {
 				return m.cleanupSays(cleanupTooSmall, true)
 			}
-			if inputClock().Sub(d.enter) < panelArm {
+			if inputClock().Sub(d.enter) < cardArm {
 				d.enter = inputClock()
 				return m.cleanupSays("this has just opened: press again to ask master", false)
 			}
@@ -310,7 +310,7 @@ func (m *Model) cleanupRow(a bus.Ask, choice string) tea.Cmd {
 		return m.cleanupSays(Preview(q.Header)+" is answered", false)
 	case !whole:
 		return m.cleanupSays("this row does not fit: enlarge the terminal to read it", true)
-	case inputClock().Sub(at) < panelArm:
+	case inputClock().Sub(at) < cardArm:
 		d.shown[k] = inputClock()
 		return m.cleanupSays("this row has just come: press again", false)
 	case !cleanupOffers(q, choice):

@@ -8,7 +8,7 @@
             │                        ♙ 4 decide                         │       
             ╰───────────────────────────────────────────────────────────╯       
             ╭─ team ────────────────────────────────────────────────────╮       
-            │ ♙ foureyes   waiting  need a decision on the width rule   │       
+            │ ▲ foureyes   blocked  need a decision on the width rule   │       
             │ ♙ master     waiting  see my ask                          │       
             │ ▲ sentinel   blocked  health ok                           │       
             │ ○ coder      paused   busmon-charm-b: b1 shell            │       

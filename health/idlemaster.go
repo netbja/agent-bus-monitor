@@ -121,8 +121,8 @@ func IdleMasterEpisode(in IdleMasterInput) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// EvaluateIdleMaster: a warn when master is idle (or done, or its waiting
-// answered) for After, its pane seen not busy, no message waiting for it,
+// EvaluateIdleMaster: a warn when master is idle (or done, or waiting with no
+// ask open, or its waiting answered) for After, its pane seen not busy, no message waiting for it,
 // not paused or held, with something in its hand; never a fail.
 func EvaluateIdleMaster(in IdleMasterInput) Outcome {
 	switch {
@@ -135,20 +135,23 @@ func EvaluateIdleMaster(in IdleMasterInput) Outcome {
 	}
 	a := *in.Agent
 	idle := in.Now.Sub(a.DeclaredAt)
+	idleWords := in.Master + " idle " + minutes(idle)
+	if a.State == "waiting" { // here with no ask open: the person is asked nothing, so it is no excuse
+		idleWords += " (" + noAskWait + ")"
+	}
 	switch {
-	case a.State == "waiting":
+	case a.State == "waiting" && in.OpenAsks > 0:
 		why := in.Master + " waits for you"
-		switch {
-		case in.OpenAsks == 1:
+		if in.OpenAsks == 1 {
 			why += " (1 ask open)"
-		case in.OpenAsks > 1:
+		} else {
 			why += fmt.Sprintf(" (%d asks open)", in.OpenAsks)
 		}
 		return Outcome{Status: OK, Detail: why}
-	case a.State != "idle" && a.State != "done":
+	case a.State != "idle" && a.State != "done" && a.State != "waiting":
 		return Outcome{Status: OK, Detail: in.Master + " " + a.State}
 	case idle < in.After:
-		return Outcome{Status: OK, Detail: in.Master + " idle " + minutes(idle)}
+		return Outcome{Status: OK, Detail: idleWords}
 	case a.Pane == PaneUnseen:
 		return Outcome{Status: Unknown, Detail: "cannot see " + in.Master + "'s pane (no fresh observation)"}
 	case a.Pane == PaneBusy:
@@ -169,7 +172,7 @@ func EvaluateIdleMaster(in IdleMasterInput) Outcome {
 		}
 		return Outcome{Status: OK, Detail: "nothing in " + in.Master + "'s hand"}
 	}
-	detail := in.Master + " idle " + minutes(idle) + "; " + itemText(items)
+	detail := idleWords + "; " + itemText(items)
 	if in.QueueUnknown != "" {
 		detail += "; " + in.QueueUnknown
 	}

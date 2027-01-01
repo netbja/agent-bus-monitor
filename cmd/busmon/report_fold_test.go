@@ -163,7 +163,7 @@ func TestFoldMarkIsTheNotices(t *testing.T) {
 // its wait row (no row of its own); a --needs report from another agent,
 // re-sent, is one row holding both notices; a plain one is Activity only.
 func TestForYouOneRowPerReport(t *testing.T) {
-	waiting := &agentState{state: "waiting", stateAt: entryTime(rid(-1))}
+	waiting := atPrompt(&agentState{state: "waiting", stateAt: entryTime(rid(-1))}, entryTime(rid(-1)), shellNow)
 	rows := func(s snapshot, f *activityFeed) []attentionItem {
 		marks := f.unread.marks(f.feed, nil)
 		for i := range f.feed {

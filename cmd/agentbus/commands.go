@@ -128,12 +128,12 @@ var commands = []cli.Command{
 	{
 		Name: "run", Usage: []string{"run", "run reset", "run --cap [--mem <size>] [--time <dur>] [--cpu <pct>] [--test-broker] -- <command...>"},
 		Brief:   "run budget; capped commands",
-		Summary: "the run budget: the run's state, its time and deliveries against run.max_duration and run.max_deliveries; reset (the person only) starts a new run. run --cap (no project, first on the line) runs a command in its own process group under a memory and a time cap, limits.command_memory and limits.command_time by default; a flag only narrows them; killed at a cap: exit 137 and the reason",
+		Summary: "the run budget: the run's state, its time and deliveries against run.max_duration and run.max_deliveries; reset (the person only) starts a new run. run --cap (no project, first on the line) runs a command in its own process group under a memory and a time cap, limits.command_memory and limits.command_time by default; a flag only narrows them; killed at a cap: exit 137 and the reason. At most limits.command_slots run at once on the machine: one more waits limits.command_wait, then exits 75, not run",
 		Flags: []cli.Flag{
 			{Long: "cap", Help: "run the command after -- under the caps (no project; first on the line)"},
-			{Long: "mem", Arg: "<size>", Help: "memory cap, at most limits.command_memory (8G); off only where that key is off"},
+			{Long: "mem", Arg: "<size>", Help: "memory cap, at most limits.command_memory; above its automatic value (auto) it is lowered and said, above a value the person set it is refused; off only where that key is off"},
 			{Long: "time", Arg: "<dur>", Help: "time cap, at most limits.command_time (30m); the whole group is killed"},
-			{Long: "cpu", Arg: "<pct>", Help: "CPU cap in percent, at most limits.command_cpu; only under systemd-run"},
+			{Long: "cpu", Arg: "<pct>", Help: "CPU cap in percent, at most limits.command_cpu; no effect where the memory cap is RLIMIT_AS"},
 			{Long: "test-broker", Help: "a disposable redis-server for the command alone, its URL in AGENTBUS_TEST_REDIS_URL, stopped and removed however the command ends; never the production broker"},
 		},
 		Examples: []string{"agentbus -p demo run", "agentbus -p demo run reset", "agentbus run --cap -- go test ./... -count=1 -timeout 25m", "agentbus run --cap --mem 4G --time 5m -- sh mutant.sh"},
@@ -171,7 +171,7 @@ var commands = []cli.Command{
 	{
 		Name: "merge", Usage: []string{"merge approved <pr> <head> <ref>"},
 		Brief:    "check the person's merge yes",
-		Summary:  "master's check before merging a PR on the person's yes (busmon's m, then y or a click; a guardrail change, a typed word): the yes ref (merge:<pr>:<nonce>) at that head, at most merge.approval_max old (30m), the merge queue current (its last pass succeeded, at most 10 minutes old) and listing the PR mergeable at that head; then the yes is used, once. Exit 0 merge now, 1 refused (push nothing, tell the person why), 2 a usage error. Refused to any caller but master",
+		Summary:  "master's check before merging a PR on the person's yes (busmon's m, then y, Enter or a click; a guardrail change, a typed word): the yes ref (merge:<pr>:<nonce>) at that head, at most merge.approval_max old (30m), the merge queue current (its last pass succeeded, at most 10 minutes old) and listing the PR mergeable at that head; then the yes is used, once. Exit 0 merge now, 1 refused (push nothing, tell the person why), 2 a usage error. Refused to any caller but master",
 		Examples: []string{"agentbus -p demo merge approved 42 9f1c2e7a5b3d4c6e8f0a1b2c3d4e5f6a7b8c9d0e merge:42:5f0c1d2e3a4b6c7d"},
 	},
 	{
@@ -899,13 +899,14 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus suspend --all --reason \"OS updates\"", "agentbus -p demo suspend --dry-run", "agentbus suspend --status"},
 	},
 	{
-		Name: "update", NoProject: true, Usage: []string{"[--project <p>] update [--check] [--yes]", "update --auto [--check]", "update --drains", "update --rollback [<id>] [--yes]", "update --list"},
+		Name: "update", NoProject: true, Usage: []string{"[--project <p>] update [--check] [--yes]", "update --auto [--check]", "update --drains", "update --services", "update --rollback [<id>] [--yes]", "update --list"},
 		Brief:   "install the latest release",
-		Summary: "install the latest release from your clone's origin/main: built in its own tree, a snapshot first, --project's dispatch and missions restarted, the others listed; --rollback restores a snapshot (the person only)",
+		Summary: "install the latest release from your clone's origin/main: built in its own tree, a snapshot first, --project's dispatch and missions restarted, the others listed, which the updater restarts once their project is quiet; --rollback restores a snapshot (the person only)",
 		Flags: []cli.Flag{{Long: "check", Help: "show the plan and change nothing (an agent may run it)"},
 			{Long: "yes", Help: "answer the question yes (the person's flag: an agent is refused with or without it)"},
 			{Long: "auto", Help: "the updater's pass: with --check, the release, why it would not install it, and each project quiet or in work (read-only); installs nothing yet (quiet-update step 4b)"},
 			{Long: "drains", Help: "the updater's step at each tick with a drain ask pending: reads the person's answer, runs holder drain --approved on a typed yes, tells master when it is done, fails 3 times, or leaves agents 24 h (updates.drain)"},
+			{Long: "services", Help: "the updater's step at each tick, whatever updates.auto says: restarts each dispatch and missions service that runs another build than this one, once its project is quiet and its broker has this build's rules; prints why it is postponed or failed"},
 			{Long: "rollback", Arg: "[<id>]", Help: "restore a snapshot, the last one by default, by the binary that took it"},
 			{Long: "list", Help: "the snapshots and how each update ended"},
 			{Long: "restore", Arg: "<id>", Help: "what --rollback runs with the snapshot's own binary; use --rollback"}},
@@ -1058,10 +1059,10 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus term record claude f12-at-input", "agentbus term dump agentstate/testdata/raw/claude/f12-at-input.jsonl --between before-f12 after-f12-kitty"},
 	},
 	{
-		Name: "limits", NoProject: true, Usage: []string{"limits"},
-		Brief:    "size and retention limits",
-		Summary:  "the writers' size and retention limits",
-		Examples: []string{"agentbus limits"},
+		Name: "limits", NoProject: true, Usage: []string{"limits", "limits machine"},
+		Brief:    "the bus's limits; this machine's",
+		Summary:  "the writers' size and retention limits. machine: what this machine has (cores, quota, memory), what auto gives for limits.command_slots and limits.command_memory here, the other CPU and memory settings, the capped runs going, and what used the CPU of each agent that runs: its capped runs, its client's other children or the client (Linux, agents in a cgroup of their own). Where RLIMIT_AS is a run's only memory cap, auto gives it at least 8G",
+		Examples: []string{"agentbus limits", "agentbus limits machine"},
 	},
 	{
 		Name: "version", NoProject: true, Usage: []string{"version | --version | -v"},

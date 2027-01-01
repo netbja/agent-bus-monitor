@@ -165,8 +165,8 @@ func (in *Installer) ServicesHint(ctx context.Context) {
 // than the one just installed, asked of the installed agentbus (service
 // stale), each with its restart; then one question, restarted only on the
 // person's yes. --yes takes the cautious default (no) and no terminal asks
-// nothing: an install never restarts a service unattended. Only dispatch and
-// missions: a holder and its agents are never touched. A stale list that
+// nothing: the updater restarts those left once their project is quiet
+// (agentbus update --services). Only dispatch and missions: a holder and its agents are never touched. A stale list that
 // cannot be read falls back to naming every running service (ServicesHint).
 func (in *Installer) RestartStale(ctx context.Context, p *Prompter) {
 	if in.Opt.DryRun {
@@ -201,7 +201,8 @@ func (in *Installer) RestartStale(ctx context.Context, p *Prompter) {
 		in.O.Info("every project service runs this build")
 		return
 	}
-	if p == nil || p.Yes || p.TTY == nil { // never unattended: the commands above are the way
+	in.O.Info("  not restarted now, the updater restarts each one once its project is quiet")
+	if p == nil || p.Yes || p.TTY == nil {
 		return
 	}
 	ok, err := Ask(in.O, p, fmt.Sprintf("Restart these %d services now?", len(stale)), false)

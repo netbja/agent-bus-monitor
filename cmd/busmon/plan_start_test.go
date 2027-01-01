@@ -94,7 +94,7 @@ func TestPlanTaskStartAction(t *testing.T) {
 		if len(fw.sent) != 0 {
 			t.Fatalf("sent without the send key: %q", fw.sent)
 		}
-		w = keys(t, w, kEsc)
+		w = toPage(t, w)
 		if w.ui.compose != nil || len(fw.sent) != 0 {
 			t.Fatalf("Esc: compose %v, sent %q", w.ui.compose != nil, fw.sent)
 		}

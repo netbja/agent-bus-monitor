@@ -66,6 +66,7 @@ agentbus -p myapp attach coder --observe   # watch only
 agentbus -p myapp screen coder --lines 20  # its last screen, read-only
 ```
 
+While you are attached, the last row of your terminal says how to leave (`attach.bar`, on by default).
 The prefix key is `attach.prefix` (default `f12`). Kimi and agy roles need `--prefix <key>`, with a
 key the client lets through: `f1`-`f12`, `ctrl+<letter>`, `ctrl+\` or `ctrl+]`.
 

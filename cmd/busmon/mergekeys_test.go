@@ -323,13 +323,15 @@ func TestMergeKeyGuardrailNeedsTheWord(t *testing.T) {
 	}
 }
 
-// On an ordinary row the word guardrail is no yes: it sends nothing.
+// On an ordinary row the word guardrail and its Enter in one burst are no yes:
+// they send nothing.
 func TestMergeKeyGuardrailWordOnOrdinaryRow(t *testing.T) {
+	handClock(t)
 	m, f := mkShell(t, nil, "", nil)
 	m = keys(t, onMergePage(t, m, mrGreen), 'm')
 	m = keys(t, m, wordKeys("guardrail")...)
 	m = keys(t, m, kEnter)
-	if m.ui.merge == nil || len(f.calls) != 0 || !strings.Contains(m.grid().plain(), "press y") {
+	if m.ui.merge == nil || len(f.calls) != 0 || !strings.Contains(m.grid().plain(), "press y or enter alone") {
 		t.Fatalf("guardrail on an ordinary row: calls %v", f.calls)
 	}
 }

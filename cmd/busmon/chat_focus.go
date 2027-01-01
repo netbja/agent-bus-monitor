@@ -13,18 +13,13 @@ func (m Model) chatInputOn(c *composeState) bool {
 	return m.ui.compose == c && c.focus == chatCompose
 }
 
-// chatThreadWord is what of the messages has the keyboard, "" when they do not.
+// chatThreadWord names what is drawn over or under the messages and has the
+// keyboard, "" for none: a selected message has its bar alone.
 func (m Model) chatThreadWord(c *composeState) string {
 	if m.ui.compose != c {
 		return ""
 	}
 	switch c.focus {
-	case chatHistory:
-		return "MESSAGES"
-	case chatReview:
-		return "REPORT"
-	case chatDecision:
-		return "QUESTION"
 	case chatPick:
 		return "AGENTS"
 	}
@@ -47,21 +42,30 @@ func paneTitle(word, idle string, w int) Line {
 
 // drawThreadTitle draws the messages' title on the rule under the header of
 // the chat in f, and the bar at the left of what has the keyboard there: the
-// question's panel, else the thread's rows tr.
+// agent selector, over the thread's rows tr.
 func (m *Model) drawThreadTitle(g *grid, c *composeState, f, tr Rect) {
 	word := m.chatThreadWord(c)
-	if c.chat == nil && word == "" { // a broadcast: there is no thread
-		drawLine(g, f.X+2, f.Y+2, f.W-4, Line{{Text: strings.Repeat(glyphHorizontal, max(0, f.W-4)), Role: RoleLine}}, false)
-		return
-	}
-	drawLine(g, f.X+2, f.Y+2, f.W-4, paneTitle(word, "Messages", f.W-4), false)
 	if word == "" {
+		drawLine(g, f.X+2, f.Y+2, f.W-4, Line{{Text: strings.Repeat(glyphHorizontal, max(0, f.W-4)), Role: RoleLine}}, false)
+		m.drawPickedBar(g, c, tr)
 		return
 	}
-	if r, ok := m.chatPanelRect(c); ok && c.focus == chatDecision {
-		tr = r
-	}
+	drawLine(g, f.X+2, f.Y+2, f.W-4, paneTitle(word, "", f.W-4), false)
 	for y := tr.Y; y < tr.Y+tr.H; y++ {
 		drawLine(g, f.X+1, y, 1, Line{{Text: GlyphChatBarOn, Role: RoleOK}}, false)
+	}
+}
+
+// drawPickedBar draws the bar beside the selected message's rows.
+func (m *Model) drawPickedBar(g *grid, c *composeState, tr Rect) {
+	ch := c.chat
+	if ch == nil || m.ui.compose != c || c.focus != chatHistory || ch.sel == "" {
+		return
+	}
+	top := max(0, len(ch.keys)-ch.back-tr.H)
+	for i := top; i < len(ch.keys) && i < top+tr.H; i++ {
+		if ch.keys[i] == ch.sel && ch.kinds[i] != rowApart {
+			drawLine(g, tr.X-1, tr.Y+i-top, 1, Line{{Text: GlyphChatBarOn, Role: RoleOK}}, false)
+		}
 	}
 }

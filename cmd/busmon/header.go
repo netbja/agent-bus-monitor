@@ -43,6 +43,7 @@ type headerData struct {
 	dev           bool         // development mode is on (self-repair 4.5): "dev" by the project
 	lsp           Line         // the lsp badge (lsp_badge.go), nil when hidden: it takes only free room
 	theme         string       // the theme on screen, for the light or dark switch (themeShown), "" when busmon cannot switch
+	chevron       string       // the chat's sign at the end of the first line (chatChevron), "" without a chat
 	now           time.Time
 }
 
@@ -52,7 +53,7 @@ type hItem struct {
 	line  Line
 	prio  int
 	trunc bool         // may be cut with "…" down to minProject cells
-	right bool         // right-aligned on its row (the theme's switch, the clock)
+	right bool         // right-aligned on its row (the theme's switch, the clock, the chat's chevron)
 	order int          // display order
 	spare int          // cells that must stay free for it to be admitted beside the project (item 0)
 	hit   headerHit    // what a click on it does (§3.2)
@@ -135,7 +136,7 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 		add(Line{{Text: "autonomous", Role: RoleMuted}}, 4)
 	}
 	if d.background != "" { // admitted last: a narrow header drops it before anything else (progress-line §4.3)
-		add(Line{{Text: Preview(d.background), Role: RoleMuted}}, 103)
+		add(Line{{Text: Preview(d.background), Role: RoleMuted}}, 104)
 	}
 	if d.waiting != "" {
 		add(Line{{Text: Preview(d.waiting), Role: RoleAttention}}, 5)
@@ -156,13 +157,13 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 		add(Line{{Text: Preview(d.note), Role: RoleMuted}}, 5)
 	}
 	if d.others != "" { // the other projects' counter: dropped early, after the update notices
-		add(Line{{Text: d.others + " (O)", Role: RoleAttention}}, 100)
+		add(Line{{Text: d.others + " (O)", Role: RoleAttention}}, 101)
 	}
 	if d.update != "" { // a newer release: among the first items to go when space is short
-		add(Line{{Text: GlyphUp + " " + Preview(d.update), Role: RoleMuted}}, 101)
+		add(Line{{Text: GlyphUp + " " + Preview(d.update), Role: RoleMuted}}, 102)
 	}
 	if d.codex != "" { // the whole line, its command included (spec 4)
-		add(Line{{Text: GlyphUp + " " + Preview(d.codex), Role: RoleMuted}}, 102)
+		add(Line{{Text: GlyphUp + " " + Preview(d.codex), Role: RoleMuted}}, 103)
 	}
 	if d.theme != "" { // before the clock, which goes first when one of the two must
 		it := add(Line{{Text: themeIcon(d.icons, d.theme), Role: RoleText}}, 98)
@@ -170,6 +171,10 @@ func headerLayout(d headerData, width int, tier Tier, rows int) ([]Line, []heade
 	}
 	clock := add(Line{{Text: d.now.Format("15:04:05"), Role: RoleMuted}}, 99)
 	clock.right = true
+	if d.chevron != "" { // the first of the three to go
+		it := add(Line{{Text: d.chevron, Role: RoleAccent, Bold: true}}, 100)
+		it.right, it.hit = true, hitChevron
+	}
 	if !d.badge { // when the launch's badge ends, nothing may come into its two cells and push the icon or the clock out
 		for i := range items[1:] {
 			items[i+1].spare = badgePad

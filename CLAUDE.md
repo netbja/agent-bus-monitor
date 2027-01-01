@@ -52,8 +52,8 @@ AGENTBUS_TEST_REDIS_URL=unix:///tmp/agentbus-test/redis.sock agentbus run --cap 
 Both binaries (`busmon`, `agentbus`) are gitignored build artifacts.
 
 Every `go test` runs through `agentbus run --cap` with its own `-timeout`: a memory and a time cap
-(the person's `limits.command_*`, 8G and 30m by default), the command killed alone at either
-(agent-resource-limits §6). A mutant run narrows them: `agentbus run --cap --mem 4G --time 5m -- ...`.
+(the person's `limits.command_*`: memory from the machine's size, and 30m, by default), the command killed alone at either
+(agent-resource-limits §6). Exit 75 is "not run": every slot of the machine was taken. A mutant run narrows them: `agentbus run --cap --mem 4G --time 5m -- ...`.
 `TestSkillGoTestLinesAreCapped` holds this file, the skills and `docs/testing-redis.md` to it.
 
 Tests must never use the production broker. `agentbus run --cap --test-broker` starts a disposable

@@ -18,7 +18,7 @@ import (
 
 // busmon's m and p on a merge row (merge-ready §6, step 3), in the popup and
 // on the merge page. m on a mergeable row opens a confirm the person answers
-// with y or a click (merge_y.go): busmon then writes the person's yes to
+// with y, Enter or a click (merge_y.go): busmon then writes the person's yes to
 // master (bus.TypedMergeApproval, busmon's alone), which master checks and
 // consumes with agentbus merge approved before merging. p picks a problem's
 // kind, then opens the compose window to whom it concerns.
@@ -36,8 +36,11 @@ type mergeDialog struct {
 	sel     int       // the picker's kind (mergeProblemKinds)
 	typed   string    // a guardrail confirm's field
 	note    string    // the confirm's last word: how to answer, a refusal
-	last    time.Time // the last input, by inputClock, m's own press first
-	wait    int       // a y in its short wait (its tick), 0 none
+	last    time.Time // the last input, by inputClock, m's own press first; once it is drawn, when that ended (mergeDrew)
+	undrawn bool      // the last input is not drawn yet
+	cancel  bool      // an ordinary PR's confirm: Cancel is selected, not Merge
+	wait    int       // a y or an Enter in its short wait (its tick), 0 none
+	waitNo  bool      // the one waiting is Enter on Cancel
 }
 
 // mergeProblemKinds are p's kinds (Q2), in the picker's order.
@@ -57,7 +60,7 @@ type mergeApprovalWriter interface {
 }
 
 // mergeWord is what the confirm of it asks for: the typed word guardrail, or
-// a yes, given by y or a click.
+// a yes, given by y, Enter or a click.
 func mergeWord(it bus.MergeItem) string {
 	if it.GuardrailChange() {
 		return guardrailWord
@@ -109,7 +112,7 @@ func (m *Model) openMergeYes(head string) tea.Cmd {
 			return nil
 		}
 		m.ui.reminder = nil
-		m.ui.merge = &mergeDialog{it: it, last: inputClock()}
+		m.ui.merge = &mergeDialog{it: it, last: inputClock(), undrawn: true}
 	}
 	return nil
 }
@@ -137,7 +140,7 @@ func (m *Model) openMergeProblem(head string) tea.Cmd {
 }
 
 // mergeDialogKey: the picker's arrows choose and Enter opens the compose
-// window; an ordinary PR's confirm takes y (merge_y.go), a guardrail one the
+// window; an ordinary PR's confirm takes y and Enter (merge_y.go), a guardrail one the
 // typed word and Enter; Esc closes them all. A key with Alt is an Esc too: a
 // terminal that delivers Esc and the next key together is read as Alt and that
 // key, and Esc is the no. repeat: the terminal says the key is held.
@@ -231,6 +234,9 @@ func (m *Model) gotMergeYes(msg mergeYesMsg) {
 		m.ui.flash, m.ui.flashErr = "merge yes not sent: "+Preview(msg.err.Error()), true
 		return
 	}
+	if msg.id != "" {
+		m.keepAct(sentAct{ID: msg.id, PR: msg.n, Head: msg.head})
+	}
 	if !msg.marked {
 		m.ui.flash, m.ui.flashErr = fmt.Sprintf("your yes to merge PR %d went to master; its card is not marked for another busmon or a restart", msg.n), true
 		return
@@ -318,8 +324,11 @@ func (m Model) drawMergeDialog(g *grid) {
 		lines = mergeAbove(d.it)
 		if d.asksY() {
 			hint = "y merge " + GlyphNone + " n esc cancel"
-			lines = append(lines, Line{{Text: mergeQuestion(d.it), Role: RoleText}}, nil,
-				Line{S(RoleAccent, buttonText(mergeButton)), S(RoleText, "  "), S(RoleText, buttonText(cancelButton))})
+			if keys := "← → enter " + GlyphNone + " " + hint; Width(title)+Width(keys)+9 <= r.W { // drawFrame: the corners, a cell around each and one between
+				hint = keys
+			}
+			buttons := Line{dialogButton(mergeButton, !d.cancel), S(RoleText, "  "), dialogButton(cancelButton, d.cancel)}
+			lines = append(lines, Line{{Text: mergeQuestion(d.it), Role: RoleText}}, nil, buttons)
 		} else {
 			lines = append(lines, Line{S(RoleText, mergeQuestion(d.it)+" Type "+guardrailWord)},
 				Line{S(RoleMuted, "> "), S(RoleText, d.typed), S(RoleAccent, "▏")})

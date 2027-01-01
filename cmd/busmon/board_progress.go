@@ -58,7 +58,7 @@ func (b *nowBuilder) progress(r request) cardProgress {
 		}
 	}
 	set(0, !r.Accepted.IsZero())
-	set(1, r.Branch != "" || r.ReqBranch != "")
+	set(1, cmp.Or(r.WorkBranch, r.ReqBranch, r.Branch) != "")
 	set(2, r.Commit != "")
 	item, hasItem := b.itemOfBranch(r)
 	switch {

@@ -201,7 +201,7 @@ func TestBoardOtherOpenRowWithAnItemIsLifted(t *testing.T) {
 
 // An item with no stage has no card: the For you line names it by its ask's
 // title, though the ask names a task the Board does not hold (redesign plan
-// §4.1); it is counted once and is master's thread's pending card.
+// §4.1); it is counted once and is on the card of master's chat.
 func TestBoardUnlinkedItemIsOnTheLineOnly(t *testing.T) {
 	pinLocal(t)
 	st := bnShared(t, "coder/accepted")
@@ -220,8 +220,8 @@ func TestBoardUnlinkedItemIsOnTheLineOnly(t *testing.T) {
 		t.Errorf("other open %d, with an item %d: want 0 and 1", len(m.board.Other), len(m.board.You))
 	}
 	m = openChat(t, m, "master")
-	if l := focusedCard(m); !strings.Contains(l, "pending ask · coder") {
-		t.Errorf("the ask is not the pending card in master's thread: %q\n%s", l, strings.Join(paneText(m), "\n"))
+	if l := focusedCard(m); shownItem(m) != "ask:1700000000000-0" {
+		t.Errorf("the ask is not on the card of master's chat: %q\n%s", l, strings.Join(paneText(m), "\n"))
 	}
 }
 

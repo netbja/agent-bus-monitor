@@ -1,8 +1,8 @@
  agent-bus-monitor   ◆ 4 for you   ✉ 2 unread   paused · resumes in 1h52 (lunch)   ♙ Charlie   pilot master    15:04:05 
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                     claude 5h 62%  7d 41%   grok 5h 100% back 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 (lunch) · by charlie                                                    
- ▸ Agents   ● 2 working   1 free   7 held   foureyes: waits for you: need a decisi…   +6   E  one line  at work  all    
-╭─ Settings · 2 set here · 1 elsewhere · 94 default ──────────────────────────────────────────────────────── esc back ─╮
+ ▸ Agents   ● 2 working   1 free   7 held   foureyes: waits at a prompt in its ter…   +6   E  one line  at work  all    
+╭─ Settings · 2 set here · 1 elsewhere · 95 default ──────────────────────────────────────────────────────── esc back ─╮
 │                   │ focus: keys · ← or tab: the groups ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ │
 │    Display        │ Notifications  what reaches your phone or desktop; targets in notify.toml                        │
 │    Attention      │                                                                                                  │

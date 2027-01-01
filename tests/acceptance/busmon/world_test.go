@@ -43,6 +43,9 @@ type World struct {
 	config  map[string]string
 	// Extra are environment entries added to busmon's (NO_COLOR=1, …).
 	Extra []string
+
+	promptMu sync.Mutex
+	prompts  map[string]bus.Observation // PromptSeen's, written whole each time
 }
 
 var agentbusOnce sync.Once
@@ -194,6 +197,62 @@ func (w *World) Status(agent, state, msg string) {
 	if _, err := w.Bus.Status(context.Background(), agent, state, msg, bus.AgentIdent{}); err != nil {
 		w.t.Fatalf("status %s: %v", agent, err)
 	}
+}
+
+// PromptSeen is an agent that declares state and msg while the dispatcher sees
+// its terminal stopped at its client's question. A reading is good for
+// bus.ObservedTTL (2 minutes), so the world renews it until the test ends, as
+// the dispatcher does. Not with another writer of {p}:observed (seenBusy): each
+// writes the whole of it.
+func (w *World) PromptSeen(agent, state, msg string) {
+	w.t.Helper()
+	// It counts for the agent's own process only (attention.Observe): both
+	// name the test's.
+	pid := os.Getpid()
+	if _, err := w.Bus.Status(context.Background(), agent, state, msg, bus.AgentIdent{PID: pid, PIDStart: 1}); err != nil {
+		w.t.Fatalf("status %s: %v", agent, err)
+	}
+	w.promptMu.Lock()
+	first := w.prompts == nil
+	if first {
+		w.prompts = map[string]bus.Observation{}
+	}
+	w.prompts[agent] = bus.Observation{State: "blocked", Since: time.Now().UnixMilli() - 10_000, PID: pid}
+	w.promptMu.Unlock()
+	if err := w.putPrompts(); err != nil {
+		w.t.Fatalf("the prompt of %s: %v", agent, err)
+	}
+	if !first {
+		return
+	}
+	stop, ended := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(ended)
+		tick := time.NewTicker(30 * time.Second)
+		defer tick.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-tick.C:
+				if err := w.putPrompts(); err != nil {
+					w.t.Errorf("renew the prompts seen: %v", err)
+				}
+			}
+		}
+	}()
+	w.t.Cleanup(func() { close(stop); <-ended })
+}
+
+// putPrompts writes the prompts seen, read now.
+func (w *World) putPrompts() error {
+	w.promptMu.Lock()
+	defer w.promptMu.Unlock()
+	for n, o := range w.prompts {
+		o.At = time.Now().UnixMilli()
+		w.prompts[n] = o
+	}
+	return w.Bus.FencedPutObserved(context.Background(), leaseToken, w.prompts)
 }
 
 // Card is an untracked board entry, written raw so its time can be set (a

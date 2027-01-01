@@ -1,29 +1,20 @@
- agent-bus-monitor   ◆ 3 for you   ✉ 1 unread   ♙ Charlie   pilot master                                                                      15:04:05 
+ agent-bus-monitor   ◆ 3 for you   ✉ 1 unread   ♙ Charlie   pilot master                                                                  15:04:05   › 
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                             claude 5h ━━━│━ 62%  7d ━━━━━━│━━━ 41%   grok 5h ━━━━╋ 100% back 15:44 
- ▸ Agents   ● 2 working   1 free   7 held   foureyes: waits for you: need…   +6   E  one line  at work  all    ╭──────────────────────────────────────╮
-╭─  1 Board   2 Plan   3 Activity · 10 new   ───────────────────────────────────── 4 cards · 3 actions · 1 ⚠ ─╮│  Chat   @master          Directive ▼ │
-│  master: a message of master-2                                                                              ││ ─ Messages ───────────────────────── │
-│  Waits on you · coder needs an answer · !                                                                   ││ ? sender not verified: a bus name i… │
-│                                                                                                             ││                                      │
-│  For you 3  T  ? merges, 3 agents  ◆ prompt foureyes  ◆ answer spec-review  ◆ review look at b1             ││ ──────────── Mon 10-26 ───────────── │
-│                                                                                                             ││ ● master                     14:04 ? │
-│  In progress                 1    Review                      2    Merge 0    Blocked                     1 ││   a message of master-0              │
-│──────────────────────────────── ──────────────────────────────── ────────── ────────────────────────────────││                                      │
-│╭──────────────────────────────╮                                                                             ││ ● master                     14:04 ? │
-││  a message of master-0     1h│  ▌ spec-review               1m    empty     ▌ quota-fix                40m ││   a message of master-1              │
-││  coder · ▰▱▱▱▱▱▱▱ branch     │  ▌ coder · review · four… ◆ ask              ▌ qa · ✗ blocked · out of quo… ││                                      │
-│╰──────────────────────────────╯                                                                             ││ ● master                     14:04 ? │
-│                                  ▌ evil name[2Jx             3h                                             ││   a message of master-2              │
+ ▸ Agents   ● 2 working   1 free   7 held   foureyes: waits at a prompt i…   +6   E  one line  at work  all    ╭──────────────────────────────────────╮
+╭─  1 Board   2 Plan   3 Activity · 10 new   ───────────────────────────────────── 4 cards · 3 actions · 1 ⚠ ─╮│  Chat   @master        Directive ▼ ✕ │
+│  master: a message of master-2                                                                              ││ ──────────────────────────────────── │
+│  Waits on you · coder needs an answer · !                                                                   ││           Mon 10-26 14:04            │
+│                                                                                                             ││   a message of master-0              │
+│  For you 3  T  ? merges, 3 agents  ◆ prompt foureyes  ◆ answer spec-review  ◆ review look at b1             ││                                      │
+│                                                                                                             ││   a message of master-1              │
+│  In progress                 1    Review                      2    Merge 0    Blocked                     1 ││                                      │
+│──────────────────────────────── ──────────────────────────────── ────────── ────────────────────────────────││   a message of master-2              │
+│╭──────────────────────────────╮                                                                             ││                                      │
+││  a message of master-0     1h│  ▌ spec-review               1m    empty     ▌ quota-fix                40m ││                14:52                 │
+││  coder · ▰▱▱▱▱▱▱▱ branch     │  ▌ coder · review · four… ◆ ask              ▌ qa · ✗ blocked · out of quo… ││   please look at the plan            │
+│╰──────────────────────────────╯                                                                             ││                                      │
+│                                  ▌ evil name[2Jx             3h                                             ││                                      │
 │                                  ▌ coder · review             ⚠                                             ││                                      │
-│                                                                                                             ││ ● master                     14:52 ? │
-│                                                                                                             ││   please look at the plan            │
-│                                                                                                             ││                                      │
-│                                                                                                             ││ ✓ ask · master · review lot 1? · re… │
-│                                                                                                             ││                                      │
-│                                                                                                             ││ ✓ wait · sentinel · resumed 15:04    │
-│                                                                                                             ││                                      │
-│                                                                                                             ││ A question waits for you about       │
-│                                                                                                             ││ spec-review  ← open          15:03   │
 │                                                                                                             ││                                      │
 │                                                                                                             ││                                      │
 │                                                                                                             ││                                      │
@@ -34,12 +25,21 @@
 │                                                                                                             ││                                      │
 │                                                                                                             ││                                      │
 │                                                                                                             ││                                      │
-│                                                                                                             ││ ◆ 3 pending · coder · ask (2/3) · s… │
-│                                                                                                             ││ ──────────────────────────────────── │
+│                                                                                                             ││                                      │
+│                                                                                                             ││                                      │
+│                                                                                                             ││                                      │
+│                                                                                                             ││  see my ask                          │
+│                                                                                                             ││ ▌ Which way now?              2 of 3 │
+│                                                                                                             ││ ▌ asked by coder                     │
+│                                                                                                             ││ ▌ about spec-review                  │
+│                                                                                                             ││ ▌   1. way-1  recommended            │
+│                                                                                                             ││ ▌   2. way-2                         │
+│                                                                                                             ││ ▌   3. way-3                         │
+│                                                                                                             ││ ▌   [ In my own words… ]             │
+│                                                                                                             ││ ▌   [ Later ]                        │
 │                                                                                                             ││ ╭─ Write ──────────────────────────╮ │
-│                                                                                                             ││ │ ❯ Send a directive to @master…   │ │
-│▸ Queue  0 waiting · 0 other open · 1 requested   Q or click                                                 ││ │                                  │ │
-│▶ a message of master-0  coder · accepted · busmon-charm-b                                                   ││ ╰──────────────────────────────────╯ │
-╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────╯│  ◆ master · needs your decision      │
+│▸ Queue  0 waiting · 0 other open · 1 requested   Q or click                                                 ││ │ ❯ Send a directive to @master…   │ │
+│▶ a message of master-0  coder · accepted · busmon-charm-b                                                   ││ │                                  │ │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────╯│ ╰──────────────────────────────────╯ │
 ›                                                                                                              │ i write   c close            0 lines │
  w write   r reply here   v page   + - priority   ←→ h l column   d done   enter open   F1 help   F5 health    ╰──────────────────────────────────────╯

@@ -27,6 +27,10 @@ import (
 // exec, and agentbus run itself stays unlimited, so it can always report.
 const HelperArg = "__capexec"
 
+// lowNice is a capped command's niceness where no cgroup gives it a weight
+// (macOS, a plain shell).
+const lowNice = 10
+
 // Where is where agentbus run runs, read from its own cgroup.
 type Where int
 
@@ -71,7 +75,15 @@ type Limits struct {
 	Mem     int64  // bytes
 	MemText string // as given ("8G"), for systemd-run and the lines
 	Time    time.Duration
-	CPU     int // percent; only systemd-run applies it
+	CPU     int // percent of one core; not applied under RLIMIT_AS
+	// Soft is the memory cap where RLIMIT_AS is the only one, in bytes; 0 is
+	// Mem. It counts address space, not memory used, so a value computed for a
+	// small machine would stop any Go build (remote-nodes §3.1).
+	Soft int64
+	// Asked is a --mem above the automatic value, lowered to it: said once the
+	// cap in force is known. 0 is none.
+	Asked     int64
+	AskedText string
 }
 
 // Deps are the process's surroundings.
@@ -80,7 +92,10 @@ type Deps struct {
 	Cgroup func() string // /proc/self/cgroup's text, "" without one
 	// Root is this process's agent cgroup (cgroot.Self); nil, or a soft
 	// one, is no cap B: RLIMIT_AS or systemd-run, by Cgroup.
-	Root           func() cgroot.Root
+	Root func() cgroot.Root
+	// Hold is an open file the command inherits (its run slot's lock), nil
+	// for none.
+	Hold           *os.File
 	Stdin          io.Reader
 	Stdout, Stderr io.Writer
 }
@@ -93,6 +108,9 @@ func Run(ctx context.Context, l Limits, argv []string, d Deps) int {
 		return 2
 	}
 	rlimit := l.Mem
+	if l.Soft > 0 {
+		rlimit = l.Soft
+	}
 	cg, cgFD := "", -1 // the command's own cgroup (§6 first row), "" none
 	if d.Root != nil && !nested(d.Cgroup()) {
 		if root := d.Root(); root != nil && root.Delegated() {
@@ -109,6 +127,9 @@ func Run(ctx context.Context, l Limits, argv []string, d Deps) int {
 				fmt.Fprintf(d.Stderr, "agentbus run: no cgroup for the command (%v): its memory cap is RLIMIT_AS\n", err)
 			} else {
 				cg, cgFD, rlimit = path, fd, 0
+				// Behind its client when the CPU is short. A host without the
+				// cpu controller has no such file: advisory, so nothing is said.
+				_ = os.WriteFile(filepath.Join(path, "cpu.weight"), []byte(cgroot.LowCPUWeight), 0o644)
 				if l.CPU > 0 {
 					if err := os.WriteFile(filepath.Join(path, "cpu.max"), []byte(cpuMax(l.CPU)), 0o644); err != nil {
 						fmt.Fprintf(d.Stderr, "agentbus run: no CPU cap (%v)\n", err)
@@ -126,9 +147,24 @@ func Run(ctx context.Context, l Limits, argv []string, d Deps) int {
 			where = Outside
 		}
 	}
-	helper := append([]string{HelperArg, strconv.FormatInt(rlimit, 10), "--"}, cmdArgv...)
+	if applied := rlimit; l.Asked > 0 { // the cap in force, not the one computed
+		if applied == 0 {
+			applied = l.Mem
+		}
+		if applied < l.Asked {
+			fmt.Fprintf(d.Stderr, "agentbus run: --mem %s lowered to %s (auto on this machine)\n", l.AskedText, SizeText(applied))
+		}
+	}
+	nice := 0
+	if cg == "" && where != UserManager && !nested(d.Cgroup()) { // no weight is its own or its outer run's
+		nice = lowNice
+	}
+	helper := append([]string{HelperArg, strconv.FormatInt(rlimit, 10), strconv.Itoa(nice), "--"}, cmdArgv...)
 	cmd := exec.Command(d.Self, helper...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = d.Stdin, d.Stdout, d.Stderr
+	if d.Hold != nil {
+		cmd.ExtraFiles = []*os.File{d.Hold} // its fd 3: no lock of its own, the same open file
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if cg != "" {
 		cmd.SysProcAttr = cgroupAttr(cgFD) // born in it: no allocation outside the cap
@@ -192,12 +228,20 @@ wait:
 	return code
 }
 
+// SizeText is n bytes as systemd and --mem write a size: whole GiB, else MiB.
+func SizeText(n int64) string {
+	if n%(1<<30) == 0 {
+		return strconv.FormatInt(n>>30, 10) + "G"
+	}
+	return strconv.FormatInt(n>>20, 10) + "M"
+}
+
 // scopeArgv is systemd-run's transient scope for a shell no holder runs (§6,
 // third row): a property for each limit given, swap always off with a memory
 // cap. The scope execs the command in place, so the process group and
 // oom_score_adj still hold.
 func scopeArgv(systemdRun string, l Limits) []string {
-	a := []string{systemdRun, "--user", "--scope", "--quiet", "--collect"}
+	a := []string{systemdRun, "--user", "--scope", "--quiet", "--collect", "-p", "CPUWeight=" + cgroot.LowCPUWeight}
 	if l.Mem > 0 {
 		a = append(a, "-p", "MemoryMax="+l.MemText, "-p", "MemorySwapMax=0")
 	}

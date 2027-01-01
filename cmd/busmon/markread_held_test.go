@@ -53,7 +53,7 @@ func TestForYouHeld(t *testing.T) {
 	f = newFoldFeed()
 	f.add(repEv(0, "master", "## Done"), "bob")
 	f.add(noticeEv(1, 0, "master", "bob"), "bob")
-	s = snapshot{person: "bob", agents: map[string]*agentState{"master": {state: "waiting", stateAt: entryTime(rid(-1))}}}
+	s = snapshot{person: "bob", agents: map[string]*agentState{"master": atPrompt(&agentState{state: "waiting", stateAt: entryTime(rid(-1))}, entryTime(rid(-1)), shellNow)}}
 	if its := items(s, f); !held(its, rid(0)) {
 		t.Errorf("a wait does not hold its agent's newest report: %+v", its)
 	}
@@ -101,7 +101,7 @@ func TestMarkAllSkipsEveryHeldKind(t *testing.T) {
 	}
 	none := snapshot{person: "bob", agents: map[string]*agentState{}}
 	merge := snapshot{person: "bob", agents: map[string]*agentState{}, mergeQ: mqRecord(shellNow), mergeQRead: true}
-	waiting := snapshot{person: "bob", agents: map[string]*agentState{"master": {state: "waiting", stateAt: entryTime(rid(-1))}}}
+	waiting := snapshot{person: "bob", agents: map[string]*agentState{"master": atPrompt(&agentState{state: "waiting", stateAt: entryTime(rid(-1))}, entryTime(rid(-1)), shellNow)}}
 	asked := snapshot{person: "bob", agents: map[string]*agentState{},
 		asks: []bus.Ask{{ID: rid(5), From: "coder", Title: "a question", State: "open", CreatedAt: foldBase + 5, Questions: []bus.AskQuestionState{{}}}}}
 	report := func(needs, text string) []bus.Event {

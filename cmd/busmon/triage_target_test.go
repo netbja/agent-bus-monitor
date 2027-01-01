@@ -219,7 +219,7 @@ func TestTriageMergeKey(t *testing.T) {
 // holds its line and carries its mark, a mark only a report to the person
 // has (dev-review §C 2).
 func TestTriageWaitingAgentsReportFolds(t *testing.T) {
-	s := snapshot{person: "bob", agents: map[string]*agentState{"coder": {state: "waiting", stateAt: entryTime(rid(-1))}}}
+	s := snapshot{person: "bob", agents: map[string]*agentState{"coder": atPrompt(&agentState{state: "waiting", stateAt: entryTime(rid(-1))}, entryTime(rid(-1)), shellNow)}}
 	for to, unread := range map[string]bool{"": false, "master": false, "bob": true} {
 		rep := repEv(0, "coder", "blocked on the base")
 		rep.To = to

@@ -433,7 +433,7 @@ func TestBoardOneForYouCount(t *testing.T) {
 	s.requests = []request{tracked("blk", "blocked", "coder", shellNow.Add(-time.Hour)), tracked("st", "requested", "coder", shellNow.Add(-5*time.Hour))}
 	s.personGates, s.planState = nil, planState{}
 	for _, a := range s.agents { // nobody waits on the person: the fixture's count is the ask and the ready merge
-		a.gates = nil
+		a.gates, a.obsPrompt = nil, false
 		if a.state == "waiting" {
 			a.state = "working"
 		}

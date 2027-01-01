@@ -32,8 +32,9 @@ func forYouFixture() (snapshot, []feedLine) {
 		},
 		agents: map[string]*agentState{
 			"master":    {state: "waiting", message: "see my ask", stateAt: at(19), openAsk: 2, askID: "200-0"},
-			"coder":     {state: "waiting", message: "need a decision", stateAt: at(30)},
-			"sentinel":  {state: "waiting", message: "older wait", stateAt: at(25)},
+			"coder":     atPrompt(&agentState{state: "working", stateAt: at(26)}, at(30), at(41)),
+			"sentinel":  atPrompt(&agentState{state: "waiting", message: "at its prompt", stateAt: at(24)}, at(25), at(41)),
+			"docs":      {state: "waiting", message: "for PR 12", stateAt: at(24)}, // it asked nothing: its words only
 			"ui-grok":   {state: "idle", obsPrompt: true, obsAt: at(40), obsSince: at(35), judgedAt: at(41)},
 			"ui-kimi":   {state: "waiting", message: "answered", stateAt: at(1), answeredAt: at(2)},
 			"architect": {state: "idle", message: "charlie: a hint", forYou: true, openAsk: 1, askID: "100-0"},
@@ -68,8 +69,8 @@ func TestForYouRanksAndOrders(t *testing.T) {
 	}{
 		{rankAsk, "architect", "ask:100-0"},
 		{rankAsk, "master", "ask:200-0"},
-		{rankWait, "sentinel", "wait:sentinel"},
-		{rankWait, "coder", "wait:coder"},
+		{rankWait, "sentinel", "prompt:sentinel"},
+		{rankWait, "coder", "prompt:coder"},
 		{rankWait, "ui-grok", "prompt:ui-grok"},
 		{rankGate, "charlie", "gate:charlie:1792000000001-0"}, // a dated ref first
 		{rankGate, "foureyes", "gate:foureyes:pr-9"},          // only the gate the person opened
@@ -128,7 +129,7 @@ func TestForYouSubsets(t *testing.T) {
 func TestForYouItemsLeaveWithTheirFact(t *testing.T) {
 	s, feed := forYouFixture()
 	s.asks[0].State = "closed"
-	s.agents["coder"].state = "working"
+	s.agents["coder"].obsPrompt = false
 	s.agents["foureyes"].gates, s.agents["foureyes"].gated = nil, 0
 	s.personGates = nil
 	feed[1].mark = markNone

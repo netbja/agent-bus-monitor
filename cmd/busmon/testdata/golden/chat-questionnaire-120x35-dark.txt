@@ -1,35 +1,35 @@
  agent-bus-monitor   ◆ 4 for you   ✉ 3 unread   paused · resumes in 1h52 (lunch)   ♙ Charlie   pilot master    15:04:05 
  ● Bus  ● Dispatcher  – Missions disarmed  ? Health                     claude 5h 62%  7d 41%   grok 5h 100% back 15:44 
  PAUSED · /resume ends it now · resumes in 1h52 ╭──────────────────────────────────────────────────────────────────────╮
- ▸ Agents   ● 2 working   1 free   7 held   four│  Chat   @coder  │  ctx 85%                               Directive ▼ │
-╭─  1 Board   2 Plan   3 Activity · 15 new   ───│ ─ Messages ───────────────────────────────────────────────────────── │
-│  master ✉: review lot 1?                      │   2. Asks?                                                           ▲
-│  Done                                         │   ↳ you 15:07: said Asks                                             │
+ ▸ Agents   ● 2 working   1 free   7 held   four│  Chat   @coder  │  ctx 85%                             Directive ▼ ✕ │
+╭─  1 Board   2 Plan   3 Activity · 15 new   ───│ ──────────────────────────────────────────────────────────────────── │
+│  master ✉: review lot 1?                      │   1. Columns?                                                        ▲
+│  Done                                         │   ↳ charlie? not sent from this busmon: said Columns                 │
+│                                               │   2. Asks?                                                           │
+│  For you 4  T  ? merges, coder  ◆ prompt foure│   ↳ charlie? not sent from this busmon: said Asks                    │
 │                                               │   3. Prompts?                                                        │
-│  For you 4  T  ? merges, coder  ◆ prompt foure│   ↳ you 15:08: said Prompts                                          │
-│                                               │   4. Shortcut?                                                       │
-│  In progress 0    Review 0    Merge 0    Block│   ↳ you 15:09: said Shortcut                                         │
-│──────────────── ─────────── ────────── ───────│   5. Width?                                                          ┃
-│                                               │   ↳ you 15:10: said Width                                            ┃
-│  empty            empty       empty      empty│                                                                      ┃
-│                                               │ ● coder                                                      15:12 ? ┃
+│  In progress 0    Review 0    Merge 0    Block│   ↳ charlie? not sent from this busmon: said Prompts                 │
+│──────────────── ─────────── ────────── ───────│   4. Shortcut?                                                       ┃
+│                                               │   ↳ charlie? not sent from this busmon: said Shortcut                ┃
+│  empty            empty       empty      empty│   5. Width?                                                          ┃
+│                                               │   ↳ charlie? not sent from this busmon: said Width                   ┃
+│                                               │                                                                      ┃
 │                                               │   Noted, five answers.                                               ┃
 │                                               │                                                                      ┃
-│                                               │ ◆ Slice C3                                     2/3 answered  15:14 ? ┃
+│                                               │ ◆ Slice C3                                            2/3 answered   ┃
 │                                               │   1. Base?                                                           ┃
-│                                               │   ↳ you 15:15: said Base                                             ┃
+│                                               │   ↳ charlie? not sent from this busmon: said Base                    ┃
 │                                               │   2. Reviewers?                                                      ┃
-│                                               │   ↳ you 15:16: said Reviewers                                        ┃
+│                                               │   ↳ charlie? not sent from this busmon: said Reviewers               ┃
 │                                               │   3. Goldens?                                                        ▼
-│                                               │ ? QUESTION · coder 3/3 ───────────────────────────────────────────── │
-│                                               │ Goldens?                                                             │
-│                                               │ Ctrl+R answer · Ctrl+T next · Esc later                              │
-│                                               │ ──────────────────────────────────────────────────────────────────── │
-│                                               │ ╭▸ WRITE ──────────────────────────────────────────────────────────╮ │
+│                                               │  ● ● ●  busmon-charm-b: b1 shell · 2m                                │
+│                                               │ ▌ Goldens?                                                           │
+│                                               │ ▌ question 3 of 3                                                    │
+│                                               │ ▌   [ Write my answer ]   [ Later ]                                  │
+│                                               │ ╭─ Write ──────────────────────────────────────────────────────────╮ │
 │                                               │ ┃ ❯  Send a directive to @coder…                                   │ │
 │                                               │ ┃                                                                  │ │
-│                                               │ ╰──────────────────────────────────────────────────────────────────╯ │
-│▸ Queue  0 waiting · 1 other open · 0 requested│  ● ● ● coder · working · 2m                                          │
-╰───────────────────────────────────────────────│ Ctrl+S send   Enter new line   Ctrl+A agent   Tab focus              │
-›                                               │ Ctrl+R review   Esc later   Ctrl+O context   Ctrl+N mode     0 lines │
+│▸ Queue  0 waiting · 1 other open · 0 requested│ ╰──────────────────────────────────────────────────────────────────╯ │
+╰───────────────────────────────────────────────│ Ctrl+S send   Enter new line   ↓ decide   Tab messages   Esc fold    │
+›                                               │                                                              0 lines │
                                                 ╰──────────────────────────────────────────────────────────────────────╯

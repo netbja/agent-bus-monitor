@@ -19,7 +19,7 @@ KEYS
   space                Board: fold or unfold the selected group card
   Q                    Board: the Queue under the columns (waiting, other open, requested): its one line opened, the Board shrinking, with the focus in it, or closed; a click on its line does the same; j past the columns' bottom reaches it, esc returns to the columns
   [ ]                  Board: the Queue's previous or next filter (All, Requested, Waiting, Other open); also ←→ while the Queue has the focus
-  m                    Board: on a card whose PR is ready to merge, merge it: y or a click on Merge in its box says yes, a guardrail change asks for a typed word (master checks your yes and merges); on another card it says why not
+  m                    Board: on a card whose PR is ready to merge, merge it: y, enter or a click on Merge in its box says yes (← → choose Cancel), a guardrail change asks for a typed word (master checks your yes and merges); on another card it says why not
   r                    Board: reply to the selected card in the detail pane's box (i stays the input line)
   x                    Board: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)
   y/n/x                Board: on a retro card, open its answer with yes, no or later selected (you still type it there); on a retro prompt in a terminal, answer there (t)
@@ -38,7 +38,7 @@ KEYS
   Z                    put the project to sleep (agentbus suspend), or, when it is suspended, bring it back (agentbus resume); asks first
   E                    the agents, over every tab: one line (the counts, who is held and why), those held or at work, all; the next view, kept when busmon starts again (a click on its word picks one)
   X                    the agents' rows: add their client, messages waiting, memory, processor and flags, or hide them
-  v                    Agents: the selected agent's page, its every fact, its last report and its terminal (enter opens it under its row; the page itself on a narrow screen)
+  v                    Agents: the selected agent's page, its every fact, its last report and its terminal (enter opens it under its row while the keyboard is there; the page itself on a narrow screen)
   d del                remove
   a                    show or hide the agents silent for more than a day
   t                    Agents, and a Board card waiting in an agent's terminal: attach to that terminal on a holder (agentbus attach; the prefix then d returns here)
@@ -49,7 +49,7 @@ KEYS
   F3 s                 services
   p P                  the Plan tab full screen: the same header, matrix and strip, taller; esc (or p again) returns to the tab you were on
   d                    Board and Plan: show or hide their done tasks (the Board's Done column)
-  c                    open or close the chat with master: from 151 columns beside the page, which keeps the keyboard (i, or a click in its input, writes there; esc gives the keyboard back, the draft kept), under that over the page; it stays open or closed when busmon starts again
+  c                    open or close the chat with master: from 151 columns beside the page, which keeps the keyboard (i, or a click in its input, writes there; esc gives the keyboard back, the draft kept), under that over the page; the ✕ in its corner, esc esc and the ‹ or › at the end of the header do it too; it stays open or closed when busmon starts again
   a                    Plan: attach the selected UNPLANNED item to a task: pick the task in the list, enter attaches, esc cancels (agentbus plan attach)
   n                    Plan: add the selected UNPLANNED item to the next plan; the release draft reads it, the active plan never changes (agentbus plan next add)
   x                    Plan: mark the selected UNPLANNED item not plan work (agentbus plan ignore)
@@ -99,7 +99,7 @@ KEYS
   u                    Ideas (F6) or an idea's page: undo this busmon's last state change (once)
   y                    copy
   Y                    copy the whole thread (a message's page) or the whole report (an agent's page)
-  m                    a merge page (its card in master's chat, enter): merge the PR: y or a click on Merge in its box says yes, a guardrail change asks for a typed word; master checks your yes (agentbus merge approved) and merges. On a row that is not ready, the footer says why
+  m                    a merge page (its card in master's chat, enter): merge the PR: y, enter or a click on Merge in its box says yes (← → choose Cancel), a guardrail change asks for a typed word; master checks your yes (agentbus merge approved) and merges. On a row that is not ready, the footer says why
   p                    a merge page: say what is wrong (conflict, CI red, request changes, other), then write it in the compose window: to the PR's author with master's copy, or to master
   ←→                   tokens (U), inspecting the 24h chart: the 15-minute bucket before or after, its exact input and output and its start and end (esc leaves the inspection, then closes the page)
   n p ←→               the next or previous item of the list the page was opened from, as it was then (reopen to see newer lines)
@@ -207,15 +207,17 @@ KEYS
   Ctrl+S               send
   Enter                a new line: Alt+Enter and Ctrl+J always, Enter too while input.enter_sends is off
   Ctrl+A               the agent selector: the team with each agent's state and unread, then @all; type to filter, Enter switches to that agent's own draft, Esc keeps this one (a click on the header's agent name opens it too); a text that is only @prefix is its filter
-  tab                  the chat's next state: Compose, History (the newest message selected), the focused pending card (a report unfolds, a question's panel takes the keyboard), Compose; never another agent
-  shift-tab            the chat's state before (tab the next)
-  Ctrl+R               review the focused pending item in the chat: a report unfolds, a question's panel takes the keyboard (Decision; down on an empty input too), any other card opens its page (the chat comes back after)
-  Ctrl+T               the next pending item, its question shown above the input; after the open-question hint: answer in its question panel
+  ↓                    on an empty input: go to the card of what waits for you, over the input (unfolded first; with no room for it, its page opens)
+  tab                  the chat's next place: the input, the messages (the newest selected), the card of what waits for you, the input; never another agent
+  shift-tab            the chat's place before (tab the next): from the input, the card, a draft kept
+  Ctrl+R               go to the card of what waits for you, as down on an empty input, also with a draft
+  Ctrl+T               the same as ctrl+r; after the open-question hint: answer in its question panel
   Ctrl+V               paste the clipboard's image (saved 0600 under the cache's agentbus/attachments, its path inserted once; nothing uploaded), else its text (speech-to-text tools paste this way)
   Ctrl+Z               undo the last edit: a paste whole, a run of typing or of deleting (until the window closes)
   Ctrl+Y               redo what undo took back (also ctrl+shift+z where the terminal tells it apart)
   Ctrl+L               empty the text you are writing, a pasted block or an image's path included (ctrl+z brings it back); the thread, the recipient, the mode and an attached row stay, nothing is sent
-  esc                  put off the question shown above the input; with none, close the window, the draft kept
+  esc                  fold the card of what waits for you (it still waits); with none, or folded, close the window, the draft kept (beside the page the chat stays: the keyboard goes to the page)
+  Esc Esc              close the chat, the draft kept: two Esc within half a second, the first acting at once (one that closes a list, or clears a selection does not count)
   Ctrl+O               attach the row selected under the window as a chip; only its id is sent (compose.context_key; backspace at the text's start removes it)
   Ctrl+N               the message's mode: directive, question (an answer only, no work), or note (read at the next wake, no task)
   shift+↑↓←→ home end  select text: del or backspace removes it, typing replaces it, esc or a plain move clears it
@@ -229,33 +231,25 @@ KEYS
   esc                  close the list only, the typed @query kept; esc again closes the window
   ^C                   quit (everywhere)
   the chat's history (a message selected)
-  ↑↓                   the message before or after
-  enter                a report unfolds (Review), an open question's panel takes the keyboard, a long message unfolds or folds
-  esc                  back to the composer, its draft as it was
-  tab                  the chat's next state (Compose, History, the pending card); shift-tab the one before
-  shift-tab            the chat's state before (tab the next)
-  ^C                   quit (everywhere)
-  the chat's review (a report unfolded)
-  esc                  the technical details fold first, then the report, back where it was opened
+  ↑↓                   the message before or after; the header says who wrote it and when
+  enter                a long message unfolds or folds (unfolding a report that asks nothing reads it), a report opens its page (it marks it read), a question still open gives its card the keyboard
+  y                    copy the message, as it was written
   R                    the reply, prefilled, into the composer when it is empty; a draft is kept
-  V                    the report's page (it marks it read, as opening it does); Esc there brings the chat back
-  ↑↓                   the report a line up or down
-  pgup pgdn            the report a page up or down
-  m                    mark the report read (unfolding it already did)
-  t                    the technical details: ids, kind, sender, recipient, time, length, verification
-  s                    the sources: the links its text holds
-  tab                  the chat's next state (Compose, History, the pending card); shift-tab the one before
-  shift-tab            the chat's state before (tab the next)
+  m                    mark a report read (unfolding one that asks nothing does; so does a key or a click in the chat once its end was shown 2 s, unless it needs something from you)
+  esc                  back to the composer, its draft as it was
+  Esc Esc              close the chat, the draft kept: two Esc within half a second, the first acting at once (one that closes a list, or clears a selection does not count)
+  c                    close the chat, the draft kept (in the input it is a letter)
+  tab                  the chat's next place: the card of what waits for you, or the input; shift-tab the one before
+  shift-tab            the chat's place before (tab the next)
   ^C                   quit (everywhere)
   the chat's decision (an ask's card)
-  ↑↓                   the option above or below
+  ← →                  the button before or after; they stop at the ends (up and down too)
   1-9                  select the option of that number; it is never sent before Enter
-  enter                answer with the selected option (a question without options: your own words; a typed-proof one: its page)
-  o                    a free answer in the answer window, its draft kept per question; the chat comes back after
-  Ctrl+T               the next open question, its panel keeping the keyboard; nothing sent
-  esc                  put the question off: its panel hides, nothing sent; it stays pending, and Ctrl+R brings it back
-  tab                  the chat's next state (Compose, History, the pending card); shift-tab the one before; nothing sent
-  shift-tab            the chat's state before (tab the next)
+  enter                press the selected button: one press alone, on a card that has been there half a second. Later sends nothing and shows the next thing
+  esc                  back to the input, the card kept; esc there folds it (a letter goes back too, and is typed)
+  Esc Esc              close the chat, the draft kept: two Esc within half a second, the first acting at once (one that closes a list, or clears a selection does not count)
+  tab                  the input; shift-tab the messages; nothing sent
+  shift-tab            the messages (tab the input)
   ^C                   quit (everywhere)
   the chat's agent selector (Ctrl+A)
   ↑↓                   the agent before or after
@@ -282,8 +276,12 @@ KEYS
   click / wheel        click selects, click on the selected row opens it; the wheel scrolls
                        a click outside an open detail closes it, like esc
   click on a card      Board: selects it, on the selected card opens its window; on its ◆ prompt opens the agent's terminal, on its ◆ ask or ◆ merge the card's window, on its ◆ answer the chat at it
-  ▸ MESSAGES           the chat's pane with the keyboard: its title in capitals after ▸ and a ┃ bar at its left; WRITE is the input,
-                       which has the cursor only then; tab goes from one to the other. No mark: the page has the keyboard
+  ▸ WRITE              the chat's input with the keyboard, the cursor in it; a ┃ bar beside a message: the messages have it, that one selected.
+                       tab goes from one to the other. No mark: the page has the keyboard
+  sender not verified  in the chat's header, an agent's message selected: a bus name is not bound to who wrote the entry.
+  <your name>?         not sent from this busmon: an entry in your name that an agent may have written, or you from another machine.
+                       busmon knows the newest 500 entries it sent, its merge yeses and answers since v0.38 only: an older one reads the same.
+  ┃ ‹ at a row's end   in the chat: ┃ busmon's own words, ‹ yours where they have no background; nobody else's text reaches that cell.
   i : @                write: @agent text wakes that agent, @all text every agent; plain text is a broadcast nobody reads (Enter twice)
   ↑ vX.Y.Z             header: a newer release exists - run ./setup.sh update (checked once a day; AGENT_BUS_NO_UPDATE_CHECK=1 turns it off)
   lsp go               header: the code-intel servers, by language: green ready, amber starting or indexing, red an error, dim none running;

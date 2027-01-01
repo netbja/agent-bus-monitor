@@ -25,7 +25,7 @@ func TestChatNoBarsInTheThread(t *testing.T) {
 	)
 	m := openChat(t, chatShell(t, 120, 50, &fakeWriter{}, dir), "master")
 	pane := paneText(m)
-	if j := strings.Join(pane, "\n"); strings.Contains(j, GlyphEighth4) || !strings.Contains(j, "REPORT · a report") || strings.Count(j, "word word") < 4 {
+	if j := strings.Join(pane, "\n"); strings.Contains(threadRows(m), GlyphEighth4) || !strings.Contains(j, "a report") || strings.Count(j, "word word") < 4 {
 		t.Fatalf("a ▌ is left, or the fixture is not drawn:\n%s", j)
 	}
 	_, tr, _, _ := m.chatZones(m.ui.compose)

@@ -5,7 +5,8 @@
   it), not paused, its provider not held, and something in hand: the merge queue's `undelivered` heads (a pass
   older than three passes, or none, makes that source `unknown`: named beside other items, `unknown` alone), the
   requests addressed to it (board entries with a request, `requested` or `accepted`; a claimed task is not), its
-  check-back once due. An open `waiting` is the person's turn (`ok`). The hook (`idle-master` joined the StallWake ids in `dispatch/health.go`) wakes master
+  check-back once due. A `waiting` with an ask open is the person's turn (`ok`); with none it is idle since its declaration,
+  here and in `team-stall` and `review-queue`, and the detail says `waiting, no ask open` (wait-excuse-ask). The hook (`idle-master` joined the StallWake ids in `dispatch/health.go`) wakes master
   once per episode (8 bytes of SHA-256 of the sorted item keys `head:`/`req:`/`cb:`) through
   `bus.FencedCmdOnceAt`: mark `stall-master` and `stall-master:at` (the entry's id, Redis time) written with the
   entry in one change, so the cmd stream's cap or `busmon --reset` never loses the wake's time. Same episode, the

@@ -277,7 +277,7 @@ func TestLookupMatrix(t *testing.T) {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}
-	for _, m := range []Mode{ModeShell, ModeInput, ModeFilter, ModeOverlay, ModeShellAsk, ModeCompose, ModePick, ModeChatHistory, ModeChatReview, ModeChatDecision} {
+	for _, m := range []Mode{ModeShell, ModeInput, ModeFilter, ModeOverlay, ModeShellAsk, ModeCompose, ModePick, ModeChatHistory, ModeChatDecision} {
 		if got := lookup(m, PanelAgents, TierWide, Key{Code: keyCtrlC}); got != ActQuit {
 			t.Errorf("Ctrl-C in mode %v: %v", m, got)
 		}
@@ -917,7 +917,7 @@ func TestShellYCopiesTheQuestion(t *testing.T) {
 }
 
 // From TestBellRingsOncePerAskNotOnItsCompletion: a waiting declaration
-// rings, its ask rings, the ask's completion does not.
+// rings nothing (false-waiting), its ask rings, the ask's completion does not.
 func TestShellBellOncePerAskNotOnItsCompletion(t *testing.T) {
 	now := time.Now()
 	st := demoShared(now)
@@ -934,8 +934,8 @@ func TestShellBellOncePerAskNotOnItsCompletion(t *testing.T) {
 	poll(func(a *agentState) { a.askID, a.openAsk = "100-0", 2 })
 	poll(func(*agentState) {})
 	poll(func(a *agentState) { a.askID, a.openAsk = "", 0 }) // answered: the same declaration
-	if m.sig.bells != 2 {
-		t.Fatalf("bells %d, want 2 (the waiting, the ask; not the completion)", m.sig.bells)
+	if m.sig.bells != 1 {
+		t.Fatalf("bells %d, want 1 (the ask; not the waiting, not the completion)", m.sig.bells)
 	}
 }
 

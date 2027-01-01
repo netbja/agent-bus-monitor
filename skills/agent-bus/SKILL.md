@@ -206,7 +206,7 @@ Agents are one-shot CLI calls, not daemons — there is no separate heartbeat. E
 `agentbus report <self> <msg>` at milestones (its full text is retained — `reports <id>`
 reads it). busmon shows the state you DECLARED plus how old that declaration is ("no update 18m"),
 so a stale `working` stays on screen as your own claim until you correct it. While armed and
-waiting you are **`idle`, never `blocked`**. `waiting` means "a person must decide": busmon fades the word and rings the human once, so use it only
+waiting you are **`idle`, never `blocked`**. `waiting` means "a person must decide": busmon rings the human for the open ask and shows a `waiting` without one as your words only, so use it only
 for the human (usually master does), never without an open ask; waiting for a peer is `idle`.
 Need the person? Tell master, who asks them.
 
@@ -262,7 +262,9 @@ agentbus run --cap --mem 4G --time 5m -- go test ./<pkg> -run <Test> -count=1 -t
 
 `agentbus run --cap` comes first on the line; `--mem`, `--time` and `--cpu` only narrow the
 person's limits. A run killed at a cap (exit 137, or an allocation that fails under a holder) is
-killed, and a looping mutant killed this way counts as killed. `-race` exceeds the memory cap:
+killed, and a looping mutant killed this way counts as killed. Only so many run at once on the
+machine: one more waits for a slot, at most 10 minutes, so start it in the background if your
+client stops a command sooner. Exit 75 is "not run", never a failed or a passed test: run it again. `-race` exceeds the memory cap:
 ask the person. Exit codes and limits in full: [references/working-rules.md](references/working-rules.md).
 
 A retry added to a flaky test repeats the act the test judged before, and nothing else: a pass on

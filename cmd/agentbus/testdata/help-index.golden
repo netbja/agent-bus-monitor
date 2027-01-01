@@ -89,7 +89,7 @@ USAGE COMMANDS
   quota:          providers' usage windows
   models:         this machine's model table
   refresh:        publish agents' usage
-  limits:         size and retention limits
+  limits:         the bus's limits; this machine's
 
 ADMIN COMMANDS
   config:         show the settings

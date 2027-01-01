@@ -2,8 +2,6 @@ package main
 
 import (
 	"fmt"
-	"slices"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -90,9 +88,6 @@ func (m *Model) setChatOpen(open bool) {
 func (m *Model) syncBeside() {
 	if c := m.ui.compose; c != nil && c.kind == composeMessage && m.chatWide() {
 		m.setChatOpen(true)
-		if c.focus == chatDecision { // held over the page: beside it a question is answered in its window
-			m.chatCloseDecision(c, true)
-		}
 	}
 	if !m.chatWide() || !m.ui.chatOpen || !m.snap.polled || m.chatState() != nil || m.ui.chatAway != nil {
 		return
@@ -122,12 +117,12 @@ func (m *Model) dropBeside() {
 }
 
 // chatLeft is what a chat window leaves as it closes: the chat opens again in
-// Compose (chat-v3-plan §2.2), a question put off is shown again with it, its
+// Compose (chat-v3-plan §2.2), its card unfolded, its
 // draft is saved.
 func (m *Model) chatLeft(c *composeState) {
 	m.chatLeaveStates(c)
 	if ch := c.chat; ch != nil {
-		ch.panelKey, ch.later = "", nil
+		ch.cardID, ch.cardShut = "", false
 	}
 	m.saveDraftOf(c)
 }
@@ -154,12 +149,12 @@ func (m *Model) chatBlur() {
 	if c == nil || c.kind != composeMessage {
 		return
 	}
-	if c.focus == chatPick {
+	if c.focus == chatPick || c.focus == chatDecision {
 		m.chatLeaveStates(c)
 	}
 	c.focus, c.at = chatCompose, nil
-	if ch := c.chat; ch != nil && (ch.sel != "" || ch.review != "") { // a report left unfolded stays so: a click folds it
-		ch.sel, ch.review, ch.dirty = "", "", true
+	if ch := c.chat; ch != nil && ch.sel != "" {
+		ch.sel, ch.dirty = "", true
 	}
 	m.ui.compose, m.ui.beside = nil, c
 	m.besideNext()
@@ -186,18 +181,14 @@ func (m *Model) besideNext() {
 	m.layoutCompose()
 }
 
-// toggleChat is c: beside the page it opens the chat on master, with no
-// keyboard, or closes it, whoever it is on; under besideMin it opens over the
-// page, on master.
+// toggleChat is c and the header's chevron: it closes the chat, whoever it is
+// on (closeChat), or opens it: beside the page on master, with no keyboard; under besideMin over the page, on
+// master.
 func (m *Model) toggleChat() {
-	if m.questionWindow() {
-		m.ui.flash, m.ui.flashErr = "a question is open: answer it or close it (esc) first, then c", false
-		return
-	}
+	defer m.holdAgentOpen()()
 	switch {
-	case m.chatBeside():
-		m.dropBeside()
-		m.setChatOpen(false)
+	case m.chatState() != nil, m.questionWindow():
+		m.closeChat() // which says why it cannot, with a question open
 	case m.chatWide():
 		m.openMasterChat()
 		m.chatBlur()
@@ -246,7 +237,7 @@ func (m *Model) clickLeavesChat(x, y int) {
 		return
 	}
 	if h := m.layout.Header; y >= h.Y && y < h.Y+h.H {
-		if hit := m.headerAt(x, y-h.Y).hit; hit == hitUnread || hit == hitTheme {
+		if hit := m.headerAt(x, y-h.Y).hit; hit == hitUnread || hit == hitTheme || hit == hitChevron {
 			return
 		}
 	}
@@ -262,6 +253,10 @@ func (m *Model) besideClickAt(x, y int) (cmd tea.Cmd, ok bool) {
 	if c == nil || !m.chatWide() || !m.chatPane().contains(x, y) {
 		return nil, false
 	}
+	if m.chatCloseHit(x, y) {
+		m.closeChat()
+		return nil, true
+	}
 	f, _, ruleY, in := m.chatZones(c)
 	if n := m.chatFootN(); y >= f.Y+f.H-1-n && y < f.Y+f.H-1 {
 		_, hits := m.chatFootRows(f.W - 4)
@@ -276,65 +271,15 @@ func (m *Model) besideClickAt(x, y int) (cmd tea.Cmd, ok bool) {
 	if ruleY >= 0 { // its borders too
 		box = y >= in.Y-1 && y <= in.Y+in.H
 	}
+	if cmd, ok := m.chatCardBeside(c, x, y); ok {
+		return cmd, true
+	}
 	m.focusChat()
 	cmd = m.composeClick(x, y)
 	if !box && m.ui.compose == c && c.focus != chatPick {
 		m.chatBlur()
 	}
 	return cmd, true
-}
-
-// questionAbout is the thread's line for ask a, open, beside the page.
-func questionAbout(a bus.Ask) string {
-	if t := Preview(nowScrub(a.Task)); strings.TrimSpace(t) != "" {
-		return "A question waits for you about " + t
-	}
-	return "A question waits for you from " + Preview(a.From)
-}
-
-// chatQuestionLine is text with "← open" at its end in w cells, on as many rows
-// as it needs, and the time at when it fits.
-func (m *Model) chatQuestionLine(text string, at time.Time, w int) []Line {
-	open := Line{{Text: "  "}, {Text: GlyphArrowL + " open", Role: RoleAccent, Bold: true}}
-	out := wrapPlain(text, w, RoleText, false)
-	if n := len(out) - 1; n < 0 || out[n].Width()+open.Width() > w {
-		out = append(out, open[1:])
-	} else {
-		out[n] = append(slices.Clone(out[n]), open...)
-	}
-	if at.IsZero() {
-		return out
-	}
-	if n, right := len(out)-1, m.chatRight("", at, false); right.Width() > 0 && out[n].Width()+right.Width()+1 <= w {
-		out[n] = rowRight(out[n], right, w)
-	}
-	return out
-}
-
-// openQuestion opens question q from the chat beside the page in its window,
-// its card selected when one holds it, no option chosen. It answers nothing.
-func (m *Model) openQuestion(q chatQuestion) tea.Cmd {
-	a, ok := findAsk(m.snap.asks, q.askID)
-	if !ok {
-		return nil
-	}
-	m.chatBlur()
-	m.closeReader()
-	if bus.PromoteQuestion(q.qid) {
-		return m.promoteFromAsk(a, q.qid)
-	}
-	m.focusTab(PanelNow)
-	m.refresh()
-	key := ""
-	for _, c := range m.inboxOpen() { // none for a question that is part of another entry: a plan draft's
-		if c.askID == a.ID {
-			key = c.row.Key
-			m.selectCardKey(key)
-			break
-		}
-	}
-	cmd, _ := m.pushAskWindow(key, a.ID, "")
-	return cmd
 }
 
 // chatHide is where the person hid a thread's older messages: the newest id
@@ -386,7 +331,7 @@ func (m *Model) hideOlder() {
 			}
 			note(e.at)
 		}
-		for _, x := range m.chatMarks(ch, nil, max(1, ch.rowsW)) {
+		for _, x := range m.chatMarks(ch, max(1, ch.rowsW)) {
 			note(x.at)
 		}
 		if h == (chatHide{}) {
@@ -408,9 +353,8 @@ func (m *Model) hideOlder() {
 // chatHidden is where ch's older messages are hidden; the zero value hides none.
 func (m *Model) chatHidden(ch *chatView) chatHide { return m.cache_().ChatHidden[ch.agent] }
 
-// hiddenRows are the rows in place of what is hidden, n messages of it, and of the
-// hidden questions still open.
-func (m *Model) hiddenRows(n int, open []bus.Ask, w int) (out, question []Line) {
+// hiddenRows are the rows in place of what is hidden, n messages of it.
+func hiddenRows(n int, w int) []Line {
 	what := fmt.Sprintf("%d older messages", n)
 	switch n {
 	case 0: // answers and cleared cards alone
@@ -418,16 +362,5 @@ func (m *Model) hiddenRows(n int, open []bus.Ask, w int) (out, question []Line) 
 	case 1:
 		what = "1 older message"
 	}
-	out = wrapPlain(what+" hidden "+GlyphNone+" /hide-older shows them", w, RoleMuted, false)
-	if len(open) == 0 {
-		return out, nil
-	}
-	text := "One question still waits for you"
-	if len(open) > 1 {
-		text = fmt.Sprintf("%d questions still wait for you", len(open))
-	}
-	if m.chatWide() {
-		return out, m.chatQuestionLine(text, time.Time{}, w)
-	}
-	return out, wrapPlain(text, w, RoleText, false)
+	return wrapPlain(what+" hidden "+GlyphNone+" /hide-older shows them", w, RoleMuted, false)
 }

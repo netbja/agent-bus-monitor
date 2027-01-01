@@ -1,10 +1,11 @@
- agent-bus-monitor  ◆4  ✉ 2  ♙ Charlie  pilot master        
+ agent-bus-monitor  ◆4  ✉ 2  ♙ Charlie  pilot master      › 
  ● 2  ? 1  – 1      claude 5h 62%   grok 5h 100% back 15:44 
 ╭──────────────────────────────────────────────────────────╮
-│  Chat   @coder  │  ctx 85%                   Directive ▼ │
-│ ─ Messages ───────────────────────────────────────────── │
-│ ? sender not verified: a bus name is not bound to who w… │
-│                                                          │
+│  Chat   @coder  │  ctx 85%                 Directive ▼ ✕ │
+│ ──────────────────────────────────────────────────────── │
+│                     Mon 10-26 14:50                      │
+│   charlie? not sent from this busmon                     │
+│   review lot 1                                           │
 ╭──────────────────────────────────────────────────────────╮
 │ cmd/                                                     ▲
 │ cmd/busmon/compose.go                                    ┃
@@ -14,7 +15,6 @@
 │ ┃ ❯ Please read @c                                     │ │
 │ ┃                                                      │ │
 │ ╰──────────────────────────────────────────────────────╯ │
-│  ● ● ● coder · working · 2m                              │
 │ ↑↓ choose   Enter insert   Tab open folder               │
 │ Esc keep text                                    6 files │
 ╰──────────────────────────────────────────────────────────╯

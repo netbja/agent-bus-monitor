@@ -117,8 +117,8 @@ func TestStuckNotifyIsNotAPrompt(t *testing.T) {
 	}
 }
 
-// prompt-notify's suppressions hold for stuck: a declared blocked or
-// waiting, an open ask, a swap, another process; and a screen with no hash
+// prompt-notify's suppressions hold for stuck: a declared blocked,
+// an open ask, a swap, another process; and a screen with no hash
 // (not settled, or a client agentbus does not read) is never stuck.
 func TestStuckNotifySuppressions(t *testing.T) {
 	b, r := dialRun(t)
@@ -134,7 +134,7 @@ func TestStuckNotifySuppressions(t *testing.T) {
 	l := stuckLoop(t, b, "stuck-supp-holder", desk)
 	snaps := map[string]bus.AgentSnapshot{}
 	for name, s := range map[string]bus.AgentSnapshot{
-		"blocker": {State: "blocked"}, "waiter": {State: "waiting"}, "asker": {State: "idle"},
+		"blocker": {State: "blocked"}, "asker": {State: "waiting"},
 		"swapped": {State: "working"}, "replaced": {State: "working", PID: 11}, "nohash": {State: "idle"},
 	} {
 		if s.PID == 0 {

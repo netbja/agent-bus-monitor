@@ -101,6 +101,7 @@ func (m *Model) markUnreadID(id string) {
 		return
 	}
 	delete(m.feed.unread.read, id)
+	m.dropRead(id)
 	c := m.cache_()
 	c.Read = slices.DeleteFunc(slices.Clone(c.Read), func(r string) bool { return r == id })
 	m.sig.readDirty = true

@@ -380,7 +380,9 @@ func Run(ctx context.Context, b *bus.Bus, rt Runtime, cfg Config) error {
 
 	var backoff time.Duration
 	for {
+		l.pausedPass = false
 		err := l.reconcile(inner)
+		l.passed.Store(!l.pausedPass)
 		switch {
 		case lost.Load(), errors.Is(err, bus.ErrNotHolder), errors.Is(err, ErrLeaseLost):
 			return ErrLeaseLost
@@ -451,6 +453,11 @@ type loop struct {
 	mem       memState                         // the memory episodes' clocks (memory.go)
 	bgTasksAt time.Time                        // the last hook records' pass (local clock: a throttle, bgtaskspass.go)
 
+	// passed: a pass that no pause stopped has ended, well or not, since the start or
+	// the last pause: each role that it starts has its record.
+	passed     atomic.Bool
+	pausedPass bool // the pass in hand was stopped by a pause; the loop's own
+
 	ap   autoPopState   // the auto-pop's team, starts in flight and next tries (autopop.go)
 	apMu sync.Mutex     // guards ap.running and ap.next: a start runs beside the loop
 	pw   parkWakeState  // the parked agents being relaunched, and their next tries (park.go)
@@ -514,6 +521,7 @@ func (l *loop) reconcile(ctx context.Context) error {
 		l.logError("", "login", err)
 	}
 	if paused, err := l.paused(ctx); err != nil || paused {
+		l.pausedPass = paused
 		if err == nil { // paused: neither pass skips anything, so no episode goes on
 			err = l.bgEndEpisodes(ctx, "auto-clear", "pop-retire")
 		}

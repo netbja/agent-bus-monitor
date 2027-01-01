@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // chat-ui-v2-plan slice C4 (chat-busmon-ui_v2 T§8, T§9): the composer and
@@ -22,11 +23,10 @@ func chatRows(m Model, y0, y1 int) []string {
 	return out
 }
 
-// chatFoot is the chat's footer rows: under the composer's box and the
-// agent's status, above the frame's bottom border.
+// chatFoot is the chat's footer rows: under the composer's box, above the frame's bottom border.
 func chatFoot(m Model) []string {
 	f, in := m.composeRects()
-	return chatRows(m, in.Y+in.H+2, f.Y+f.H-1)
+	return chatRows(m, in.Y+in.H+1, f.Y+f.H-1)
 }
 
 // T§8: the input sits in a box, a mint bar on its left while it has the
@@ -36,7 +36,7 @@ func TestChatComposerBox(t *testing.T) {
 	m := openChat(t, chatShell(t, 120, 35, &fakeWriter{}, t.TempDir()), "coder")
 	f, in := m.composeRects()
 	box := chatRows(m, in.Y-1, in.Y+in.H+1)
-	if top, bot := strings.TrimSpace(box[0]), strings.TrimSpace(box[len(box)-1]); !strings.HasPrefix(top, "╭▸ WRITE ─") || !strings.HasSuffix(top, "─╮") || !strings.HasPrefix(bot, "╰─") || !strings.HasSuffix(bot, "─╯") {
+	if top, bot := strings.TrimSpace(box[0]), strings.TrimSpace(box[len(box)-1]); !strings.HasPrefix(top, "╭─ Write ─") || !strings.HasSuffix(top, "─╮") || !strings.HasPrefix(bot, "╰─") || !strings.HasSuffix(bot, "─╯") {
 		t.Fatalf("no box around the input:\n%s", strings.Join(box, "\n"))
 	}
 	first := strings.TrimSpace(box[1])
@@ -105,12 +105,12 @@ func TestChatComposerGrowsFromTwoToSixLines(t *testing.T) {
 }
 
 // T§9: one footer, the keys bold in the accent colour, their words muted:
-// send and new line as input.enter_sends has them, Ctrl+A agent, Tab focus, Esc draft, the
+// send and new line as input.enter_sends has them, Ctrl+A agent, Tab focus, Esc page (over the page Esc close), Esc Esc close, the
 // context key as compose.context_key names it, Ctrl+N mode (the binding
 // table's order). Narrower than it needs, it takes a second row; no hint is
 // cut.
 func TestChatFooter(t *testing.T) {
-	want := []string{"Ctrl+S send", "Enter new line", "Ctrl+A agent", "Tab focus", "Esc draft", "Ctrl+O context", "Ctrl+N mode"}
+	want := []string{"Ctrl+S send", "Enter new line", "Tab messages", "Esc page", "Esc Esc close"}
 	m := openChat(t, chatShell(t, 260, 60, &fakeWriter{}, t.TempDir()), "coder")
 	foot := chatFoot(m)
 	if len(foot) != 1 {
@@ -126,53 +126,43 @@ func TestChatFooter(t *testing.T) {
 	}
 	f, in := m.composeRects()
 	g := m.grid()
-	y := in.Y + in.H + 2
-	x := f.X + 1 + len([]rune(foot[0][:strings.Index(foot[0], "Tab focus")]))
+	y := in.Y + in.H + 1
+	x := f.X + 1 + len([]rune(foot[0][:strings.Index(foot[0], "Tab messages")]))
 	if k, w := g.at(x, y).st, g.at(x+4, y).st; k.Role != RoleAccent || !k.Bold || w.Role != RoleMuted || w.Bold {
 		t.Errorf("Tab: key %+v, word %+v", k, w)
 	}
-	// 120x35: the pane is 72 wide; two rows, every hint whole.
+	// 120x35: the pane is 72 wide; one row, every hint whole.
 	m = openChat(t, chatShell(t, 120, 35, &fakeWriter{}, t.TempDir()), "coder")
 	foot = chatFoot(m)
 	all := strings.Join(foot, "\n")
-	if len(foot) != 2 || strings.Contains(all, "…") {
+	if len(foot) != 1 || strings.Contains(all, "…") {
 		t.Fatalf("at 120 columns: %q", foot)
 	}
-	for _, h := range want {
+	for _, h := range []string{"Ctrl+S send", "Enter new line", "Tab messages", "Esc close"} { // over the page one Esc closes
 		if !strings.Contains(all, h) {
 			t.Errorf("%q missing at 120 columns: %q", h, foot)
 		}
 	}
-	// The settings: Enter sends, the chip on Ctrl+G.
+	for _, h := range []string{"Ctrl+A", "Ctrl+O", "Ctrl+N", "Ctrl+R", "decide"} { // in F1; ↓ only while something waits
+		if strings.Contains(all, h) {
+			t.Errorf("%q is in the footer: %q", h, foot)
+		}
+	}
+	m = withAsks(t, m, chatAsk("a1", "coder", time.Now(), "which one?"))
+	all = strings.Join(chatFoot(m), "\n")
+	if !strings.Contains(all, GlyphDownArrow+" decide") || !strings.Contains(all, "Esc fold") {
+		t.Errorf("a question waits: %q", all)
+	}
+	// The setting: Enter sends.
 	m = chatShell(t, 220, 60, &fakeWriter{}, t.TempDir())
 	m.cfg.settings.EnterSends = true // as loadBusmonSettings read them
 	setEnterSends(true)
-	setContextKey("ctrl+g")
-	t.Cleanup(func() { setEnterSends(false); setContextKey("ctrl+o") })
-	foot = chatFoot(openChat(t, m, "coder"))
-	for _, h := range []string{"Enter send", "Alt+Enter new line", "Ctrl+G context"} {
-		if !strings.Contains(foot[0], h) {
-			t.Errorf("%q missing with enter_sends on and ctrl+g: %q", h, foot[0])
+	t.Cleanup(func() { setEnterSends(false) })
+	all = strings.Join(chatFoot(openChat(t, m, "coder")), "\n")
+	for _, h := range []string{"Enter send", "Alt+Enter new line"} {
+		if !strings.Contains(all, h) {
+			t.Errorf("%q missing with enter_sends on: %q", h, all)
 		}
-	}
-}
-
-// T§9: a click on a hint of the footer's second row does its key: Ctrl+N
-// there turns the mode.
-func TestChatFooterSecondRowClick(t *testing.T) {
-	m := openChat(t, chatShell(t, 120, 35, &fakeWriter{}, t.TempDir()), "coder")
-	foot := chatFoot(m)
-	f, in := m.composeRects()
-	if len(foot) != 2 {
-		t.Fatalf("at 120 columns the footer is two rows: %q", foot)
-	}
-	i := strings.Index(foot[1], "Ctrl+N mode")
-	if i < 0 {
-		t.Fatalf("Ctrl+N mode not on the second row: %q", foot)
-	}
-	m.composeClick(f.X+1+len([]rune(foot[1][:i]))+1, in.Y+in.H+3)
-	if c := m.ui.compose; c == nil || c.mode != composeModes[1] {
-		t.Fatalf("a click on Ctrl+N mode: %+v", c)
 	}
 }
 
@@ -218,7 +208,7 @@ func TestChatComposerGoldens(t *testing.T) {
 // every hint whole, and a click on a hint of its last row still does its
 // key.
 func TestChatFooterKeepsEveryHintOnANarrowScreen(t *testing.T) {
-	want := []string{"Ctrl+S send", "Enter new line", "Ctrl+A agent", "Tab focus", "Esc draft", "Ctrl+O context", "Ctrl+N mode"}
+	want := []string{"Ctrl+S send", "Enter new line", "Tab messages", "Esc close"}
 	for _, sz := range [][2]int{{40, 24}, {60, 20}, {80, 24}} {
 		m := openChat(t, chatShell(t, sz[0], sz[1], &fakeWriter{}, t.TempDir()), "coder")
 		foot := chatFoot(m)
@@ -233,13 +223,13 @@ func TestChatFooterKeepsEveryHintOnANarrowScreen(t *testing.T) {
 		}
 		f, in := m.composeRects()
 		last := len(foot) - 1
-		i := strings.Index(foot[last], "Ctrl+N mode")
+		i := strings.Index(foot[last], "Esc close")
 		if i < 0 {
-			t.Fatalf("40x24: Ctrl+N mode not on the last row %q", foot)
+			t.Fatalf("40x24: Esc close not on the last row %q", foot)
 		}
-		m.composeClick(f.X+1+len([]rune(foot[last][:i]))+1, in.Y+in.H+2+last)
-		if c := m.ui.compose; c == nil || c.mode != composeModes[1] {
-			t.Fatalf("40x24: a click on Ctrl+N mode on the footer's last row: %+v", c)
+		m.composeClick(f.X+1+len([]rune(foot[last][:i]))+1, in.Y+in.H+1+last)
+		if c := m.ui.compose; c != nil {
+			t.Fatalf("40x24: a click on Esc close on the footer's last row: %+v", c)
 		}
 	}
 }

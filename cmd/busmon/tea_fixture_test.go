@@ -56,7 +56,7 @@ func shellFixture(now time.Time) snapshot {
 				ctxFill: &bus.ContextFill{Pct: 85, Session: "s-coder", ObservedAt: ms(2 * time.Minute), At: ms(0), Alert: &fixtureAlert}, gates: map[string]string{"pr-122": "charlie|look at b1"},
 				wake: &bus.WakeRecord{State: "deferred"}},
 			"foureyes": {state: "waiting", message: "need a decision on the width rule", stateAt: ago(6 * time.Minute), lastSeen: ago(6 * time.Minute),
-				registered: true, wake: &bus.WakeRecord{Escalated: "true"},
+				obsPrompt: true, obsState: "blocked", obsOwnPID: true, obsAt: ago(5 * time.Second), obsSince: ago(6 * time.Minute), judgedAt: now, registered: true, wake: &bus.WakeRecord{Escalated: "true"},
 				helper: &bus.HelperRecord{State: bus.HelperOn, Memory: bus.HelperMemorySoft, At: ms(2 * time.Minute)}},
 			"ui-grok": {state: "idle", message: "reviewed", stateAt: ago(3 * time.Minute), lastSeen: ago(3 * time.Minute), registered: true,
 				provider: "xai", held: true, swapping: true, obsAt: ago(5 * time.Second), clientUpdate: &bus.ClientUpdate{Client: "grok", Installed: "1.1"}},
@@ -174,4 +174,12 @@ func typeText(t testing.TB, m Model, s string) Model {
 		m = keys(t, m, r)
 	}
 	return m
+}
+
+// atPrompt is a stopped at its client's prompt since since, seen by the
+// dispatcher as of now: what waits for the person in its terminal. A declared
+// wait alone does not (false-waiting).
+func atPrompt(a *agentState, since, now time.Time) *agentState {
+	a.obsPrompt, a.obsState, a.obsOwnPID, a.obsAt, a.obsSince, a.judgedAt = true, "blocked", true, now, since, now
+	return a
 }

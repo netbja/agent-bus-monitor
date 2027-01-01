@@ -504,7 +504,7 @@ func (m Model) drawAtPopup(g *grid) {
 		if p.top+i == p.sel {
 			seg.Role, seg.Pill = RoleAccent, true
 		}
-		drawLine(g, rr.X, rr.Y+i, rr.W, Line{seg}, false)
+		drawLine(g, rr.X, rr.Y+i, rr.W, FillLine(Line{seg}, rr.W), false)
 	}
 }
 

@@ -41,14 +41,14 @@ func TestChatHeaderIsOneRowWithAgentClientCtxAndMode(t *testing.T) {
 	if strings.Count(header, glyphVertical) != 2 {
 		t.Errorf("header %q: want two separators between three groups", header)
 	}
-	if !strings.HasSuffix(header, "Directive "+GlyphDown) {
+	if !strings.HasSuffix(header, "Directive "+GlyphDown+" "+GlyphRemove) {
 		t.Errorf("header %q: the mode is not right-aligned", header)
 	}
 	if strings.Contains(top, "@coder") || strings.Contains(top, "directive") || strings.Contains(top, "Chat") {
 		t.Errorf("the frame's top %q repeats the header", top)
 	}
-	if rest, ok := strings.CutPrefix(rule, glyphHorizontal+" Messages "); !ok || rest == "" || strings.Trim(rest, glyphHorizontal) != "" {
-		t.Errorf("the row under the header %q is not a thin rule with the messages' title", rule)
+	if rule == "" || strings.Trim(rule, glyphHorizontal) != "" {
+		t.Errorf("the row under the header %q is not a thin rule", rule)
 	}
 	for _, l := range paneText(m) {
 		if strings.Contains(l, "to: ") {
@@ -78,7 +78,7 @@ func TestChatHeaderModeFollowsCtrlN(t *testing.T) {
 	m := openChat(t, chatShell(t, 150, 45, &fakeWriter{}, t.TempDir()), "coder")
 	m = keys(t, m, kCtrlN)
 	_, header, _ := chatHeadRows(m)
-	if !strings.HasSuffix(header, "Question "+GlyphDown) {
+	if !strings.HasSuffix(header, "Question "+GlyphDown+" "+GlyphRemove) {
 		t.Fatalf("header %q after Ctrl+N: want the question mode, right-aligned", header)
 	}
 }
@@ -138,7 +138,7 @@ func TestChatHeaderKeepsTheModeOnANarrowPane(t *testing.T) {
 		m.snap.agents["coder"].ctxFill = freshFill(54)
 		m = openChat(t, m, "coder")
 		_, header, _ := chatHeadRows(m)
-		if !strings.HasSuffix(header, "Directive "+GlyphDown) || !strings.HasPrefix(header, "Chat") || !strings.Contains(header, "@") {
+		if !strings.HasSuffix(header, "Directive "+GlyphDown+" "+GlyphRemove) || !strings.HasPrefix(header, "Chat") || !strings.Contains(header, "@") {
 			t.Errorf("%d columns at chat.width 40: header %q lost the badge, the agent or the mode", w, header)
 		}
 		if strings.Contains(header, "ctx") && !strings.Contains(header, "Claude") {

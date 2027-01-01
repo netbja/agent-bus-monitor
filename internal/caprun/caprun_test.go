@@ -218,7 +218,7 @@ func TestRunOutsideAHolderUsesSystemdRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "--user\n--scope\n--quiet\n--collect\n-p\nMemoryMax=8G\n-p\nMemorySwapMax=0\n-p\nRuntimeMaxSec=1800\n-p\nCPUQuota=200%\n--\nsh\n-c\nulimit -v; cat /proc/self/oom_score_adj\n"
+	want := "--user\n--scope\n--quiet\n--collect\n-p\nCPUWeight=30\n-p\nMemoryMax=8G\n-p\nMemorySwapMax=0\n-p\nRuntimeMaxSec=1800\n-p\nCPUQuota=200%\n--\nsh\n-c\nulimit -v; cat /proc/self/oom_score_adj\n"
 	if string(b) != want {
 		t.Fatalf("systemd-run argv:\n%s\nwant:\n%s", b, want)
 	}
@@ -228,7 +228,7 @@ func TestRunOutsideAHolderUsesSystemdRun(t *testing.T) {
 	// No limit given: no property for it.
 	d, _, _ = deps(t, "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-x.scope\n")
 	Run(context.Background(), Limits{}, []string{"true"}, d)
-	if b, _ := os.ReadFile(rec); string(b) != "--user\n--scope\n--quiet\n--collect\n--\ntrue\n" {
+	if b, _ := os.ReadFile(rec); string(b) != "--user\n--scope\n--quiet\n--collect\n-p\nCPUWeight=30\n--\ntrue\n" {
 		t.Fatalf("argv without limits:\n%s", b)
 	}
 	// Under a holder: never systemd-run.
@@ -295,6 +295,74 @@ func TestRunRlimitNeverTripsTheHelper(t *testing.T) {
 		code := Run(context.Background(), Limits{Mem: 64 << 20, MemText: "64M"}, []string{"sh", "-c", "ulimit -v"}, d)
 		if code != 0 || errw.Len() != 0 || strings.TrimSpace(out.String()) != strconv.Itoa(64<<10) {
 			t.Fatalf("run %d: exit %d, out %q, stderr %q", i, code, out, errw)
+		}
+	}
+}
+
+// Under RLIMIT_AS an automatic cap is Soft's, and a flag lowered to the
+// automatic value is said with the cap in force, not the one computed.
+func TestRunSoftMemory(t *testing.T) {
+	for _, c := range []struct {
+		l       Limits
+		ulimit  string
+		message string
+	}{
+		{Limits{Mem: 1 << 30, MemText: "1G", Soft: 8 << 30}, "8388608", ""},
+		{Limits{Mem: 1 << 30, MemText: "1G", Soft: 4 << 30, Asked: 4 << 30, AskedText: "4G"}, "4194304", ""}, // what was asked applies
+		{Limits{Mem: 1 << 30, MemText: "1G", Soft: 8 << 30, Asked: 16 << 30, AskedText: "16G"}, "8388608", "agentbus run: --mem 16G lowered to 8G (auto on this machine)\n"},
+	} {
+		d, out, errw := deps(t, inHolder)
+		if code := Run(context.Background(), c.l, []string{"sh", "-c", "ulimit -v"}, d); code != 0 ||
+			strings.TrimSpace(out.String()) != c.ulimit || errw.String() != c.message {
+			t.Errorf("%+v: exit %d, ulimit %q, stderr %q", c.l, code, out, errw)
+		}
+	}
+}
+
+// The command inherits Hold, the same open file.
+func TestRunHoldsAFile(t *testing.T) {
+	f, err := os.Create(filepath.Join(t.TempDir(), "lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	for _, l := range []Limits{{}, {Mem: 1 << 30, MemText: "1G"}} { // execed directly, and by the shell that sets the limit
+		d, out, errw := deps(t, inHolder)
+		d.Hold = f
+		if code := Run(context.Background(), l, []string{"readlink", "/proc/self/fd/3"}, d); code != 0 || strings.TrimSpace(out.String()) != f.Name() {
+			t.Errorf("%+v: exit %d, fd 3 is %q (%s)", l, code, out, errw)
+		}
+	}
+}
+
+// With no cgroup to weigh it, the command is nice 10, also through the shell
+// that sets RLIMIT_AS; under systemd-run its scope has a weight instead, and
+// a run in an outer run's cgroup shares that one's.
+func TestRunIsNiceWithoutACgroup(t *testing.T) {
+	if n := parentNice(t); n != "0" {
+		t.Skip("this test itself runs at niceness " + n)
+	}
+	bin := t.TempDir()
+	script := "#!/bin/sh\nwhile [ \"$1\" != -- ]; do shift; done; shift\nexec \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "systemd-run"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	const user = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/"
+	for _, c := range []struct {
+		cgroup string
+		l      Limits
+		want   string
+	}{
+		{inHolder, Limits{}, "10"},
+		{inHolder, Limits{Mem: 1 << 30, MemText: "1G"}, "10"},
+		{"", Limits{}, "10"}, // macOS
+		{user + "app-x.scope\n", Limits{}, "0"},
+		{user + "agentbus-demo-v1-coder-t1.scope/cmd-7\n", Limits{}, "0"},
+	} {
+		d, out, errw := deps(t, c.cgroup)
+		if code := Run(context.Background(), c.l, []string{"nice"}, d); code != 0 || strings.TrimSpace(out.String()) != c.want {
+			t.Errorf("%q %+v: exit %d, nice %q, want %s (%s)", c.cgroup, c.l, code, out, c.want, errw)
 		}
 	}
 }

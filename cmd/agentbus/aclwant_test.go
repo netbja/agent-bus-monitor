@@ -13,6 +13,7 @@ import (
 
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/rolecfg"
+	"github.com/netbja/agent-bus-monitor/setup"
 )
 
 // wantHome is an ACL-on home naming reviewer-codex, with project demo's
@@ -45,11 +46,11 @@ func TestACLWant(t *testing.T) {
 	if code := runACLCmd(context.Background(), []string{"want", "--json"}, d, &out, &errw); code != 0 {
 		t.Fatalf("exit %d: %s", code, errw.String())
 	}
-	var got aclWantOut
+	var got setup.ACLWantOut
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
 		t.Fatalf("%v: %s", err, out.String())
 	}
-	byName := map[string]aclWantUser{}
+	byName := map[string]setup.ACLWantUser{}
 	var names []string
 	for _, u := range got.Users {
 		byName[u.Name] = u

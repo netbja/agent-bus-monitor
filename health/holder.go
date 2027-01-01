@@ -21,7 +21,7 @@ type HolderBuild struct {
 	Unit     bool          // its unit (or launchd job) is installed
 	Active   bool          // the manager runs it, or is starting it
 	Answers  bool          // its socket answers
-	Terms    int           // its terminals, when it answers
+	Terms    int           // its live terminals, when it answers
 	Since    time.Duration // how long its socket has existed, when it answers
 	Started  time.Time     // its socket's modification time, when it answers: the holder's start (an episode of §6.2)
 	Binary   bool          // its binary copy is on disk

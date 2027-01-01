@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/health"
 	"github.com/netbja/agent-bus-monitor/internal/files"
 	"github.com/netbja/agent-bus-monitor/setup"
 )
@@ -38,16 +39,26 @@ type AgentFact struct {
 // MissionFact is a conductor's mission as the quiet test reads it.
 type MissionFact struct{ Change, ID, State string }
 
+// StartFact is the dispatcher's start of a role under way: its auto-pop record
+// says started, at that time.
+type StartFact struct {
+	Role string
+	At   time.Time
+}
+
 // Judged is what a project's broker said, read at its Redis TIME.
 type Judged struct {
 	Now      time.Time
 	Agents   []AgentFact
 	Missions []MissionFact
+	Starts   []StartFact
 }
 
 // InWork is why a project is in work (§4.3 step 4), "" when it is quiet: an
-// agent working, an agent's status changed less than RecentChange ago, or a
-// mission checking or integrating (the conductor at work).
+// agent working, an agent's status changed less than RecentChange ago, a
+// mission checking or integrating (the conductor at work), or a role that the
+// dispatcher is starting: no agent shows it before its proof, and a dispatcher
+// stopped then counts a good start as a failed one.
 func InWork(j Judged) string {
 	agents := slices.Clone(j.Agents)
 	sort.Slice(agents, func(a, b int) bool { return agents[a].Name < agents[b].Name })
@@ -64,6 +75,13 @@ func InWork(j Judged) string {
 	for _, m := range j.Missions {
 		if m.State == "checking" || m.State == "integrating" {
 			return "mission " + m.Change + "/" + m.ID + " is " + m.State
+		}
+	}
+	starts := slices.Clone(j.Starts)
+	sort.Slice(starts, func(a, b int) bool { return starts[a].Role < starts[b].Role })
+	for _, s := range starts {
+		if j.Now.Sub(s.At) < health.PopStartGrace {
+			return "the dispatcher is starting " + s.Role
 		}
 	}
 	return ""
@@ -120,6 +138,9 @@ type AutoState struct {
 	// Drains are the drain asks an install opened, by project
 	// (quiet-update-drain §5.1); a newer install replaces them all.
 	Drains map[string]DrainRecord `json:"drains,omitempty"`
+	// Services are those left on another build than the installed one, by
+	// project and kind (services.go).
+	Services map[string]map[string]ServiceHold `json:"services,omitempty"`
 }
 
 // AutoPass is when the last pass finished and its result: installed,
@@ -471,20 +492,13 @@ func InstallPass(ctx context.Context, d Deps) int {
 				Projects: actProjects("", running)})
 		}
 	}
-	// Judged again right before a project's first restart: staging takes
-	// minutes. A project that cannot be read is in work (it fails closed).
-	recheck := func(ctx context.Context, p string) string {
-		j, err := d.Judge(ctx, p)
-		if err != nil {
-			return "cannot be read: " + err.Error()
-		}
-		return InWork(j)
-	}
+	// recheck judges again right before a project's first restart: staging takes
+	// minutes.
 	id := NewID(d.Now(), d.Version, rel.Tag)
 	changed := skillsChanged(ctx, rel)
 	out := &installOut{}
 	result, code := d.install(ctx, installSpec{rel: rel, tree: d.treeFor(rel.Tag), id: id, mine: mine,
-		changed: changed, kind: HistoryAuto, recheck: recheck, acted: acted, out: out, gate: d.aclGate(rel.Tag)})
+		changed: changed, kind: HistoryAuto, recheck: d.inWork, acted: acted, out: out, gate: d.aclGate(rel.Tag)})
 	why = out.why
 	switch {
 	case result == "skipped":

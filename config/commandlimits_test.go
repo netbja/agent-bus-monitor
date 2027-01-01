@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// Cap C's defaults (agent-resource-limits §6, §8; the person's Q4: 8G, 30m,
-// no CPU cap): the person's alone, per host, from config.toml only, since an
+// Cap C's defaults (agent-resource-limits §6, §8; the person's Q4: 30m, no
+// CPU cap; memory and slots follow the machine, remote-nodes §3.1): the person's alone, per host, from config.toml only, since an
 // agent cannot raise its own cap. "off" for no memory limit, "0" for no time
 // limit, 0 for no CPU cap.
 func TestCommandLimitKeys(t *testing.T) {
@@ -18,7 +18,9 @@ func TestCommandLimitKeys(t *testing.T) {
 		good []any
 		bad  []any
 	}{
-		{"limits.command_memory", String, "8G", []any{"off", "4G", "512M"}, []any{"", "70%", "0", "4GB", int64(4)}},
+		{"limits.command_memory", String, "auto", []any{"auto", "off", "4G", "512M"}, []any{"", "70%", "0", "4GB", int64(4)}},
+		{"limits.command_slots", String, "auto", []any{"auto", "off", int64(1), int64(300), "12"}, []any{"", int64(0), int64(-1), "0", "-2", "03", "1.5", "many", true}},
+		{"limits.command_wait", Duration, 10 * time.Minute, []any{"5m", "0"}, []any{"-1m", "x", int64(5)}},
 		{"limits.command_time", Duration, 30 * time.Minute, []any{"5m", "0"}, []any{"-1m", "x", int64(5)}},
 		{"limits.command_cpu", Int, 0, []any{int64(0), int64(200)}, []any{int64(-1), "200%"}},
 	} {

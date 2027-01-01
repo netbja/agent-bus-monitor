@@ -6,7 +6,7 @@
   sender of the oldest unread entry, scrolled to it; again, the next one, and the oldest after the
   last; with none, a flash says `nothing unread`. An entry no chat shows (a dispatcher's notice, an
   agent with no status, one older than the thread) opens its page. A plain message is read when the
-  open chat on master shows it, or when the envelope goes to it in any agent's chat; a report once it
-  is unfolded or its page opened; `c` and `master N new` leave a report unread. The envelope never
+  open chat on master shows it, or when the envelope goes to it in any agent's chat; a report once you
+  act in the chat after its end was shown there (`chat-simple-2`), it is unfolded or its page opened; `c` and `master N new` leave a report unread. The envelope never
   sets Activity's filter: while one is on, Activity's title shows `filter: <text>  ×` and a click
   on it clears it, as Esc does. `is:unread` typed after `f` still lists the unread lines.

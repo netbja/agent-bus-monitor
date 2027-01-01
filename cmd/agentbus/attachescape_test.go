@@ -23,9 +23,15 @@ func TestKeyLabel(t *testing.T) {
 // and coder's terminal found as attach finds it.
 func attachWorld(t *testing.T) (*holder.Client, string, holder.TermInfo) {
 	t.Helper()
+	return attachWorldOf(t, "exec cat")
+}
+
+// attachWorldOf is attachWorld with coder running script.
+func attachWorldOf(t *testing.T, script string) (*holder.Client, string, holder.TermInfo) {
+	t.Helper()
 	w := newHolderWorld(t)
 	dir := w.client(t, "cat")
-	writeExe(t, dir+"/fake-client", "#!/bin/sh\nexec cat\n")
+	writeExe(t, dir+"/fake-client", "#!/bin/sh\n"+script+"\n")
 	w.writeEnv(t, map[string]string{"PATH": "/usr/bin:/bin:" + dir, service.HolderRepoEnv: w.repo})
 	cl := w.start(t, w.tmp)
 	if _, err := cl.Call(holder.Start{Role: "coder"}); err != nil {

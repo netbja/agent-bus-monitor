@@ -53,21 +53,20 @@ func TestNotifyEventsFromFacts(t *testing.T) {
 		},
 		Observed: map[string]bus.Observation{
 			"sentinel": {State: "blocked", PID: 42, Since: nfMS(-5 * time.Minute), At: nfMS(0)},
-			"docs":     {State: "blocked", PID: 43, Since: nfMS(-5 * time.Minute), At: nfMS(0)}, // declares waiting: not a prompt
+			"docs":     {State: "blocked", PID: 43, Since: nfMS(-5 * time.Minute), At: nfMS(0)}, // declares waiting: a prompt all the same
 		},
 		PromptGrace: 30 * time.Second,
 	}
 	got := eventsByKey(notifyEvents(f, map[string]time.Time{"plan-view-2": nfNow.Add(-3 * time.Minute)}, nfNow))
 	want := []string{
 		"decision|ask:1793-0",
-		"decision|wait:coder|" + itoa64(nfMS(-10*time.Minute)),
-		"decision|wait:docs|" + itoa64(nfMS(-time.Hour)),
 		"decision|plan:plan-view-2",
 		"stall|" + itoa64(nfMS(-20*time.Minute)),
 		"fail|disk|" + itoa64(nfMS(-time.Hour)),
 		"for-you|backup|" + itoa64(nfMS(-time.Hour)),
 		"blocked|1793710000000-0",
 		"prompt|sentinel|42:" + itoa64(nfMS(-5*time.Minute)),
+		"prompt|docs|43:" + itoa64(nfMS(-5*time.Minute)),
 	}
 	for _, k := range want {
 		if _, ok := got[k]; !ok {
@@ -89,9 +88,6 @@ func TestNotifyEventsFromFacts(t *testing.T) {
 	}
 	if !strings.Contains(a.Line, "master") || !strings.Contains(a.Line, "2 questions") {
 		t.Errorf("ask line %q", a.Line)
-	}
-	if w := got["decision|wait:coder|"+itoa64(nfMS(-10*time.Minute))]; strings.Contains(w.Line, "pick a name") || w.Detail != "pick a name" {
-		t.Errorf("wait event %+v", w)
 	}
 	if p := got["decision|plan:plan-view-2"]; !p.At.Equal(nfNow.Add(-3*time.Minute)) || strings.Contains(p.Line, "Merge it") {
 		t.Errorf("plan event %+v", p)

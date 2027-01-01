@@ -325,7 +325,7 @@
     },
     {
       "id": "auto-pop-3-busmon",
-      "title": "auto-pop step 3: pop-waiting health, the pop row and its hold in busmon",
+      "title": "auto-pop step 3: the pop row and its hold in busmon (pop-waiting is built by undelivered-role R2)",
       "owner": "coder",
       "group": "agents",
       "after": [

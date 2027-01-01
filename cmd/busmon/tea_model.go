@@ -137,6 +137,7 @@ type uiState struct {
 	agentsView     agentsView // the agents' strip: one line, at work or all, remembered in the local file (agents_view.go)
 	agentsMore     bool      // X: the rows' five other columns, while busmon runs
 	agentOpen      string    // the agent opened under its row, "" none
+	agentHeld      bool      // its lines stay until what runs is done (holdAgentOpen)
 	now            nowUI     // the Now tab's drawer, folds, Done and filter (busmon-three-tabs §4)
 	planDone       bool      // d on the Plan tab: DONE shown (views-redesign §4)
 	planDraft      bool      // D on the Plan tab: the draft over the active plan shown (onboarding §12.2)
@@ -161,8 +162,10 @@ type uiState struct {
 	heldDrafts     []composeDraft          // a second draft to a recipient whose slot is taken, opening once that slot is spent
 	chatAway       *chatAway               // the chat suspended by the page or dialog it opened (chat_session.go)
 	beside         *composeState           // the chat beside the page while the page has the keyboard (chat_beside.go)
+	esc            escMark                // the Esc just pressed, when a second one closes the chat (chat_close.go)
 	chatOpen       bool                    // the chat is open beside the page, on a screen wide enough: remembered in the local file
 	chats          map[string]*chatView    // each agent's thread as the person left it, while busmon runs
+	chatEnds       map[string]time.Time    // the unread reports whose last row the chat shows, and since when (chat_read.go)
 	askDrafts      map[string]string       // free answers being written, by ask|question
 	inbox          map[string]inboxSeen      // the inbox's cards this busmon saw open, by key, while it runs (chat_inbox.go)
 	chatSerial     int                     // the chat's thread loads, numbered: an older one's result is dropped
@@ -202,7 +205,7 @@ type uiState struct {
 	sleepSeq       int               // the last run's id
 	drain          drainUI           // /drain: its look, its run, its last question (drain.go)
 	reminder       *reminderDialog   // the reminder, when open
-	merge          *mergeDialog      // m's confirm (y or a click; a guardrail row's word) or p's picker (merge_keys.go), when open
+	merge          *mergeDialog      // m's confirm (y, Enter or a click; a guardrail row's word) or p's picker (merge_keys.go), when open
 	promote        *promoteDialog    // the typed promotion's confirm (promote_keys.go), when open
 	cleanup        *cleanupDialog    // /cleanup's overlay (cleanup.go), when open
 	cleanupAsking  bool              // its directive to master is on its way
@@ -238,8 +241,12 @@ type uiState struct {
 
 	// inputAt is the compose window's last input, by inputClock (compose_enter.go).
 	inputAt time.Time
-	// mergeDone is when a y closed m's box, or its last dropped key (merge_y.go).
+	// mergeDone is when a y or an Enter closed m's box, or its last dropped key (merge_y.go).
 	mergeDone time.Time
+	// cardDone is when a button of the chat's card was pressed, or its last dropped
+	// Enter; the key being read: a held one's repeat, or come as a paste (chat_card.go).
+	cardDone             time.Time
+	keyRepeat, keyPasted bool
 }
 
 // projectBadgeFor is how long the project's name stays a badge at launch.
@@ -606,7 +613,14 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case tea.KeyPressMsg:
 		m.clearHover() // any key takes the header label away (§7.2)
 		m.keyed()
-		return m.key(msg)
+		m.ui.keyRepeat = msg.IsRepeat
+		var read []string
+		if c := m.chatState(); c != nil && m.ui.compose == c && !msg.IsRepeat { // a key held since before its end came is no act
+			read = m.chatActReads()
+		}
+		cmd := m.key(msg)
+		m.chatMarkRead(read)
+		return cmd
 	case hoverExpireMsg:
 		if msg.seq == m.ui.hover.seq {
 			m.clearHover()
@@ -624,16 +638,18 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		m.refresh()
 		return cmd
 	case tea.PasteStartMsg:
-		m.ui.sawPaste = true
+		m.ui.sawPaste, m.ui.esc = true, escMark{}
 		m.mergePaste()
+		m.cardInput(false)
 		// A pending Enter or Tab is text from the paste's start: its body may
 		// come after the key's tick (reviewer-codex r1).
 		cmd := m.composeInput()
 		m.refresh()
 		return cmd
 	case tea.PasteMsg:
-		m.ui.sawPaste = true
+		m.ui.sawPaste, m.ui.esc = true, escMark{}
 		m.mergePaste()
+		m.cardInput(false)
 		m.keyed()
 		pre := m.composeInput() // a pending Enter or Tab becomes text first (compose_enter.go)
 		switch {
@@ -646,6 +662,10 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		}
 		m.refresh()
 		return pre
+	case cardTick:
+		cmd := m.gotCardTick(msg.seq)
+		m.refresh()
+		return cmd
 	case mergeYTick:
 		cmd := m.gotMergeYTick(msg.seq)
 		m.refresh()
@@ -657,7 +677,16 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case runTickMsg:
 		m.runTick(msg.seq)
 	case tea.MouseClickMsg:
-		return m.click(msg.Mouse())
+		if c := m.ui.compose; c != nil && c.chat != nil {
+			c.chat.wait = 0 // an Enter on the card that waited was not alone
+		}
+		var read []string
+		if msg.Button == tea.MouseLeft && m.chatPane().contains(msg.X, msg.Y) {
+			read = m.chatActReads()
+		}
+		cmd := m.click(msg.Mouse())
+		m.chatMarkRead(read)
+		return cmd
 	case tea.MouseWheelMsg:
 		m.wheel(msg.Mouse())
 	case tailMsg:

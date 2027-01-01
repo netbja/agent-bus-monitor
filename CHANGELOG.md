@@ -6,9 +6,23 @@ release exists.
 
 ## Unreleased
 
-- A request or a pending message whose text left the bus (about 1000 entries) is now accepted, reopened and
-  delivered from the history archive, instead of staying stuck as "body lost".
-- With the broker ACL enforced, the dispatcher starts a pop role by itself again: Redis refused every such start.
+- Capped runs (`agentbus run --cap`, the check gate) are limited in number per machine, and their memory
+  follows the machine's size: `limits.command_slots`, `limits.command_wait`, `limits.command_memory =
+  "auto"` (was 8G; a value you set stays). A run that gets no slot exits 75, not run.
+- When the CPU is short, agents and their tests give way to your own programs (`CPUWeight=30`, or `nice` 10
+  without cgroups). `agentbus limits machine` shows what `auto` gives here and what uses the agents' CPU.
+- `agentbus attach` (busmon's `t`) keeps the last row of the terminal to say how to leave: `F12 then d`. The
+  agent has one row less; `attach.bar = false` brings the 2 s banner back. `F12 D` leaves too, and F12 works
+  with Num Lock or Caps Lock on in a terminal with the kitty keyboard.
+
+## v0.37.0 — busmon's Board and chat redesigned, pop roles started on demand, a push lock, review depth by paths
+
+- busmon: a For you line over the Board, titled cards, the chat beside the page, a Plan of groups against
+  states, the agents as a strip. The Requests and Triage views are gone. A merge is `m` then `y`.
+- The dispatcher starts stopped pop roles and parked agents when work waits. A role that does not deliver
+  cannot `git push`. A risky change needs two approvals, others one (`review.depth`).
+- A new project is made on the native broker; the projects on Redis stay there (`broker.new_projects`). With the ACL on, run `agentbus acl check`
+  after the update. Full notes in [`docs/releases/v0.37.0.md`](docs/releases/v0.37.0.md).
 
 ## v0.36.0 — busmon in three tabs, a typed yes to merge, code intelligence, a drain ask after an update, agent parking, sounds
 

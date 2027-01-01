@@ -228,7 +228,7 @@ func TestChatPickResizeKeepsState(t *testing.T) {
 }
 
 // (K1) Tab cycles the chat's states and never switches agent: Compose →
-// History → the pending card (Decision) → Compose; Shift+Tab backwards.
+// History → the card (Decision) → Compose; Shift+Tab backwards.
 // Without a card, History ↔ Compose. On the Board, Tab is the next frame.
 func TestChatTabCyclesTheStates(t *testing.T) {
 	for _, on := range []bool{false, true} {
@@ -273,14 +273,11 @@ func TestChatTabCyclesTheStates(t *testing.T) {
 	}
 }
 
-// (K1) In master's thread the pending card Tab reaches is the focused
-// inbox card: a report opens inline as Review, an ask as Decision; any
-// other card (a merge) is never opened by Tab: no page, no dialog.
-func TestChatTabOpensMastersFocusedCard(t *testing.T) {
-	want := map[string]chatFocus{"report": chatReview, "ask": chatDecision, "merge": -1}
+// (K1) Shift+Tab from the input is the card, whatever it asks: its first button
+// selected, nothing pressed, no page, no dialog, no other agent.
+func TestChatTabGoesToTheCard(t *testing.T) {
 	for _, c := range inboxCases() {
-		w, ok := want[c.kind]
-		if !ok {
+		if !slices.Contains([]string{"report", "ask", "merge"}, c.kind) {
 			continue
 		}
 		t.Run(c.name, func(t *testing.T) {
@@ -292,13 +289,9 @@ func TestChatTabOpensMastersFocusedCard(t *testing.T) {
 			m = inboxFocusOn(t, m, card.key)
 			before := pageSig(m)
 			var cmds []tea.Cmd
-			m = fire(t, burst(t, m, &cmds, kBacktab), cmds) // Compose → the pending card
-			got := m.ui.compose.focus
-			switch {
-			case w >= 0 && got != w:
-				t.Errorf("Shift+Tab on %s: focus %v, want %v", card.key, got, w)
-			case w < 0 && (got == chatReview || got == chatDecision):
-				t.Errorf("Shift+Tab on %s opened a card inline: focus %v", card.key, got)
+			m = fire(t, burst(t, m, &cmds, kBacktab), cmds) // Compose → the card
+			if got := m.ui.compose.focus; got != chatDecision {
+				t.Errorf("Shift+Tab on %s: focus %v", card.key, got)
 			}
 			if pageSig(m) != before {
 				t.Errorf("Shift+Tab on %s opened a page or dialog: %q, was %q", card.key, pageSig(m), before)

@@ -37,7 +37,7 @@ func (s *stallReader) reviewQueue(ctx context.Context) (health.Outcome, error) {
 	if phrase, err := s.readOpenWork(ctx, tr.team, &in.Open); err != nil {
 		return fail(phrase)
 	}
-	if phrase := s.answerWaitsLive(ctx, &tr); phrase != "" { // stale-waiting
+	if phrase := s.answerWaitsLive(ctx, &tr, ""); phrase != "" { // stale-waiting
 		return fail(phrase)
 	}
 	in.Agents = tr.agents

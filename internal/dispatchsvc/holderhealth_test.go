@@ -76,7 +76,8 @@ func TestHolderEvidence(t *testing.T) {
 	if m := by["v2"].Memory; m != nil {
 		t.Errorf("v2 memory %+v", m)
 	}
-	if b := by["v2"]; b.Current || !b.Unit || !b.Answers || b.Terms != 2 || b.Since < 30*time.Hour || b.Since > 30*time.Hour+time.Minute || !b.Started.Equal(startOld) || b.Binary {
+	// t2 ended: it is no terminal the drain has to move (drain-record-fixes).
+	if b := by["v2"]; b.Current || !b.Unit || !b.Answers || b.Terms != 1 || b.Since < 30*time.Hour || b.Since > 30*time.Hour+time.Minute || !b.Started.Equal(startOld) || b.Binary {
 		t.Errorf("v2 %+v", b)
 	}
 	// v1's binary copy is run by another project's unit: never this project's leftover.

@@ -33,7 +33,7 @@ func remindedShell(t *testing.T) Model {
 	set := busmonSettings{PopupAfter: 5 * time.Minute, Snooze: 15 * time.Minute}
 	m := shellWith(t, 140, 40, shellConfig{settings: set}, false)
 	m = keys(t, m, kEsc)
-	m = pollAgain(t, m, shellFixture(shellNow), shellNow.Add(16*time.Minute))
+	m = pollAgain(t, m, fixtureAt(shellNow.Add(16*time.Minute)), shellNow.Add(16*time.Minute))
 	if m.ui.reminder == nil || len(m.ui.reminder.items) != 2 {
 		t.Fatalf("setup: reminder %+v", m.ui.reminder)
 	}

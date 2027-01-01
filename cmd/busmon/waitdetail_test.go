@@ -8,7 +8,9 @@ import (
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
-func TestWaitingAgentDetailShowsWhatItNeeds(t *testing.T) {
+// A waiting agent's page gives its last report whole, near the top, as its
+// report and not as a decision of the person's (false-waiting).
+func TestWaitingAgentDetailShowsItsLastReport(t *testing.T) {
 	now := time.Now()
 	a := &agentState{state: "waiting", message: "DCA act 4 approved: opening date... see my last report", stateAt: now.Add(-time.Minute)}
 	feed := []feedLine{
@@ -19,8 +21,8 @@ func TestWaitingAgentDetailShowsWhatItNeeds(t *testing.T) {
 	_, lines := agentDetail("master", a, true, nil, feed, now)
 	body := plainOf(lines)
 	status := strings.Index(body, "Status message")
-	need := strings.Index(body, "What master needs from you")
-	if status < 0 || need < status || !strings.Contains(body, "1. opening date T") || !strings.Contains(body, "Answer: i (reply to @master, its first lines quoted)") {
+	need := strings.Index(body, "Last report")
+	if status < 0 || need < status || !strings.Contains(body, "1. opening date T") || !strings.Contains(body, "Reply: i (to @master, its first lines quoted)") || strings.Contains(body, "needs from you") {
 		t.Fatalf("body:\n%s", body)
 	}
 	section := body[need:]
@@ -29,7 +31,7 @@ func TestWaitingAgentDetailShowsWhatItNeeds(t *testing.T) {
 		t.Fatalf("the wrong report was shown:\n%s", section)
 	}
 	a.state = "working"
-	if _, lines = agentDetail("master", a, true, nil, feed, now); !strings.Contains(plainOf(lines), "Last report") || strings.Contains(plainOf(lines), "Answer:") {
+	if _, lines = agentDetail("master", a, true, nil, feed, now); !strings.Contains(plainOf(lines), "Last report") || strings.Contains(plainOf(lines), "Reply:") {
 		t.Fatalf("a working agent's detail:\n%s", plainOf(lines))
 	}
 }

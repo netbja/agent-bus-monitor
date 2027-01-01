@@ -5,7 +5,7 @@ scope: project
 kind: decision
 status: active
 created: 2026-10-27
-last_verified: 2026-10-27
+last_verified: 2026-12-31
 author: coder
 confidence: verified
 ---
@@ -19,7 +19,8 @@ but only to someone who is looking at busmon.
 
 - **What counts.** The observe pass reads the pane as herdr state `blocked`, for the agent's
   current pid: busmon's `prompt` flag. It is suppressed when the agent declares `blocked` or
-  `waiting`, or has an open ask. It is also suppressed while the project is paused (the check runs
+  has an open ask. (A declared `waiting` suppressed it too until 2026-12-31, false-waiting: the word
+  alone asks the person nothing, so it hid a real prompt.) It is also suppressed while the project is paused (the check runs
   after the pause check) and while the agent is being swapped.
 - **Once per episode.** The episode is the observation's pid and `since` (Redis `TIME` of the
   first blocked reading by that pid). The mark `prompt:<agent>` in `{p}:quota` holds `pid:since`.

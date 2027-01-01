@@ -53,7 +53,7 @@ func TestTriageNeedsToMasterNotOnAWait(t *testing.T) {
 	s := targetSnap()
 	s.mergeQ.Items = nil
 	s.mergeQRead = false
-	s.agents["docs"] = &agentState{state: "waiting", message: "which order?", registered: true}
+	s.agents["docs"] = atPrompt(&agentState{state: "waiting", message: "which order?", registered: true}, shellNow, shellNow)
 	notice := noticeEv(1, 0, "docs", "master")
 	notice.Needs = bus.NeedsAnswer
 	items, _ := itemsOf(s, needsRep(0, "docs", bus.NeedsAnswer, "Which order for the notes?"), notice)
@@ -121,13 +121,13 @@ func TestTriageReadReportOpenedIsRead(t *testing.T) {
 	if !unreadLine(m, rep.ID) || !slices.ContainsFunc(m.forYou, func(it attentionItem) bool { return it.Rank == rankReport }) {
 		t.Fatalf("not unread, or not in For you: %+v", m.forYou)
 	}
-	// The report names no task: its card is master's chat's (board-redesign §4.1); Ctrl+R unfolds it
-	// in the chat, V opens its page (chat-v3-plan C3).
+	// The report names no task: it is in master's chat (board-redesign §4.1); selected
+	// there, Enter opens its page.
 	card, ok := inboxCardOf(&m, "report", "")
 	if !ok {
 		t.Fatalf("no report card in master's chat: %+v", m.inboxOpen())
 	}
-	m = keys(t, inboxFocusOn(t, openChat(t, m, "master"), card.key), kCtrlR, 'V')
+	m = keys(t, pickReport(t, inboxFocusOn(t, openChat(t, m, "master"), card.key), rep.ID), kEnter)
 	if top := m.rd.top(); top == nil || top.kind != ovMessage || top.ev.ID != rep.ID {
 		t.Fatalf("enter did not open the report: %+v", top)
 	}

@@ -37,11 +37,10 @@ const (
 	// ModeComposeFile is ModeCompose with the @ popup open over the text
 	// (compose-at-file §4.4): its own table first, any other key the window's.
 	ModeComposeFile
-	// ModeChatHistory and ModeChatReview are the chat's states (chat-v3-plan
-	// §2.2): a selected message, an unfolded report. Their tables are in
-	// chat_keys.go; a printable key they do not bind is typed in Compose.
+	// ModeChatHistory is the chat's messages (chat-v3-plan §2.2), one selected.
+	// Its table is in chat_keys.go; a printable key it does not bind is typed
+	// in Compose.
 	ModeChatHistory
-	ModeChatReview
 	// ModeChatDecision is the chat's Decision state (chat-v3-plan §2.2, C4):
 	// an open ask's card holds the keyboard.
 	ModeChatDecision
@@ -96,7 +95,7 @@ const (
 	ActAskPrev
 	ActAskPick
 	ActComposeOpen    // open the compose window
-	ActChatNext       // the chat: Tab, its next state (Compose, History, the pending card; chat-v3-plan C5)
+	ActChatNext       // the chat: Tab, its next place (the input, the messages, the card)
 	ActChatPrev       // the chat: Shift+Tab, its state before
 	ActChatPick       // the chat: Ctrl+A, the agent selector
 	ActComposeAsk     // the window: answer the open question in its panel
@@ -204,13 +203,10 @@ const (
 	ActCleanupAsk     // Cleanup: enter, the directive to master, no table yet
 	ActWorktree       // F: the task's worktree over the view (busmon-worktree-overlay)
 	// The chat's states (chat-v3-plan §2.2, §4; their tables in chat_keys.go).
-	ActChatReview  // Compose: Ctrl+R, review the focused pending item
-	ActChatReply   // Review: R, the reply into an empty composer
-	ActChatFull    // Review: V, the report's full page
-	ActChatRead    // Review: m, mark the report read
-	ActChatDetails // Review: t, the technical details folded or not
-	ActChatSources // Review: s, the sources folded or not
-	ActChatOther   // Decision: o, the free answer
+	ActChatReview // Compose: ↓ on an empty input, or Ctrl+R: to the card
+	ActChatReply  // History: R, the reply into an empty composer
+	ActChatRead   // History: m, mark the report read
+	ActChatOther  // Decision: o, the free answer
 )
 
 // binding is one row of a mode's key table. The same rows drive the handler
@@ -330,7 +326,7 @@ var (
 		{Keys: "Q", Help: "Board: the Queue under the columns (waiting, other open, requested): its one line opened, the Board shrinking, with the focus in it, or closed; a click on its line does the same; j past the columns' bottom reaches it, esc returns to the columns", Act: ActQueue, Panels: []PanelID{PanelNow}, match: runeIs('Q')},
 		{Keys: "[ ]", Help: "Board: the Queue's previous or next filter (All, Requested, Waiting, Other open); also " + GlyphArrowL + GlyphArrowR + " while the Queue has the focus", Act: ActQueueNext, Panels: []PanelID{PanelNow}, match: runeIs(']')},
 		{Keys: "[", Act: ActQueuePrev, Panels: []PanelID{PanelNow}, match: runeIs('[')},
-		{Keys: "m", Help: "Board: on a card whose PR is ready to merge, merge it: y or a click on Merge in its box says yes, a guardrail change asks for a typed word (master checks your yes and merges); on another card it says why not", Act: ActNowMerge, Panels: []PanelID{PanelNow}, match: runeIs('m')},
+		{Keys: "m", Help: "Board: on a card whose PR is ready to merge, merge it: y, enter or a click on Merge in its box says yes (← → choose Cancel), a guardrail change asks for a typed word (master checks your yes and merges); on another card it says why not", Act: ActNowMerge, Panels: []PanelID{PanelNow}, match: runeIs('m')},
 		{Keys: "r", Help: "Board: reply to the selected card in the detail pane's box (i stays the input line)", Act: ActNowReply, Panels: []PanelID{PanelNow}, match: runeIs('r')},
 		{Keys: "x", Help: "Board: close the selected untracked thread, after y (a review ends with a verdict, a request with request done)", Act: ActNowClose, Panels: []PanelID{PanelNow}, match: runeIs('x')},
 		// board-plan-chat-r3 §3 C11, C12: y n x on a retro card only (modeKey); n is free elsewhere on the Board.
@@ -353,7 +349,7 @@ var (
 		{Keys: "Z", Help: "put the project to sleep (agentbus suspend), or, when it is suspended, bring it back (agentbus resume); asks first", Act: ActSleep, match: runeIs('Z')},
 		{Keys: "E", Help: "the agents, over every tab: one line (the counts, who is held and why), those held or at work, all; the next view, kept when busmon starts again (a click on its word picks one)", Act: ActAgentsView, match: runeIs('E')},
 		{Keys: "X", Help: "the agents' rows: add their client, messages waiting, memory, processor and flags, or hide them", Act: ActAgentsMore, match: runeIs('X')},
-		{Keys: "v", Help: "Agents: the selected agent's page, its every fact, its last report and its terminal (enter opens it under its row; the page itself on a narrow screen)", Act: ActNowPage, Panels: []PanelID{PanelAgents}, match: runeIs('v')},
+		{Keys: "v", Help: "Agents: the selected agent's page, its every fact, its last report and its terminal (enter opens it under its row while the keyboard is there; the page itself on a narrow screen)", Act: ActNowPage, Panels: []PanelID{PanelAgents}, match: runeIs('v')},
 		{Keys: "d del", Hint: "remove", Act: ActDelete, Panels: []PanelID{PanelAgents}, match: either(runeIs('d'), keyIs(keyDelete))},
 		{Keys: "a", Help: "show or hide the agents silent for more than a day", Act: ActShowAll, Panels: []PanelID{PanelAgents}, match: runeIs('a')},
 		{Keys: "t", Help: "Agents, and a Board card waiting in an agent's terminal: attach to that terminal on a holder (agentbus attach; the prefix then d returns here)", Act: ActAttach, Panels: []PanelID{PanelAgents, PanelNow}, match: runeIs('t')},
@@ -367,7 +363,7 @@ var (
 		{Keys: "F3", Hint: "services", Alt: "s", Act: ActServices, match: either(keyIs(keyF3), runeIs('s'))},
 		{Keys: "p P", Hint: "plan", Help: "the Plan tab full screen: the same header, matrix and strip, taller; esc (or p again) returns to the tab you were on", Act: ActPlan, match: runeIs('p', 'P')},
 		{Keys: "d", Hint: "done", Help: "Board and Plan: show or hide their done tasks (the Board's Done column)", Act: ActShowDone, Panels: []PanelID{PanelPlan, PanelNow}, match: runeIs('d')},
-		{Keys: "c", Hint: "chat", Help: "open or close the chat with master: from 151 columns beside the page, which keeps the keyboard (i, or a click in its input, writes there; esc gives the keyboard back, the draft kept), under that over the page; it stays open or closed when busmon starts again", Act: ActChat, match: runeIs('c')},
+		{Keys: "c", Hint: "chat", Help: "open or close the chat with master: from 151 columns beside the page, which keeps the keyboard (i, or a click in its input, writes there; esc gives the keyboard back, the draft kept), under that over the page; the "+GlyphRemove+" in its corner, esc esc and the "+GlyphChoiceL+" or "+GlyphChoiceR+" at the end of the header do it too; it stays open or closed when busmon starts again", Act: ActChat, match: runeIs('c')},
 		{Keys: "a", Hint: "attach", Help: "Plan: attach the selected UNPLANNED item to a task: pick the task in the list, enter attaches, esc cancels (agentbus plan attach)", Act: ActPlanAttach, Panels: []PanelID{PanelPlan}, match: runeIs('a')},
 		{Keys: "n", Hint: "next plan", Help: "Plan: add the selected UNPLANNED item to the next plan; the release draft reads it, the active plan never changes (agentbus plan next add)", Act: ActPlanNext, Panels: []PanelID{PanelPlan}, match: runeIs('n')},
 		{Keys: "x", Hint: "not plan work", Help: "Plan: mark the selected UNPLANNED item not plan work (agentbus plan ignore)", Act: ActPlanIgnore, Panels: []PanelID{PanelPlan}, match: runeIs('x')},
@@ -445,21 +441,23 @@ var (
 		// Alt+Enter as input.enter_sends has it (setEnterSends); the text
 		// area handles it, never the table.
 		{Keys: "Enter", Hint: "new line", Help: "a new line: Alt+Enter and Ctrl+J always, Enter too while input.enter_sends is off", Act: ActNone, match: never},
-		{Keys: "Ctrl+A", Hint: "agent", Help: "the agent selector: the team with each agent's state and unread, then @all; type to filter, Enter switches to that agent's own draft, Esc keeps this one (a click on the header's agent name opens it too); a text that is only @prefix is its filter", Act: ActChatPick, match: keyIs(keyCtrlA)},
-		{Keys: "tab", Hint: "focus", Help: "the chat's next state: Compose, History (the newest message selected), the focused pending card (a report unfolds, a question's panel takes the keyboard), Compose; never another agent", Act: ActChatNext, match: keyIs(keyTab)},
-		{Keys: "shift-tab", Help: "the chat's state before (tab the next)", Act: ActChatPrev, match: keyIs(keyBacktab)},
-		{Keys: "Ctrl+R", Hint: "review", Help: "review the focused pending item in the chat: a report unfolds, a question's panel takes the keyboard (Decision; down on an empty input too), any other card opens its page (the chat comes back after)", Act: ActChatReview, match: keyIs(keyCtrlR)},
-		{Keys: "Ctrl+T", Help: "the next pending item, its question shown above the input; after the open-question hint: answer in its question panel", Act: ActComposeAsk, match: keyIs(keyCtrlT)},
+		{Keys: "Ctrl+A", Help: "the agent selector: the team with each agent's state and unread, then @all; type to filter, Enter switches to that agent's own draft, Esc keeps this one (a click on the header's agent name opens it too); a text that is only @prefix is its filter", Act: ActChatPick, match: keyIs(keyCtrlA)},
+		{Keys: GlyphDownArrow, Hint: "decide", Help: "on an empty input: go to the card of what waits for you, over the input (unfolded first; with no room for it, its page opens)", Act: ActChatReview, match: never},
+		{Keys: "tab", Hint: "messages", Help: "the chat's next place: the input, the messages (the newest selected), the card of what waits for you, the input; never another agent", Act: ActChatNext, match: keyIs(keyTab)},
+		{Keys: "shift-tab", Help: "the chat's place before (tab the next): from the input, the card, a draft kept", Act: ActChatPrev, match: keyIs(keyBacktab)},
+		{Keys: "Ctrl+R", Help: "go to the card of what waits for you, as down on an empty input, also with a draft", Act: ActChatReview, match: keyIs(keyCtrlR)},
+		{Keys: "Ctrl+T", Help: "the same as ctrl+r; after the open-question hint: answer in its question panel", Act: ActComposeAsk, match: keyIs(keyCtrlT)},
 		{Keys: "Ctrl+V", Help: "paste the clipboard's image (saved 0600 under the cache's agentbus/attachments, its path inserted once; nothing uploaded), else its text (speech-to-text tools paste this way)", Act: ActPasteImage, match: keyIs(keyCtrlV)},
 		{Keys: "Ctrl+Z", Help: "undo the last edit: a paste whole, a run of typing or of deleting (until the window closes)", Act: ActUndo, match: keyIs(keyCtrlZ)},
 		{Keys: "Ctrl+Y", Help: "redo what undo took back (also ctrl+shift+z where the terminal tells it apart)", Act: ActRedo, match: keyIs(keyCtrlY)},
 		{Keys: "Ctrl+L", Help: "empty the text you are writing, a pasted block or an image's path included (ctrl+z brings it back); the thread, the recipient, the mode and an attached row stay, nothing is sent", Act: ActClearText, match: keyIs(keyCtrlL)},
-		{Keys: "esc", Hint: "draft", Help: "put off the question shown above the input; with none, close the window, the draft kept", Act: ActClose, match: keyIs(keyEscape)},
+		{Keys: "esc", Hint: "draft", Help: "fold the card of what waits for you (it still waits); with none, or folded, close the window, the draft kept (beside the page the chat stays: the keyboard goes to the page)", Act: ActClose, match: keyIs(keyEscape)},
+		escEscBinding,
 		// status-summary §4.1, §4.2: the context chip on the person's key
 		// (compose.context_key, setContextKey), the mode on Ctrl+N; after esc, so a narrow
 		// row cuts them first (the frame shows the mode).
-		{Keys: "Ctrl+O", Hint: "context", Help: "attach the row selected under the window as a chip; only its id is sent (compose.context_key; backspace at the text's start removes it)", Act: ActComposeContext, match: func(k Key) bool { return k.Code == contextKey }},
-		{Keys: "Ctrl+N", Hint: "mode", Help: "the message's mode: directive, question (an answer only, no work), or note (read at the next wake, no task)", Act: ActComposeMode, match: keyIs(keyCtrlN)},
+		{Keys: "Ctrl+O", Help: "attach the row selected under the window as a chip; only its id is sent (compose.context_key; backspace at the text's start removes it)", Act: ActComposeContext, match: func(k Key) bool { return k.Code == contextKey }},
+		{Keys: "Ctrl+N", Help: "the message's mode: directive, question (an answer only, no work), or note (read at the next wake, no task)", Act: ActComposeMode, match: keyIs(keyCtrlN)},
 		// Help only: the window's own keys move and select (tea_compose.go), never through the table.
 		{Keys: "shift+" + arrows + GlyphArrowL + GlyphArrowR + " home end", Help: "select text: del or backspace removes it, typing replaces it, esc or a plain move clears it", match: never},
 		{Keys: "pgup pgdn", Help: "a page up or down (with shift: extend the selection)", match: never},
@@ -504,7 +502,7 @@ var (
 		{Keys: "y", Hint: "copy", Act: ActCopy, OnPage: true, match: runeIs('y')}, // every page but the Ideas ones (pageOffers)
 		{Keys: "Y", Hint: "copy thread", Help: "copy the whole thread (a message's page) or the whole report (an agent's page)", Act: ActCopyThread, OnPage: true, match: runeIs('Y')},
 		// Before n p: on a merge page p is a problem (merge-ready §6).
-		{Keys: "m", Hint: "merge", Help: "a merge page (its card in master's chat, enter): merge the PR: y or a click on Merge in its box says yes, a guardrail change asks for a typed word; master checks your yes (agentbus merge approved) and merges. On a row that is not ready, the footer says why", Act: ActMergeYes, OnPage: true, match: runeIs('m')},
+		{Keys: "m", Hint: "merge", Help: "a merge page (its card in master's chat, enter): merge the PR: y, enter or a click on Merge in its box says yes (← → choose Cancel), a guardrail change asks for a typed word; master checks your yes (agentbus merge approved) and merges. On a row that is not ready, the footer says why", Act: ActMergeYes, OnPage: true, match: runeIs('m')},
 		{Keys: "p", Hint: "problem", Help: "a merge page: say what is wrong (conflict, CI red, request changes, other), then write it in the compose window: to the PR's author with master's copy, or to master", Act: ActMergeProblem, OnPage: true, match: runeIs('p')},
 		{Keys: GlyphArrowL + GlyphArrowR, Hint: "bucket", Help: "tokens (U), inspecting the 24h chart: the 15-minute bucket before or after, its exact input and output and its start and end (esc leaves the inspection, then closes the page)", Act: ActInspectStep, OnPage: true, match: either(keyIs(keyLeft), keyIs(keyRight))},
 		{Keys: "n p " + GlyphArrowL + GlyphArrowR, Hint: "next/prev", Help: "the next or previous item of the list the page was opened from, as it was then (reopen to see newer lines)", Act: ActNextItem, OnPage: true, match: either(runeIs('n'), keyIs(keyRight))}, // every page but a merge page, whose footer keeps room for m and p (pageOffers)
@@ -699,8 +697,6 @@ func bindings(m Mode) []binding {
 		bs = composeFileBindings
 	case ModeChatHistory:
 		bs = chatHistoryBindings
-	case ModeChatReview:
-		bs = chatReviewBindings
 	case ModeChatDecision:
 		bs = chatDecisionBindings
 	case ModeChatPick:
