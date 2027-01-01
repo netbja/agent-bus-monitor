@@ -193,16 +193,15 @@ func (m *Model) mergeWordSent() tea.Cmd {
 		d.note = "type guardrail to merge (yes is not enough), esc to cancel"
 		return nil
 	}
-	return m.sendMergeYes()
+	return m.sendMergeYes(d.it)
 }
 
-// sendMergeYes writes the person's yes, after what refuses it is checked
-// again: the dialog may have been open a while, the PR may have moved, and
-// another busmon may have sent one. The dialog closes and the card moves as it
-// sends.
-func (m *Model) sendMergeYes() tea.Cmd {
-	d := m.ui.merge
-	if why := cmp.Or(m.yesRefusal(d.it), m.mergeRefusal(), m.mergeStale(d.it)); why != "" {
+// sendMergeYes writes the person's yes to it, from the dialog or the chat's card, after
+// what refuses it is checked again: the question may have been open a while, the PR may
+// have moved, and another busmon may have sent one. The dialog closes and the card moves
+// as it sends.
+func (m *Model) sendMergeYes(it bus.MergeItem) tea.Cmd {
+	if why := cmp.Or(m.yesRefusal(it), m.mergeRefusal(), m.mergeStale(it)); why != "" {
 		m.ui.merge = nil
 		m.ui.flash, m.ui.flashErr = why, true
 		return nil
@@ -214,10 +213,10 @@ func (m *Model) sendMergeYes() tea.Cmd {
 		return nil
 	}
 	m.ui.merge = nil
-	m.rememberYes(d.it)
-	ctx, person, n, head := cmp.Or(m.cfg.ctx, context.Background()), m.cfg.self, d.it.Number, d.it.Head
+	m.rememberYes(it)
+	ctx, person, n, head := cmp.Or(m.cfg.ctx, context.Background()), m.cfg.self, it.Number, it.Head
 	write := w.TypedMergeApproval
-	if mergeWord(d.it) == guardrailWord {
+	if mergeWord(it) == guardrailWord {
 		write = w.TypedGuardrailMergeApproval
 	}
 	return func() tea.Msg {

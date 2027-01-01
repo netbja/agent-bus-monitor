@@ -27,7 +27,8 @@ const (
 	cardReply                   // a reply to the report, in the input
 	cardRead                    // the report is read
 	cardTerminal                // the agent's terminal
-	cardMerge                   // the merge's dialog
+	cardMerge                   // the merge's dialog: a guardrail change asks its word there
+	cardYes                     // the person's yes to merge
 	cardDetails                 // the merge's page
 	cardLater                   // the next thing; sends nothing
 )
@@ -54,13 +55,19 @@ type cardButton struct {
 // chatCard is what the card shows.
 type chatCard struct {
 	item     inboxCard
-	id       string       // the same card: the item, and its question, or its head and whether it changes a guardrail
+	id       string       // the same card: the item, and its question, or its PR and what its yes takes
 	q        chatQuestion // an ask's
 	asked    bool         // q is one
 	question string
 	facts    []string
-	buttons  []cardButton
-	n, of    int // its place among what waits
+	pr       bus.MergeItem // a merge's row in the live queue
+	word     string        // the PR that asks the word guardrail, "" none (chatView.cardWord)
+	// The facts a short card keeps the last of: its short head, which is drawn or the
+	// card is not (head is its text), and what makes its yes less sure.
+	head    string
+	keep    []int
+	buttons []cardButton
+	n, of   int // its place among what waits
 }
 
 // answers: an option of the card is an answer.
@@ -127,7 +134,7 @@ func (m *Model) cardFor(ch *chatView, it inboxCard) chatCard {
 	only := func(act cardAct, label string) { d.buttons = []cardButton{{label: label, act: act}, later} }
 	switch {
 	case it.kind == "merge":
-		m.cardMergeFor(&d)
+		m.cardMergeFor(ch, &d)
 		d.buttons = append(d.buttons, later)
 	case it.askID != "":
 		a, _ := findAsk(m.snap.asks, it.askID)
@@ -183,14 +190,25 @@ func (m *Model) cardFor(ch *chatView, it inboxCard) chatCard {
 }
 
 // cardMergeFor fills d for a merge: the PR, who approved it, its head and what
-// makes the yes less sure. Its dialog asks, until the card does (§6, cs4).
-func (m *Model) cardMergeFor(d *chatCard) {
+// makes the yes less sure. The card itself asks (§4.3), but for a guardrail change, whose
+// word the dialog takes; one that changed a guardrail does until it is no longer drawn.
+func (m *Model) cardMergeFor(ch *chatView, d *chatCard) {
 	d.buttons = []cardButton{{label: mergeButton + GlyphEllipsis, act: cardMerge}, {label: "Details", act: cardDetails}}
 	pr, ok := m.mergeItemOf(strings.TrimPrefix(d.item.key, "merge:"))
 	if !ok {
 		return
 	}
-	d.id = fmt.Sprintf("%s\x00%t", d.item.key, pr.GuardrailChange())
+	d.pr = pr
+	name := fmt.Sprintf("%s\x00%d", d.item.key, pr.Number)
+	guardrail := pr.GuardrailChange() || ch.cardWord == name
+	yes := !guardrail && pr.Mergeable
+	d.id = fmt.Sprintf("%s\x00%t", name, yes)
+	if guardrail {
+		d.word = name
+	}
+	if yes {
+		d.buttons[0] = cardButton{label: mergeButton, act: cardYes}
+	}
 	what := pr.Branch
 	if pr.Number > 0 {
 		what = fmt.Sprintf("PR #%d", pr.Number)
@@ -208,7 +226,8 @@ func (m *Model) cardMergeFor(d *chatCard) {
 			}
 		}
 	}
-	line := "at " + shortHead(pr.Head)
+	d.head = shortHead(pr.Head)
+	line := "at " + d.head
 	if len(who) > 0 {
 		line = "approved by " + strings.Join(who, ", ") + " " + GlyphNone + " " + line
 	}
@@ -216,8 +235,9 @@ func (m *Model) cardMergeFor(d *chatCard) {
 		d.facts = append(d.facts, pr.Title)
 	}
 	d.facts = append(d.facts, line)
+	d.keep = []int{len(d.facts) - 1, len(d.facts)}
 	var but []string
-	if pr.GuardrailChange() {
+	if guardrail {
 		but = append(but, "changes a guardrail")
 	}
 	but = append(but, pr.Reasons...)
@@ -245,6 +265,7 @@ type cardSpot struct{ x, w, button int }
 type cardRow struct {
 	line  Line
 	spots []cardSpot
+	must  bool // its question's, and a merge's short head: on the screen or no press counts (§4.3)
 }
 
 // cardRowsOf draws d in w cells and at most room rows; sel is the button
@@ -262,7 +283,7 @@ func cardRowsOf(d chatCard, w, room, sel int) []cardRow {
 		for i := range spots {
 			spots[i].x += edge
 		}
-		return cardRow{FitLine(append(Line{bar, {Text: " "}}, l...), w), spots}
+		return cardRow{line: FitLine(append(Line{bar, {Text: " "}}, l...), w), spots: spots}
 	}
 	pos := ""
 	if d.of > 1 {
@@ -274,11 +295,29 @@ func cardRowsOf(d chatCard, w, room, sel int) []cardRow {
 			l = rowRight(l, Line{{Text: pos, Role: RoleMuted}}, iw)
 		}
 		head = append(head, row(l))
+		head[i].must = true
 	}
-	for _, f := range d.facts {
-		for _, l := range wrapPlain(Preview(f), iw, RoleMuted, false) {
-			facts = append(facts, row(l))
+	var rank []int // of facts: the lowest goes first where there is no room
+	shown := d.head == ""
+	for i, f := range d.facts {
+		ls := wrapPlain(Preview(f), iw, RoleMuted, false)
+		at := -1
+		if len(d.keep) > 0 && i == d.keep[0] { // its last words: a reviewer may be named as a head is
+			at = len(ls) - 1
+			shown = at >= 0 && strings.HasSuffix(ls[at].text(), d.head)
 		}
+		for j, l := range ls {
+			facts, rank = append(facts, row(l)), append(rank, 0)
+			k := len(facts) - 1
+			if facts[k].must = j == at; j == at {
+				rank[k] = 2
+			} else if slices.Contains(d.keep, i) {
+				rank[k] = 1
+			}
+		}
+	}
+	if !shown {
+		return nil
 	}
 	button := func(i int, text string, role Role) Line {
 		if i != sel {
@@ -339,7 +378,15 @@ func cardRowsOf(d chatCard, w, room, sel int) []cardRow {
 		return nil
 	}
 	h := min(len(mid), room-len(head)-fact-len(last)) // the buttons before the facts after the first
-	facts = facts[:min(len(facts), room-len(head)-h-len(last))]
+	for n := room - len(head) - h - len(last); len(facts) > n; {
+		out := len(facts) - 1 // the last one of those that may go first
+		for i := out; i >= 0; i-- {
+			if rank[i] < rank[out] {
+				out = i
+			}
+		}
+		facts, rank = slices.Delete(facts, out, out+1), slices.Delete(rank, out, out+1)
+	}
 	top := 0
 	if to >= h {
 		top = min(from, to-h+1)
@@ -408,8 +455,8 @@ func (m *Model) chatFoldedLine(c *composeState, w int) Line {
 	return FitLine(l, w)
 }
 
-// cardDrawn: the screen drawn now shows the card's question and its button i,
-// whole: read from the cells, so a clipped card, a small terminal and anything
+// cardDrawn: the screen drawn now shows the card's question, a merge's short head
+// and its button i, whole: read from the cells, so a clipped card, a small terminal and anything
 // over it all count.
 func (m *Model) cardDrawn(c *composeState, i int) bool {
 	r, ok := m.chatCardRect(c)
@@ -424,12 +471,15 @@ func (m *Model) cardDrawn(c *composeState, i int) bool {
 		}
 		return strings.TrimRight(g.textIn(Rect{r.X, r.Y + y, r.W, 1}), " ") == strings.TrimRight(sb.String(), " ")
 	}
+	there := false
 	for y, row := range rows {
-		if slices.ContainsFunc(row.spots, func(s cardSpot) bool { return s.button == i }) {
-			return same(0) && same(y)
+		button := slices.ContainsFunc(row.spots, func(s cardSpot) bool { return s.button == i })
+		if (button || row.must) && !same(y) {
+			return false
 		}
+		there = there || button
 	}
-	return false
+	return there
 }
 
 // chatCardSync follows the card: since when the same one has been on screen
@@ -441,7 +491,11 @@ func (m *Model) chatCardSync(c *composeState) {
 		return
 	}
 	d, ok := m.chatCardOf(c)
-	if _, drawn := m.chatCardRect(c); !ok || !drawn || m.overChat() || m.inWindow() {
+	_, drawn := m.chatCardRect(c)
+	if ch.cardWord = ""; ok && drawn {
+		ch.cardWord = d.word
+	}
+	if !ok || !drawn || m.overChat() || m.inWindow() {
 		ch.cardID = ""
 	} else if d.id != ch.cardID {
 		ch.cardID, ch.cardAt = d.id, inputClock()
@@ -449,15 +503,42 @@ func (m *Model) chatCardSync(c *composeState) {
 	if c.focus != chatDecision || ok && d.id == ch.held {
 		return
 	}
+	held := ch.held
 	m.chatCardLeave(c)
-	word := "what you were on no longer waits: nothing was sent"
-	if ok && d.item.key == ch.was {
-		word = "what you were on changed: nothing was sent"
-		if d.item.kind == "merge" {
-			word = "this PR changes a guardrail path now: nothing was sent"
-		}
+	word := "what you were on no longer waits"
+	head, merge := strings.CutPrefix(ch.was, "merge:")
+	switch {
+	case ok && d.item.key == ch.was && d.word != "" && strings.HasPrefix(held, d.word+"\x00"):
+		word = "this PR changes a guardrail path now"
+	case ok && d.item.key == ch.was:
+		word = "what you were on changed"
+	case merge:
+		word = m.cardMergeGone(head)
 	}
-	m.ui.flash, m.ui.flashErr = word, false
+	m.ui.flash, m.ui.flashErr = word+": nothing was sent", false
+}
+
+// cardMergeGone is why the merge at head no longer waits.
+func (m *Model) cardMergeGone(head string) string {
+	it, ok := m.mergeItemOf(head)
+	if !ok {
+		return "this PR changed: it left the queue, or its head moved"
+	}
+	return "this PR changed: " + cmp.Or(m.yesRefusal(it), Preview(firstReason(it)), "it no longer waits for you")
+}
+
+// mergeQueueOld is why the merge queue read last is not current, "" when it is: the
+// same test agentbus merge approved does (§4.3, 5).
+func (m *Model) mergeQueueOld() string {
+	q := m.snap.mergeQ
+	if m.snap.mergeQErr == "" && q.Fresh(m.now) {
+		return ""
+	}
+	why := cmp.Or(m.snap.mergeQErr, q.Reason)
+	if why != "" {
+		why = " (" + Preview(why) + ")"
+	}
+	return "the merge queue was last read " + humanAge(max(0, m.now.Sub(time.UnixMilli(q.ItemsAt)))) + " ago" + why + ": nothing was sent"
 }
 
 // chatCardLeave gives the input the keyboard back; the card stays as it is.
@@ -569,6 +650,17 @@ func (m *Model) cardPress(c *composeState, i int) tea.Cmd {
 	case cardTerminal:
 		m.chatCardLeave(c)
 		return m.attachCmd(d.item.agent)
+	case cardYes:
+		m.chatCardLeave(c)
+		m.ui.mergeDone = m.ui.cardDone
+		var cmd tea.Cmd
+		if why := m.mergeQueueOld(); why != "" {
+			m.ui.flash, m.ui.flashErr = why, true
+		} else {
+			cmd = m.sendMergeYes(d.pr)
+		}
+		m.layoutCompose()
+		return cmd
 	case cardMerge:
 		m.chatCardLeave(c)
 		return m.openMergeYes(strings.TrimPrefix(d.item.key, "merge:"))
