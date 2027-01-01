@@ -87,41 +87,6 @@ func Take(ctx context.Context, dir string, n int, wait time.Duration, waiting fu
 	return &Slot{f}, nil
 }
 
-// Going counts the slots of dir that are held, whatever their number is set to
-// now, and says whether a run waits for one. It tries each lock, shared, and
-// gives it back at once: a run that starts in that instant only queues.
-func Going(dir string) (held int, waiting bool, err error) {
-	ents, err := os.ReadDir(dir)
-	if errors.Is(err, os.ErrNotExist) {
-		return 0, false, nil // no run yet
-	}
-	if err != nil {
-		return 0, false, err
-	}
-	for _, e := range ents {
-		_, notSlot := strconv.Atoi(e.Name())
-		if notSlot != nil && e.Name() != "queue" {
-			continue
-		}
-		f, err := os.Open(filepath.Join(dir, e.Name()))
-		if err != nil {
-			return 0, false, err
-		}
-		err = flock(f, syscall.LOCK_SH|syscall.LOCK_NB)
-		f.Close()
-		switch {
-		case err == nil:
-		case !errors.Is(err, syscall.EWOULDBLOCK):
-			return 0, false, fmt.Errorf("lock %s: %w", f.Name(), err)
-		case notSlot != nil:
-			waiting = true
-		default:
-			held++
-		}
-	}
-	return held, waiting, nil
-}
-
 // first locks the first of dir's files to come free. A goroutine blocked in
 // flock cannot be called back: one that gets its lock too late gives it up
 // at once.

@@ -48,7 +48,12 @@ func Read(dir, proc string) (agents []Agent, upperBound bool, err error) {
 		if !ok1 || !ok2 {
 			return fs.SkipDir
 		}
-		own, age := client(p, proc, uptime)
+		procs, _ := os.ReadFile(filepath.Join(p, "cgroup.procs"))
+		pids := strings.Fields(string(procs))
+		if len(pids) == 0 {
+			return fs.SkipDir // it ended: a cgroup left behind is no agent that runs
+		}
+		own, age := client(pids, proc, uptime)
 		agents = append(agents, Agent{Name: strings.TrimSuffix(strings.TrimPrefix(filepath.Base(scope), "agentbus-"), ".scope"),
 			Capped: max(0, total-leaf), Children: max(0, leaf-own), Client: min(own, leaf), Age: age})
 		if ci, _ := filepath.Glob(filepath.Join(scope, "ci-*")); len(ci) > 0 {
@@ -83,14 +88,9 @@ func usage(dir string) (float64, bool) {
 	return 0, false
 }
 
-// client is the CPU of the leaf's own root processes, those whose parent is
-// not in it, and the age of the oldest: the client, not what it started.
-func client(leaf, proc string, uptime float64) (own, age float64) {
-	b, err := os.ReadFile(filepath.Join(leaf, "cgroup.procs"))
-	if err != nil {
-		return 0, 0
-	}
-	pids := strings.Fields(string(b))
+// client is the CPU of the root processes of a leaf's pids, those whose parent
+// is not one of them, and the age of the oldest: the client, not what it started.
+func client(pids []string, proc string, uptime float64) (own, age float64) {
 	for _, pid := range pids {
 		b, err := os.ReadFile(filepath.Join(proc, pid, "stat"))
 		if err != nil {

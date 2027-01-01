@@ -76,7 +76,7 @@ func runLimitsMachine(getenv func(string) string, cgroups, proc string, stdout, 
 	splitRow(tw, sum)
 	_ = tw.Flush()
 	if upper || r.Bool("code_intel.enabled") {
-		fmt.Fprintln(stdout, "code-intel's language servers count as capped runs here: that column is at most the runs'.")
+		fmt.Fprintln(stdout, "code-intel's language servers count as capped runs here: the runs themselves used that much or less.")
 	}
 	return 0
 }
@@ -139,15 +139,14 @@ func slotsLine(getenv func(string) string, r config.Resolver, auto hostsize.Auto
 	if dir == "" {
 		return "not counted: no state folder (XDG_STATE_HOME or HOME)"
 	}
-	held, waiting, err := runslot.Going(filepath.Join(dir, "slots"))
+	held, waiting, ok, err := runslot.Going(filepath.Join(dir, "slots"))
 	if err != nil {
 		return "not counted: " + err.Error()
 	}
-	line := fmt.Sprintf("%d going, %s at most", held, most)
-	if waiting {
-		line += "; at least one waits"
+	if !ok {
+		return most + " at most; this system does not tell how many are going"
 	}
-	return line
+	return fmt.Sprintf("%d going, %s at most, %d waiting", held, most, waiting)
 }
 
 // loadLine is the load and the CPU pressure, "" where the host tells neither.

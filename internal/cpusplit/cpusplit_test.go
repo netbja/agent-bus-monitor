@@ -25,18 +25,23 @@ func write(t *testing.T, files map[string]string) string {
 // The split of two agents, a scope's and one in the holder's own tree: the
 // capped part is what the agent's counter has over its client leaf's, ended
 // commands included; the client is the leaf's process whose parent is not in
-// it. A folder named client elsewhere is no agent.
+// it. A folder named client elsewhere is no agent, nor is
+// a scope whose client has no process left.
 func TestRead(t *testing.T) {
 	const slice, scope = "user@1000.service/agentbus.slice/", "user@1000.service/agentbus.slice/agentbus-demo-v1-coder-t1.scope/"
 	const term = slice + "agentbus-holder.demo.ab12.service/holder/agents/term-2/"
 	cg := map[string]string{
-		scope + "cpu.stat":                            "usage_usec 100000000\nuser_usec 1\n",
-		scope + "client/cpu.stat":                     "usage_usec 20000000\n",
-		scope + "client/cgroup.procs":                 "10\n11\n",
-		term + "cpu.stat":                             "usage_usec 300000000\n",
-		term + "client/cpu.stat":                      "usage_usec 300000000\n",
-		term + "client/cgroup.procs":                  "20\n99\n", // 99 has ended
-		"user@1000.service/app.slice/client/cpu.stat": "usage_usec 9\n",
+		scope + "cpu.stat":            "usage_usec 100000000\nuser_usec 1\n",
+		scope + "client/cpu.stat":     "usage_usec 20000000\n",
+		scope + "client/cgroup.procs": "10\n11\n",
+		term + "cpu.stat":             "usage_usec 300000000\n",
+		term + "client/cpu.stat":      "usage_usec 300000000\n",
+		term + "client/cgroup.procs":  "20\n99\n", // 99 has ended
+		// An ended agent whose cgroup was left behind.
+		slice + "agentbus-demo-v1-reviewer-t21.scope/cpu.stat":            "usage_usec 2594000000\n",
+		slice + "agentbus-demo-v1-reviewer-t21.scope/client/cpu.stat":     "usage_usec 1000000\n",
+		slice + "agentbus-demo-v1-reviewer-t21.scope/client/cgroup.procs": "",
+		"user@1000.service/app.slice/client/cpu.stat":                     "usage_usec 9\n",
 	}
 	proc := write(t, map[string]string{
 		"uptime": "1000.00 5.0\n",

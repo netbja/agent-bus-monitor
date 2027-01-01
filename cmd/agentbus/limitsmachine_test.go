@@ -32,7 +32,7 @@ func TestLimitsMachine(t *testing.T) {
 		filepath.Join(proc, "pressure", "cpu"):         "some avg10=54.12 avg60=1.00 avg300=1.00 total=1\n",
 		filepath.Join(scope, "cpu.stat"):               "usage_usec 200000000\n",
 		filepath.Join(scope, "client", "cpu.stat"):     "usage_usec 50000000\n",
-		filepath.Join(scope, "client", "cgroup.procs"): "",
+		filepath.Join(scope, "client", "cgroup.procs"): "77\n", // no such process in proc: its own time is unknown
 	} {
 		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
 			t.Fatal(err)
@@ -56,7 +56,7 @@ func TestLimitsMachine(t *testing.T) {
 		"limits.command_slots auto = 2 default", "limits.command_memory auto = 12G default", "limits.command_cpu 300% config.toml",
 		"limits.command_wait 1m30s config.toml", "limits.command_time 30m default", "limits.agent_memory_max off config.toml",
 		"limits.holder_memory_high 60% = 614.4G default",
-		"Capped runs: 1 going, 2 at most", "200 s 75% 25% 0% - demo-v1-coder-t1", "200 s 75% 25% 0% - all",
+		"Capped runs: 1 going, 2 at most, 0 waiting", "200 s 75% 25% 0% - demo-v1-coder-t1", "200 s 75% 25% 0% - all",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in:\n%s", want, got)
@@ -64,6 +64,13 @@ func TestLimitsMachine(t *testing.T) {
 	}
 	if strings.Contains(got, "code-intel") {
 		t.Error("code-intel named though it is off")
+	}
+	// A language server beside a client: the column is an upper bound.
+	if err := os.Mkdir(filepath.Join(scope, "ci-1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := see(cg); !strings.Contains(got, "the runs themselves used that much or less") {
+		t.Errorf("code-intel's share not said:\n%s", got)
 	}
 	if got := see(filepath.Join(root, "none")); !strings.Contains(got, "none runs in a cgroup of its own here") {
 		t.Errorf("without cgroups: %s", got)
