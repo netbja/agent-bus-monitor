@@ -2,6 +2,7 @@ package busmon
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -210,7 +211,7 @@ func TestDl3PromisesTheWayBackOnlyWhenThereIsOne(t *testing.T) {
 				says += fallback(w, "once every holder answers")
 			}
 			WindowHas(s, says)
-			if !c.way && (inWindow(s, "may have no terminal") != "" || inWindow(s, "prints the command") != "") {
+			if !c.way && (strings.Contains(windowText(s), "may have no terminal") || strings.Contains(windowText(s), "prints the command")) {
 				t.Errorf("a command is promised that no drain prints:\n%s", s.Text())
 			}
 		})
@@ -230,6 +231,7 @@ func TestDl3TheWayBackOfAStoppedAgent(t *testing.T) {
 		says  string
 	}{
 		{"cut in a move", []drainLine{moving, closing}, false, `cut in its move`},
+		{"cut before the close", []drainLine{moving}, false, `cut in its move`},
 		{"stopped before", []drainLine{before}, true, `stopped by an earlier update`},
 		{"perhaps stopped before", []drainLine{maybe}, true, `may be stopped by an earlier update`},
 	} {
@@ -262,7 +264,14 @@ func TestDl3TheWayBackOfAStoppedAgent(t *testing.T) {
 			drainCommand(s)
 			s.WaitText(5*time.Second, windowTitle)
 			WindowSays(s, "▌", `coder +`+c.says)
-			WindowHas(s, back(w, "once every holder answers"))
+			if slices.Equal(c.lines, []drainLine{moving}) { // the next drain prints nothing of it
+				WindowHas(s, "coder was cut before the update closed its terminal.")
+				if in := windowText(s); strings.Contains(in, "may have no terminal") || strings.Contains(in, "prints the command") {
+					t.Errorf("a command is promised that no drain prints:\n%s", s.Text())
+				}
+			} else {
+				WindowHas(s, back(w, "once every holder answers"))
+			}
 			WindowHas(s, "start again")
 			WindowHas(s, "clear the row")
 			s.Press("x")

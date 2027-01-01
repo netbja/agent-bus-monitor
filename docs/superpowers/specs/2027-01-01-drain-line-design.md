@@ -87,7 +87,7 @@ know and a count under 1. Both files can be written by any agent of the project:
 | Ended, all moved | `✓` green | `nothing is left on the old version`, for 8 s. Not "every agent runs the new one": an agent whose move failed runs none |
 | Ended, some left, or stopped | `↻` muted | `2 stay on the old version`, for 8 s. Then the alert is back |
 | Failed, or killed after an agent's `failed` line and before its end | `✗` red | `stopped at coder: <reason>`; with no agent, `stopped: <reason>`. It stays (§4.4) |
-| Cut: it does not run, wrote no end, and an agent is `moving` or `closing` | `✗` red | `cut while moving coder: it may be stopped`. It stays |
+| Cut: it does not run, wrote no end, and an agent is `moving` or `closing` | `✗` red | `cut while moving coder: it may be stopped` when it is `MayBeStopped` (§3.3), else `cut while moving coder: before its terminal was closed`. It stays |
 | An agent stopped by an earlier run (`stopped before`) | `!` amber while it runs, `✗` red once it does not run, with an end or without one | `coder: stopped by an earlier update`; of the kind `perhaps stopped before`, `coder: may be stopped by an earlier update`. Red, it stays as a failure does |
 | busmon's own question after the end (§4.2) | `!` amber | `coder: needs your yes`, until the person answers. It outlives the 8 s, and comes before any red |
 | Cut while it only waited, and no agent was stopped before | | no row: the alert is back |
@@ -183,7 +183,8 @@ and the next failure shows. busmon's notice that names `drain.log` stays as it i
     the agent: only `attach` when a holder did not answer (`wayBack`, `move.go`).
   - one that **failed** and is not `MayBeStopped`: `coder failed before the update closed its terminal. Read why in drain.log, or in the shell where the update ran.` No fallback: no drain prints a command for it. A record of an
     older agentbus has no `terminal ended`, so an agent lost in that run reads so too; its text on the line above says that its terminal ended.
-  - one that was **cut** in its move, or is `stopped before` or `perhaps stopped before`: `coder may have no terminal.`, then the fallback. A killed
+  - one that was **cut** in its move and is not `MayBeStopped` (`moving`, no `closing`): `coder was cut before the update closed its terminal.` No fallback, for the same reason.
+  - one that was **cut** and is `MayBeStopped`, or is `stopped before` or `perhaps stopped before`: `coder may have no terminal.`, then the fallback. A killed
     drain printed none.
   - **The fallback:** `If it has none, once every holder answers, agentbus holder drain <project> in a shell prints the command that starts it again. It also moves the agents that are free.` While a drain runs it begins with
     `If it has none, once this update has ended and every holder answers,`: a second drain is refused before it reads the record (exit 2), and `Open` prints nothing while a holder is unknown. The command is busmon's own `drainCommand()`. It prints the way back before anything else, with no agent on an old build too: `drainOnce` calls `Open` before `Ready` and `Run`.
@@ -247,7 +248,7 @@ Each line is a wrong build that breaks one sentence alone. Each was made from a 
 | §4.3 one row, in the alert's place; the stale alert | the alert beside it; a second row; the alert back after the end | `TestDl2OneRowInThePlaceOfTheAlert` |
 | §4.3 the other alerts | not counted; the replaced one still counted; a pause hidden | `TestDl2TheOtherAlerts` |
 | §4.4 a failure stays | gone after 8 s | `TestDl2AFailureStays` |
-| §4.1 a cut run | `moving` unseen; `closing` unseen; a cut wait in red; no row for one killed after a `failed` line | `TestDl2ACutDrain` |
+| §4.1 a cut run | `it may be stopped` said of each; `moving` unseen; `closing` unseen; a cut wait in red; no row for one killed after a `failed` line | `TestDl2ACutDrain` |
 | §4.1 `stopped before` | read as one that moves; not sure, and said as sure; named before this run's own | `TestDl2StoppedByAnEarlierRun` |
 | §4.1 the one reason of a red row | an earlier run's before a failed agent, before a failure with no agent, before a cut, before a failed agent of a killed run; the others not counted; none shown when the run was killed while it waited | `TestDl2WhichReasonOfARedRow` |
 | §4.2 `needs your yes`, until the answer | no reason; gone once the question is open; gone after 8 s; still there after a no | `TestDl2TheRowAsksUntilTheAnswer`, on a real drain |
@@ -258,7 +259,7 @@ Each line is a wrong build that breaks one sentence alone. Each was made from a 
 | §5 what opens it, once | `/drain` asks while it runs; a click that opens nothing | `TestDl3WhatOpensIt` |
 | §5 the counts | `.tes` taken for a program; another run's file; an old one; `others` dropped; the cut reason not repeated | `TestDl3CountsWhatRuns` |
 | §5 the selection, the low screen | chosen by place; a list that does not scroll | the same, `TestDl3OnALowScreen` |
-| §5 the fallback only for one that may be stopped | promised to each that failed; only after a `closing` | `TestDl3PromisesTheWayBackOnlyWhenThereIsOne` |
+| §5 the fallback only for one that may be stopped | promised to each that failed; only after a `closing`; promised to each that was cut | `TestDl3PromisesTheWayBackOnlyWhenThereIsOne`, `TestDl3TheWayBackOfAStoppedAgent` |
 | §5 `x`; the way back of one that failed | no fallback; forgotten at a restart; clears every failure; acts while it runs | `TestDl3ClearsAFailure` |
 | §5 `s` | acts while it runs; starts without the yes | the same, `TestDl3StartAgainOnlyAsks` |
 | §5 `t` | attaches to the first agent | `TestDl3TheTerminalOfTheOneChosen` |

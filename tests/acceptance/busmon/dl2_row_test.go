@@ -290,7 +290,7 @@ func TestDl2WhichReasonOfARedRow(t *testing.T) {
 			u.Say("docs", moving)
 			RowSays(s, "it is read", `moving docs`)
 			u.Release()
-		}, `cut while moving docs: it may be stopped, \+1 more`},
+		}, `cut while moving docs: before its terminal was closed, \+1 more`},
 		{"it was killed once it had failed", func(s *Screen, u *update) {
 			u.Say("docs", failedLine)
 			u.Release()
@@ -325,7 +325,7 @@ func TestDl2ACutDrain(t *testing.T) {
 		says string // "": no row
 	}{
 		{"while it waited", working, ""},
-		{"while it began a move", moving, `cut while moving coder: it may be stopped`},
+		{"while it began a move", moving, `cut while moving coder: before its terminal was closed`},
 		{"once its terminal was closing", closing, `cut while moving coder: it may be stopped`},
 		{"once its move had failed", failedLine, `stopped at coder: its new terminal did not start`},
 	} {
