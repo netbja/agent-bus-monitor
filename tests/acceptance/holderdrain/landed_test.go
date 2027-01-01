@@ -8,6 +8,7 @@ import (
 	"bufio"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -27,11 +28,15 @@ import (
 const (
 	landedFile = "holderdrain/testdata/acceptance-landed"
 	requireEnv = "AGENTBUS_ACCEPTANCE"
-	stepPrefix = "drD"
 )
 
-// knownSteps are the spec's steps (§D.10).
-var knownSteps = map[string]bool{"drD1": true, "drD2": true, "drD3": true}
+// stepPrefixes are those of this package's steps: the drain's, and the row's
+// that busmon draws of it (2027-01-01-drain-line-design.md §6).
+var stepPrefixes = []string{"drD", "dl"}
+
+// knownSteps are the spec's steps (§D.10), then drain-line's. dl2 and dl3 are
+// busmon's (tests/acceptance/busmon): a test here asks whether they are in force.
+var knownSteps = map[string]bool{"drD1": true, "drD2": true, "drD3": true, "dl1": true, "dl2": true, "dl3": true}
 
 func landed(t testing.TB) map[string]bool {
 	t.Helper()
@@ -72,7 +77,7 @@ func required(t testing.TB) (set map[string]bool, all bool) {
 			all = true
 		case knownSteps[p]:
 			set[p] = true
-		case strings.HasPrefix(p, stepPrefix):
+		case slices.ContainsFunc(stepPrefixes, func(pre string) bool { return strings.HasPrefix(p, pre) }):
 			t.Fatalf("%s: %q is not a step of the holder drain (knownSteps)", requireEnv, p)
 		}
 	}
@@ -94,6 +99,17 @@ func forStep(t *testing.T, step string) (isRequired bool) {
 		t.Skipf("%s has not landed (%s) and %s does not require it", step, landedFile, requireEnv)
 	}
 	return false
+}
+
+// inForce reports whether step's rules hold in this run: it has landed, or the
+// run requires it. A landed test whose rule a later step changes asks it.
+func inForce(t testing.TB, step string) bool {
+	t.Helper()
+	if !knownSteps[step] {
+		t.Fatalf("inForce(%q): not a step of the holder drain", step)
+	}
+	req, all := required(t)
+	return all || req[step] || landed(t)[step]
 }
 
 // TestLandedFileNamesKnownSteps: a typo cannot silently keep a step's tests
