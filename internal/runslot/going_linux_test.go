@@ -5,6 +5,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -58,35 +61,33 @@ func TestGoing(t *testing.T) {
 	eventually(t, "all are free", is(0, 0))
 }
 
-// Counting never costs a run its slot: one free slot, a run that does not wait,
-// and a reader that counts all the time.
+// Counting never costs a run its slot: one free slot, runs that do not wait
+// one after the other for a second, and readers that count all the time.
 func TestGoingNeverRefusesARun(t *testing.T) {
 	dir := t.TempDir()
-	stop, done := make(chan struct{}), make(chan struct{})
-	go func() {
-		defer close(done)
-		for {
-			select {
-			case <-stop:
-				return
-			default:
+	var stop atomic.Bool
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			for !stop.Load() {
 				if _, _, _, err := Going(dir); err != nil {
 					t.Error(err)
 					return
 				}
 			}
-		}
-	}()
-	for i := range 5000 {
+		})
+	}
+	for end := time.Now().Add(time.Second); time.Now().Before(end); {
 		s, err := Take(context.Background(), dir, 1, 0, nil)
 		if err != nil {
-			t.Errorf("run %d: %v with no run going", i, err)
+			t.Errorf("%v with no run going", err)
 			break
 		}
 		s.Release()
+		runtime.Gosched()
 	}
-	close(stop)
-	<-done
+	stop.Store(true)
+	wg.Wait()
 }
 
 // The kernel's lines: another file's, another kind of lock, and a file system
