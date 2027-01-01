@@ -12,7 +12,7 @@
     - the skills, strict and checked;
     - `--project <p>`'s `dispatch` and `missions`, which must record the new build within 60 s.
   - **On any failure** it rolls back by itself.
-  - **What it never touches.** Holders, agents, the broker, `config.toml`, env files and other projects' services, which are listed with their commands.
+  - **What it never touches.** Holders, agents, the broker, `config.toml`, env files and other projects' services, which are listed with their commands: the updater restarts those once their project is quiet (undelivered-role R3).
   - **Running it.**
     - `--check` prints the plan only.
     - `--rollback [<id>]` runs the snapshot's own `bin/agentbus update --restore <id>`.

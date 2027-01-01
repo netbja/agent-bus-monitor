@@ -242,3 +242,37 @@ func TestPopWaitingUnread(t *testing.T) {
 	w.pass()
 	w.want("the list is back", "docs", 1, 0)
 }
+
+// service-build (undelivered-role R3) wakes master once per build, and not in a pause.
+func TestServiceBuildPaused(t *testing.T) {
+	ctx := context.Background()
+	w := newWaitingWorld(t)
+	w.s.oldServices = func(_ context.Context, _ *bus.Bus, now time.Time) (health.ServiceBuildInput, error) {
+		return health.ServiceBuildInput{Project: "demo", Installed: "v2", InstalledAt: now.Add(-2 * time.Hour), Now: now,
+			Old: []health.OldService{{Kind: "dispatch", Build: "v1"}}}, nil
+	}
+	pass := func() (told int) {
+		t.Helper()
+		if out, err := w.s.serviceBuild(ctx); err != nil || out.Status != health.Warn {
+			t.Fatalf("the check: %+v %v", out, err)
+		}
+		w.must(nil, w.s.stallWake(ctx, "me", "service-build"))
+		evs, _, err := w.b.Recent(ctx, []string{"cmd"}, 100)
+		w.must(nil, err)
+		for _, e := range evs {
+			if e.Target == "master" && strings.HasPrefix(e.Message, "dispatch runs v1") {
+				told++
+			}
+		}
+		return told
+	}
+	w.must(w.b.SetPause(ctx, "pat", "master", "lunch", time.Now().Add(time.Hour)))
+	if n := pass(); n != 0 {
+		t.Errorf("told %d times in a pause", n)
+	}
+	w.must(w.b.Resume(ctx, "pat", ""))
+	pass()
+	if n := pass(); n != 1 {
+		t.Errorf("told %d times after it, want once", n)
+	}
+}

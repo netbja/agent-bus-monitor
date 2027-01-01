@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 	"time"
 
@@ -40,11 +39,7 @@ func mainUpdaterRun(args []string) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	bin := buildinfo.Bin
-	if bin != "" {
-		bin = filepath.Join(filepath.Dir(bin), "agentbus")
-	}
-	return runUpdater(ctx, updaterDeps{Repo: buildinfo.Repo, Bin: bin, Getenv: os.Getenv}, os.Stderr)
+	return runUpdater(ctx, updaterDeps{Repo: buildinfo.Repo, Bin: service.InstalledBin(), Getenv: os.Getenv}, os.Stderr)
 }
 
 // loadUpdaterEnv reads the unit's arguments, [--env <file>]: the file's
@@ -71,13 +66,9 @@ func loadUpdaterEnv(args []string, setenv func(k, v string) error) error {
 	return nil
 }
 
-// runUpdater runs the loop. Exit 0 is final for the service manager: a
-// developer build has no updater, and a stop ends the loop.
+// runUpdater runs the loop until a stop. A developer build has no release to
+// follow: its loop only moves the services to the installed build.
 func runUpdater(ctx context.Context, d updaterDeps, log io.Writer) int {
-	if d.Repo == "" || d.Bin == "" {
-		fmt.Fprintln(log, "updater: a developer build (no managed checkout): nothing to update; not restarting")
-		return 0
-	}
 	updates := update.Dir(setup.StateDir(d.Getenv))
 	l := update.Loop{
 		Now:    time.Now,
@@ -86,9 +77,17 @@ func runUpdater(ctx context.Context, d updaterDeps, log io.Writer) int {
 		State:  func() update.AutoState { return update.ReadAuto(updates) },
 		Pass:   func(ctx context.Context, check bool) int { return updaterPass(ctx, d.Bin, check, log) },
 		Drains: func(ctx context.Context) int { return updaterChild(ctx, d.Bin, []string{"update", "--drains"}, log) },
-		Log:    log,
+		Services: func(ctx context.Context) int {
+			return updaterChild(ctx, d.Bin, []string{"update", "--services"}, log)
+		},
+		Log: log,
 	}
-	fmt.Fprintf(log, "updater: running %s update --auto in the window, every %s\n", d.Bin, update.LoopEvery)
+	if d.Repo == "" {
+		l.Auto, l.Drains = func() string { return "" }, nil
+		fmt.Fprintf(log, "updater: a developer build (no managed checkout): no release to install; running %s update --services every %s\n", d.Bin, update.LoopEvery)
+	} else {
+		fmt.Fprintf(log, "updater: running %s update --auto in the window, every %s\n", d.Bin, update.LoopEvery)
+	}
 	l.Run(ctx)
 	fmt.Fprintln(log, "updater: stopped")
 	return 0

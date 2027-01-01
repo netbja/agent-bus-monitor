@@ -68,7 +68,7 @@ func runDispatch(ctx context.Context, b *bus.Bus, args []string, rt dispatch.Run
 		return withPopEnd(c, b, rt, os.Getenv)
 	}, ParkStop: func(rt dispatch.Runtime) func(ctx context.Context, token, role string, p bus.Park) dispatch.ParkStop {
 		return withParkStop(b, rt, os.Getenv)
-	}, Manager: detectedManager()}, &cfg, rt)
+	}, OldServices: installedServices(os.Getenv), Manager: detectedManager()}, &cfg, rt)
 	status := false
 	usage := func(msg string) int {
 		fmt.Fprintln(stderr, "error: "+msg)

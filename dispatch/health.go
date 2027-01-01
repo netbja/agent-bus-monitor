@@ -197,7 +197,7 @@ func (l *loop) healthLoop(ctx context.Context) error {
 						l.logError("", "health "+check.Definition.ID+" notice", err)
 					}
 				}
-				if id := check.Definition.ID; cfg.StallWake != nil && (id == "clear-stall" || id == "quiet-agent" || id == "review-queue" || id == "gate-owed" || id == "idle-implementer" || id == "idle-master" || id == "plan-stale" || id == "person-unanswered" || id == "pop-waiting" && passed) {
+				if id := check.Definition.ID; cfg.StallWake != nil && (id == "clear-stall" || id == "quiet-agent" || id == "review-queue" || id == "gate-owed" || id == "idle-implementer" || id == "idle-master" || id == "plan-stale" || id == "person-unanswered" || id == "service-build" || id == "pop-waiting" && passed) {
 					hctx, hcancel := context.WithTimeout(passCtx, 2*time.Second)
 					err := cfg.StallWake(hctx, l.token, id)
 					hcancel()

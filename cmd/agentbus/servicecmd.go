@@ -762,7 +762,7 @@ func serviceDispatchDeps(b *bus.Bus, host, escalateTo string, paths service.Path
 		ParkStop: func(rt dispatch.Runtime) func(ctx context.Context, token, role string, p bus.Park) dispatch.ParkStop {
 			return withParkStop(b, rt, os.Getenv)
 		},
-		Manager: detectedManager()}
+		OldServices: installedServices(os.Getenv), Manager: detectedManager()}
 }
 
 // detectedManager is this host's service manager (nil when none is found),
