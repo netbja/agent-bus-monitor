@@ -51,7 +51,7 @@ func paths(value string) (out []string, err error) {
 // A test binary marks itself before any test moves its home, for the programs it starts.
 func init() {
 	if testing.Testing() && os.Getenv(Env) == "" {
-		os.Setenv(Env, Paths(os.Getenv, above().test))
+		os.Setenv(Env, Paths(os.Getenv, above().binary))
 	}
 	began = os.Getenv(Env)
 }
@@ -211,56 +211,76 @@ func testRunner(path string) bool {
 
 // run is what the processes above this one say of the test run it is in.
 type run struct {
-	test bool
-	live []string
-	err  error
+	test   bool
+	binary bool // a test binary is above: the home this one was given may be a test's
+	live   []string
+	err    error
 }
 
-var above = sync.OnceValue(func() run { return lineage("/proc", os.Getppid()) })
+var above = sync.OnceValue(func() run { return lineage("/proc", os.Getpid()) })
 
-// lineage finds the test run that started pid's child, itself or through others, and what
-// was live where it began, for a program whose test gave it an environment of its own:
-// /proc has the one each process above was started with. Linux alone has it.
+// lineage finds the test run that started pid, itself or through others, and what was
+// live where it began, for a program whose test gave it an environment of its own: /proc
+// has the one each process was started with. Linux alone has it. A sandbox hides it for
+// those outside: the outermost one that can be read has what came in.
 func lineage(proc string, pid int) (r run) {
-	var first run // the outermost test binary's, which go test gave its own environment
-	marked := false
-	for hops := 0; pid > 1 && hops < 256; hops++ {
-		dir := filepath.Join(proc, strconv.Itoa(pid))
-		b, unread := os.ReadFile(filepath.Join(dir, "environ"))
-		getenv := func(k string) string {
-			for _, kv := range strings.Split(string(b), "\x00") {
-				if v, ok := strings.CutPrefix(kv, k+"="); ok {
-					return v
-				}
-			}
-			return ""
-		}
-		exe, err := os.Readlink(filepath.Join(dir, "exe"))
-		if v := getenv(Env); v != "" {
-			live, err := paths(v)
-			r.test, r.live, r.err, marked = true, append(r.live, live...), errors.Join(r.err, err), true
-			first = run{} // it is in a marked run, and its home may be a test's
-		} else if testRunner(filepath.Join(dir, "cmdline")) {
-			r.test, r.live = true, append(r.live, of(getenv)...)
-			if !marked { // the mark below came from it; a sandbox hides the environment of those outside
-				r.err = errors.Join(r.err, unread)
-			}
-			first = run{}
-		} else if err == nil && testBinary.MatchString(exe) {
-			first = run{test: true, live: of(getenv)}
-			if !marked {
-				first.err = unread
-			}
-		}
-		stat, err := os.ReadFile(filepath.Join(dir, "stat"))
+	door, unread := started(proc, pid)
+	marked, hidden := false, false
+	var first []string // what the outermost test binary's names: go test gave it its own
+	for hops := 0; hops < 256; hops++ {
+		stat, err := os.ReadFile(filepath.Join(proc, strconv.Itoa(pid), "stat"))
 		if err != nil {
 			break
 		}
 		// The name, in parentheses, may hold anything: what follows the last one.
 		var state string
-		if _, err := fmt.Sscan(string(stat[strings.LastIndexByte(string(stat), ')')+1:]), &state, &pid); err != nil {
+		if _, err := fmt.Sscan(string(stat[strings.LastIndexByte(string(stat), ')')+1:]), &state, &pid); err != nil || pid <= 1 {
 			break
 		}
+		dir := filepath.Join(proc, strconv.Itoa(pid))
+		getenv, err := started(proc, pid)
+		readable := err == nil
+		if readable {
+			door, unread = getenv, nil
+		}
+		exe, err := os.Readlink(filepath.Join(dir, "exe"))
+		binary := err == nil && testBinary.MatchString(exe)
+		r.binary = r.binary || binary
+		switch {
+		case readable && getenv(Env) != "":
+			live, err := paths(getenv(Env))
+			r.live, r.err = append(r.live, live...), errors.Join(r.err, err)
+			r.test, marked, first = true, true, nil // it is in a marked run, and its home may be a test's
+		case testRunner(filepath.Join(dir, "cmdline")):
+			r.test, first = true, nil
+			if readable {
+				r.live = append(r.live, of(getenv)...)
+			}
+			hidden = hidden || !readable
+		case binary:
+			r.test = true
+			if readable {
+				first = of(getenv)
+			}
+			hidden = hidden || !readable
+		}
 	}
-	return run{test: r.test || first.test, live: append(r.live, first.live...), err: errors.Join(r.err, first.err)}
+	r.live = append(r.live, first...)
+	if hidden && !marked { // a mark below says what those hidden would
+		r.live, r.err = append(r.live, of(door)...), errors.Join(r.err, unread)
+	}
+	return r
+}
+
+// started is the environment that process pid was started with.
+func started(proc string, pid int) (getenv func(string) string, err error) {
+	b, err := os.ReadFile(filepath.Join(proc, strconv.Itoa(pid), "environ"))
+	return func(k string) string {
+		for _, kv := range strings.Split(string(b), "\x00") {
+			if v, ok := strings.CutPrefix(kv, k+"="); ok {
+				return v
+			}
+		}
+		return ""
+	}, err
 }

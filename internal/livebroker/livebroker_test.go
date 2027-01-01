@@ -129,6 +129,7 @@ func TestLineage(t *testing.T) {
 		env []string // nil: unreadable
 		cmd []string
 	}
+	self := []string{"HOME=/self"} // what the sandbox let in, when nothing between is readable
 	sh := proc{exe: "/bin/sh", env: []string{"HOME=/mine"}}
 	test := func(env ...string) proc { return proc{exe: "/tmp/b001/x.test", env: env} }
 	custom := []string{"HOME=/p", "XDG_DATA_HOME=/custom"}
@@ -140,29 +141,36 @@ func TestLineage(t *testing.T) {
 	}
 	for name, c := range map[string]struct {
 		up   []proc // the parent first
+		bare bool   // this process cannot be read either
 		want run
 	}{
-		"no test":                        {[]proc{sh, {exe: "/bin/login", env: nil}}, run{}},
-		"a test, behind a shell":         {[]proc{sh, test("HOME=/p", "XDG_DATA_HOME=/custom"), sh}, run{test: true, live: at("/custom")}},
-		"a test of a test":               {[]proc{test("HOME=/mine"), test("HOME=/p", "XDG_DATA_HOME=/custom")}, run{test: true, live: at("/custom")}},
-		"a marked shell":                 {[]proc{sh, {exe: "/bin/sh", env: []string{Env + "=" + Value("/live")}}}, run{test: true, live: []string{"/live"}}},
-		"a test's home in a marked run":  {[]proc{test("HOME=/mine"), {exe: "/bin/sh", env: []string{Env + "=" + Value("/live")}}}, run{test: true, live: []string{"/live"}}},
-		"a mark below a test":            {[]proc{{exe: "/bin/sh", env: []string{Env + "=" + Value("/live")}}, test("HOME=/p", "XDG_DATA_HOME=/custom")}, run{test: true, live: append([]string{"/live"}, at("/custom")...)}},
-		"a shell that replaced itself":   {[]proc{ab(custom, "run", "--cap", "--test-broker", "--", "sh")}, run{test: true, live: at("/custom")}},
-		"a test's home under the runner": {[]proc{test("HOME=/mine"), ab(custom, "--project", "p", "run", "--test-broker", "--", "sh")}, run{test: true, live: at("/custom")}},
-		"a runner that cannot be read":   {[]proc{ab(nil, "run", "--test-broker", "--", "sh")}, run{test: true, err: os.ErrNotExist}},
-		"a runner outside a sandbox":     {[]proc{{exe: "/bin/sh", env: []string{Env + "=" + Value("/live")}}, ab(nil, "run", "--test-broker", "--", "bwrap")}, run{test: true, live: []string{"/live"}}},
-		"a test outside a sandbox":       {[]proc{{exe: "/bin/sh", env: []string{Env + "=" + Value("/live")}}, {exe: "/tmp/x.test"}}, run{test: true, live: []string{"/live"}}},
-		"a run without a test broker":    {[]proc{ab(custom, "run", "--cap", "--", "x", "run", "--test-broker")}, run{}},
-		"a report that names it":         {[]proc{ab(custom, "report", "coder", "--test-broker")}, run{}},
-		"a test that cannot be read":     {[]proc{{exe: "/tmp/x.test", env: nil}}, run{test: true, err: os.ErrNotExist}},
-		"a mark that cannot be read":     {[]proc{{exe: "/bin/sh", env: []string{Env + "=?"}}}, run{test: true, err: errors.New("any")}},
+		"no test":                          {up: []proc{sh, {exe: "/bin/login", env: nil}}, want: run{}},
+		"a test, behind a shell":           {up: []proc{sh, test("HOME=/p", "XDG_DATA_HOME=/custom"), sh}, want: run{test: true, live: at("/custom")}},
+		"a test of a test":                 {up: []proc{test("HOME=/mine"), test("HOME=/p", "XDG_DATA_HOME=/custom")}, want: run{test: true, live: at("/custom")}},
+		"a marked shell":                   {up: []proc{sh, {exe: "/bin/sh", env: []string{Env + "=" + Value("/live")}}}, want: run{test: true, live: []string{"/live"}}},
+		"a test's home in a marked run":    {up: []proc{test("HOME=/mine"), {exe: "/bin/sh", env: []string{Env + "=" + Value("/live")}}}, want: run{test: true, live: []string{"/live"}}},
+		"a mark below a test":              {up: []proc{{exe: "/bin/sh", env: []string{Env + "=" + Value("/live")}}, test("HOME=/p", "XDG_DATA_HOME=/custom")}, want: run{test: true, live: append([]string{"/live"}, at("/custom")...)}},
+		"a shell that replaced itself":     {up: []proc{ab(custom, "run", "--cap", "--test-broker", "--", "sh")}, want: run{test: true, live: at("/custom")}},
+		"a test's home under the runner":   {up: []proc{test("HOME=/mine"), ab(custom, "--project", "p", "run", "--test-broker", "--", "sh")}, want: run{test: true, live: at("/custom")}},
+		"a runner that cannot be read":     {up: []proc{ab(nil, "run", "--test-broker", "--", "sh")}, want: run{test: true, live: of(func(k string) string { return map[string]string{"HOME": "/self"}[k] })}},
+		"a runner outside a sandbox":       {up: []proc{{exe: "/bin/sh", env: []string{Env + "=" + Value("/live")}}, ab(nil, "run", "--test-broker", "--", "bwrap")}, want: run{test: true, live: []string{"/live"}}},
+		"a test outside a sandbox":         {up: []proc{{exe: "/bin/sh", env: []string{Env + "=" + Value("/live")}}, {exe: "/tmp/x.test"}}, want: run{test: true, live: []string{"/live"}}},
+		"a runner outside, a shell inside": {up: []proc{sh, {exe: "/bin/sh", env: custom}, ab(nil, "run", "--test-broker", "--", "bwrap")}, want: run{test: true, live: at("/custom")}},
+		"nothing can be read":              {up: []proc{{exe: "/tmp/x.test"}}, bare: true, want: run{test: true, err: os.ErrNotExist}},
+		"a run without a test broker":      {up: []proc{ab(custom, "run", "--cap", "--", "x", "run", "--test-broker")}, want: run{}},
+		"a report that names it":           {up: []proc{ab(custom, "report", "coder", "--test-broker")}, want: run{}},
+		"a test that cannot be read":       {up: []proc{{exe: "/tmp/x.test"}}, want: run{test: true, live: of(func(k string) string { return map[string]string{"HOME": "/self"}[k] })}},
+		"a mark that cannot be read":       {up: []proc{{exe: "/bin/sh", env: []string{Env + "=?"}}}, want: run{test: true, err: errors.New("any")}},
 	} {
 		dir := t.TempDir()
-		for i, p := range c.up {
+		up := append([]proc{{exe: "/x", env: self}}, c.up...)
+		if c.bare {
+			up[0].env = nil
+		}
+		for i, p := range up {
 			d := filepath.Join(dir, strconv.Itoa(10+i))
 			parent := 11 + i
-			if i == len(c.up)-1 {
+			if i == len(up)-1 {
 				parent = 1
 			}
 			err := errors.Join(os.Mkdir(d, 0o700), os.Symlink(p.exe, filepath.Join(d, "exe")),
@@ -178,7 +186,8 @@ func TestLineage(t *testing.T) {
 			}
 		}
 		got := lineage(dir, 10)
-		if got.test != c.want.test || (got.err == nil) != (c.want.err == nil) || c.want.err == nil && !slices.Equal(got.live, c.want.live) {
+		binary := slices.ContainsFunc(c.up, func(p proc) bool { return strings.HasSuffix(p.exe, ".test") })
+		if got.binary != binary || got.test != c.want.test || (got.err == nil) != (c.want.err == nil) || c.want.err == nil && !slices.Equal(got.live, c.want.live) {
 			t.Errorf("%s: %+v, want %+v", name, got, c.want)
 		}
 	}
