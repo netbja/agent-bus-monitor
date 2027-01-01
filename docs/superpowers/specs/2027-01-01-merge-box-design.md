@@ -1,6 +1,6 @@
 # The question of a merge, in a window that says what is merged (merge-box)
 
-Status: for review. Task `merge-box-spec`. Base read: `b1b14c42a` (dev), and `coder/chat-simple-4` at `a8d83d314`.
+Status: for review. Task `merge-box-spec`. Base read: `b1b14c42a` (dev), and `coder/chat-simple-4` at `a8d83d314`, which landed since as #1484 with the same `cmd/busmon`; this branch is on `99c332637`.
 The brief and its mock-up, by Timon, approved by the person (1798808799114-0): `BRIEF.md`, `merge.js`, `captures/` in
 `/home/sysnet/.timon/workspace/home/busmon-maquette/merge/`. The mock-up is the look; this text is the rule where they differ (§9).
 It changes what `m` opens (`merge_keys.go`, `merge_y.go`). What a yes is, who checks it and what master does with it do not change.
@@ -150,7 +150,7 @@ Rules 3 and 4 close the window when they fail, and the footer says why, as today
 ## 6. The chat's card (`mb3`)
 
 - **The same facts in the same words**, from one function that both call: the title; `approved by A and B, 19m ago · commit <12>`; the size; each warning on its own row. They replace `at <head>`, `changes a guardrail` and the joined reasons of `cardMergeFor`.
-- **Every warning is drawn, or the card takes no yes.** When a short card has no room for one, its first button is `Merge…`, which opens the window. `cs4` already holds this for the commit.
+- **Every warning is drawn, or the card takes no yes.** When a short card has no room for one, its first button is `Merge…`, which opens the window. `cs4` already holds this for the commit: in a narrow chat `commit` and its id may be on two rows, and only the id must be drawn.
 - **A merge that adds nothing** has `Later` selected first, as the window has `Cancel`.
 - §5's rule 5 is there already: a card that changes is another card, and waits its own 500 ms (`cardArm`). Its id takes the warnings in.
 - **The context of a question.** An ask's card shows the first two lines of its `context`, cut with `…`, under the question. Every question with a context has a button `Details`, before `Later` and on its row, which opens the question's page, where the context is whole
@@ -161,7 +161,7 @@ Rules 3 and 4 close the window when they fail, and the footer says why, as today
 | PR | Content | Files | Waits for |
 |---|---|---|---|
 | `mb1` | §3 | `mergequeue/conflict.go`, `bus/mergequeue.go` | nothing: it can be built now. `cs5` adds `files_url` to the same struct, in another place |
-| `mb2` | §4, §5 | `merge_keys.go`, `merge_y.go`, `merge_box.go` (new: the facts and the layout), `confirm_dialog.go` (the grey but the card), `now_shell.go`, `tea_reader.go` (Esc back to the question), `keys.go`, F1's text | `cs4`, `cs5`, `mb1` |
+| `mb2` | §4, §5 | `merge_keys.go`, `merge_y.go`, `merge_box.go` (new: the facts and the layout), `confirm_dialog.go` (the grey but the card), `now_shell.go`, `tea_reader.go` (Esc back to the question), `keys.go`, F1's text | `cs5`, `mb1` (`cs4` has landed) |
 | `mb3` | §6 | `chat_card.go`, `merge_box.go` | `mb2` |
 
 - `mb2` can be reviewed without `mb1`'s dispatcher running: a row without the two fields has no row for them.
@@ -175,7 +175,8 @@ Written by the architect on this branch, merged before any of the three PRs star
 - **`mb1`** calls `CheckConflicts` and `Judged.Apply`, the entry the dispatcher uses, on a real repository, and reads the row's JSON.
 - **`mb2` and `mb3`** run busmon in a terminal, on a broker of their own. They write the queue as the dispatcher does, with the two facts as JSON, so they need neither `mb1` nor a dispatcher.
 - **Landed tests that change**, each by asking whether the step is in force: `mergeQuestion` (`dr_merge_card_test.go`), which now also matches the border; `Type guardrail` (`merge_y_test.go`, `cs4_test.go`); `changes a guardrail`
-  (`cs4_test.go`); `→` from Merge to Cancel, which passes by `Read the code` (`merge_enter_test.go`). Found by `grep -rn "mergeQuestion\|Type guardrail\|changes a guardrail\|\[ Cancel \]\|KeyRight" tests/acceptance/busmon`, at the base.
+  (`cs4_test.go`); `→` from Merge to Cancel, which passes by `Read the code` (`merge_enter_test.go`).
+  In `TestDrF2TheYesMovesTheCard`, `m` right after the yes asks about the next PR (§4.5), never the same one, and the word and its Enter are two writes (§5, rule 1). The first ones were found by `grep -rn "mergeQuestion\|Type guardrail\|changes a guardrail\|\[ Cancel \]\|KeyRight" tests/acceptance/busmon`, at the base; the last two by running the landed tests on the prototype.
 
 Each line is a wrong build that breaks one sentence alone. Each was made from a throwaway prototype, and its test failed for that reason.
 
