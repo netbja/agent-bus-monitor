@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -127,6 +128,27 @@ type ProcID struct {
 // macOS; elsewhere it is empty.
 func Ancestors(self int) []ProcID {
 	return ancestors(self, procStat)
+}
+
+// Chain is pid and its ancestors, nearest first, each with its start time. Unlike
+// Ancestors it is read until it stays the same: a parent that ends meanwhile would
+// cut it short, and hide who is above.
+func Chain(pid int) ([]ProcID, error) { return chain(pid, procStat) }
+
+func chain(pid int, statOf func(int) (statFields, error)) ([]ProcID, error) {
+	var last []ProcID
+	for range 10 {
+		f, err := statOf(pid)
+		if err != nil {
+			return nil, err
+		}
+		now := append([]ProcID{{PID: pid, Start: f.start}}, ancestors(pid, statOf)...)
+		if slices.Equal(now, last) {
+			return now, nil
+		}
+		last = now
+	}
+	return nil, fmt.Errorf("pid %d: its ancestors keep changing", pid)
 }
 
 func ancestors(self int, statOf func(int) (statFields, error)) []ProcID {

@@ -271,7 +271,7 @@ func serveBroker(dir string, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	build := holder.BuildID()
-	s, err := server.Listen(server.Config{Dir: dir, Build: build, ValidProject: bus.ValidName, ProcStart: start,
+	s, err := server.Listen(server.Config{Dir: dir, Build: build, ValidProject: bus.ValidName, ProcStart: start, Person: agentcaller.Person(os.Getenv),
 		Log: func(format string, a ...any) { fmt.Fprintf(stderr, "broker: "+format+"\n", a...) }})
 	if err != nil {
 		fmt.Fprintf(stderr, "broker: %v\n", err)

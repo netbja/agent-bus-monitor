@@ -34,11 +34,21 @@ type Config struct {
 	// same pid.
 	ProcStart func(pid int) (uint64, error)
 	Log       func(format string, a ...any)
+	// Person guards what is the person's alone to write; nil: anybody writes it.
+	Person *Person
 
 	// For the tests; 0 is the default.
 	Idle     time.Duration // how long a project nobody uses stays open
 	Slow     time.Duration // how long a client may take to say hello, or to read an answer
 	MaxConns int
+}
+
+// Person is the rule of the records that the person alone writes.
+type Person struct {
+	Only func(broker.Key) bool // whether the record is one
+	// Check is nil when the process is the person's own. Its error says why it is
+	// not, or cannot be told to be. each calls f with every project there is.
+	Check func(ctx context.Context, pid int, start uint64, each func(f func(project string, b broker.Broker) error) error) error
 }
 
 // Server answers the clients of one directory's projects.
@@ -164,6 +174,8 @@ func (s *Server) serve(c *net.UnixConn) {
 		s.cfg.Log("refused a connection: pid %d, uid %d, %v", peer.PID, peer.UID, err)
 		return
 	}
+	who := caller{pid: peer.PID}
+	who.start, who.err = s.cfg.ProcStart(peer.PID) // now: its pid may be another's later
 	s.mu.Lock()
 	full := len(s.conns) >= s.cfg.MaxConns
 	if !full {
@@ -219,7 +231,7 @@ func (s *Server) serve(c *net.UnixConn) {
 			}
 			if p == nil && admin == nil {
 				if r.Hello.Project == "" {
-					admin = s.newAdmin()
+					admin = s.newAdmin(who)
 					defer admin.end()
 				} else if p, err = s.use(r.Hello.Project); err != nil {
 					break
@@ -229,12 +241,17 @@ func (s *Server) serve(c *net.UnixConn) {
 				}
 				s.readUntil(c, time.Time{})
 			}
-			a = wire.Answer{Hello: &broker.Hello{Protocol: broker.Protocol, Project: name, Time: time.Now(), Caller: s.caller(peer.PID)}, Build: s.cfg.Build}
+			a = wire.Answer{Hello: &broker.Hello{Protocol: broker.Protocol, Project: name, Time: time.Now(), Caller: who.String(), PersonOnly: s.cfg.Person != nil}, Build: s.cfg.Build}
 		case admin != nil:
 			a, err = admin.do(here, r)
 		case p == nil:
 			err = &broker.Error{Kind: broker.ErrInvalid, Text: "broker: hello comes first"}
 		default:
+			if r.Op == wire.OpApply && r.Apply != nil {
+				if err = s.personal(here, who, r.Apply.Writes); err != nil {
+					break
+				}
+			}
 			a, err = s.ask(here, c, name, p, r)
 		}
 		if err != nil {
@@ -291,13 +308,82 @@ func (s *Server) answer(c *net.UnixConn, a wire.Answer) bool {
 	return err == nil
 }
 
-// caller names the process at the other end. It is reported, and decides nothing.
-func (s *Server) caller(pid int) string {
-	start, err := s.cfg.ProcStart(pid)
-	if err != nil {
-		return fmt.Sprintf("pid:%d", pid)
+// caller is the process at the other end, as it was when it connected.
+type caller struct {
+	pid   int
+	start uint64
+	err   error // its start is not known
+}
+
+func (c caller) String() string {
+	if c.err != nil {
+		return fmt.Sprintf("pid:%d", c.pid)
 	}
-	return fmt.Sprintf("pid:%d:%d", pid, start)
+	return fmt.Sprintf("pid:%d:%d", c.pid, c.start)
+}
+
+// personal refuses writes to a record that is the person's alone, unless who is
+// the person's own process.
+func (s *Server) personal(here context.Context, who caller, writes []broker.Write) error {
+	if s.cfg.Person == nil {
+		return nil
+	}
+	for _, w := range writes {
+		if s.cfg.Person.Only(w.Key) {
+			return s.person(here, who, string(w.Key))
+		}
+	}
+	return nil
+}
+
+// person refuses who to write what, unless it is the person's own process.
+func (s *Server) person(here context.Context, who caller, what string) error {
+	if s.cfg.Person == nil {
+		return nil
+	}
+	err := who.err
+	if err == nil {
+		err = s.cfg.Person.Check(here, who.pid, who.start, s.each)
+	}
+	if err == nil {
+		return nil
+	}
+	if here.Err() != nil {
+		return context.Canceled
+	}
+	s.cfg.Log("refused pid %d to write %s: %v", who.pid, what, err)
+	return &broker.Error{Kind: broker.ErrDenied, Text: fmt.Sprintf("broker: only the person writes %s, and %v", what, err)}
+}
+
+// each calls f with every project there is.
+func (s *Server) each(f func(project string, b broker.Broker) error) error {
+	all, err := s.list()
+	if err != nil {
+		return err
+	}
+	for _, one := range all {
+		p, err := s.use(one.Name)
+		if errors.Is(err, broker.ErrNoProject) { // deleted meanwhile
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", one.Name, err)
+		}
+		for {
+			var b *sqlitebroker.Store
+			if b, err = s.open(one.Name, p); err == nil {
+				err = f(one.Name, b)
+			}
+			if !errors.Is(err, sqlitebroker.ErrClosed) { // replaced meanwhile: again
+				break
+			}
+		}
+		s.leave(one.Name, p)
+		if err != nil && !errors.Is(err, broker.ErrNoProject) {
+			return fmt.Errorf("%s: %w", one.Name, err)
+		}
+	}
+	return nil
 }
 
 // greet checks a hello. now is the project the connection has once it was greeted,
