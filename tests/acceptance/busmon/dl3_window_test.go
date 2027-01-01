@@ -122,6 +122,12 @@ func TestDl3OnALowScreen(t *testing.T) {
 			t.Fatalf("the way out is not drawn:\n%s", s.Text())
 		}
 	}
+	// One before it moved: the same agent stays chosen, one place higher.
+	s.Press(KeyUp)
+	WindowSays(s, "▌", `agent18`)
+	u.Say("agent00", moved)
+	WindowSays(s, "Moved", `Moved 1\b`)
+	WindowSays(s, "▌", `agent18`)
 }
 
 // x clears a failure, and it stays cleared; it does nothing while a drain runs.

@@ -197,7 +197,7 @@ Written by the architect, on a branch with this spec, merged before `dl1` starts
 
 ## 8. How it goes wrong
 
-Each line is a wrong build that breaks one sentence alone, made from a throwaway prototype. **Draft: these runs are not finished.** This line says so until each one has failed its test.
+Each line is a wrong build that breaks one sentence alone. Each was made from a throwaway prototype, and its test failed for that reason.
 
 | Sentence | Wrong builds | Test |
 |---|---|---|
@@ -211,14 +211,14 @@ Each line is a wrong build that breaks one sentence alone, made from a throwaway
 | §4.1 5 s and 8 s | 4 s, 8 s for a name; 7 s, 11 s for the end | `TestDl2HowLong`, at four points of the second |
 | §4.2 the amber table | each reason missing alone; amber from the text; amber before the question is open; no `+1 more` | `TestDl2AmberOnlyWhenThePersonCanAct` |
 | §4.3 a name whole at 60 columns | cut by one cell | the same |
-| §4.3 one row, in the alert's place; the stale alert | the alert beside it; two rows; the alert back after the end | `TestDl2OneRowInThePlaceOfTheAlert` |
-| §4.3 the other alerts | not counted; a pause hidden | `TestDl2TheOtherAlerts` |
+| §4.3 one row, in the alert's place; the stale alert | the alert beside it; a second row; the alert back after the end | `TestDl2OneRowInThePlaceOfTheAlert` |
+| §4.3 the other alerts | not counted; the replaced one still counted; a pause hidden | `TestDl2TheOtherAlerts` |
 | §4.4 a failure stays | gone after 8 s | `TestDl2AFailureStays` |
 | §4.1 a cut run | `moving` unseen; `closing` unseen; a cut wait in red | `TestDl2ACutDrain` |
 | §4.1 `stopped before` | read as one that moves | `TestDl2StoppedByAnEarlierRun` |
 | §4.5 another run's record | its pid not compared; an older one's end drawn; an older one always `starting…` | `TestDl2TheLastRunsRecordIsNotThisOnes` |
 | §3.3 a name that is none | counted | `TestDl2HostileTexts` |
-| §5 what opens it, once | `/drain` asks while it runs; a window for each `/drain`; a click that opens nothing | `TestDl3WhatOpensIt` |
+| §5 what opens it, once | `/drain` asks while it runs; a click that opens nothing | `TestDl3WhatOpensIt` |
 | §5 the counts | `.tes` taken for a program; another run's file; an old one; `others` dropped; the cut reason not repeated | `TestDl3CountsWhatRuns` |
 | §5 the selection, the low screen | chosen by place; a list that does not scroll | the same, `TestDl3OnALowScreen` |
 | §5 `x` | forgotten at a restart; clears every failure; acts while it runs | `TestDl3ClearsAFailure` |
@@ -231,6 +231,7 @@ Each line is a wrong build that breaks one sentence alone, made from a throwaway
 - §3.2, the 40 names, mode 0600 and at most one write per `Window`; the groups `task` and `broker` on a real drain.
 - §3.3, an older busmon reads a new record; the 64 KiB limit.
 - §4.1, the marks' glyphs and colours, and the bar over 12 agents; §4.3, the order in which the rest of the row leaves.
+- §5, one window for many `/drain`: today no build can break it alone, as the palette closes every page before it runs a command (`palette.go:310`).
 - §5, the window in a read-only busmon; a yes asked once the window is closed; the order in which a low window drops its parts.
 
 ## 9. Where this differs from the mock-up

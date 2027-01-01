@@ -2,6 +2,7 @@ package busmon
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -87,7 +88,10 @@ func TestDl2WhoItNamesAndHowLong(t *testing.T) {
 	u.Say("sentinel", moving)
 	u.Say("master", moved)
 	RowSays(s, "one moved, one moves", `2 of 7 moved +✓ master +moving sentinel… +waiting for architect, coder, foureyes, reviewer-codex`)
-	RowSays(s, "its name goes, the count stays", `2 of 7 moved +moving sentinel…`)
+	s.Until(10*time.Second, "its name goes, the count stays", func() bool { // how long it stays: TestDl2HowLong
+		row, _, _ := updateRow(s)
+		return regexp.MustCompile(`2 of 7 moved +moving sentinel…`).MatchString(row)
+	})
 	u.Say("foureyes", unreadable)
 	RowSays(s, "one is left, and waited for no more", `waiting for architect, coder, reviewer-codex +1 left`)
 	u.Say("reviewer-codex", drainLine{State: "gone"})

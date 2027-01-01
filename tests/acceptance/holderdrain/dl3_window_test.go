@@ -10,6 +10,21 @@ import (
 // keys of the window that reach agents. The rest of it is held by
 // tests/acceptance/busmon.
 
+// clickStill is Click once text has kept its place for a second: an alert that
+// comes at the start moves the rows under it.
+func (p *Panel) clickStill(text string) {
+	p.w.t.Helper()
+	place := func() int { return strings.Index(p.Text(), text) }
+	last, since := place(), time.Now()
+	p.w.Until(30*time.Second, text+" keeps its place", func() bool {
+		if now := place(); now != last || now < 0 {
+			last, since = now, time.Now()
+		}
+		return time.Since(since) > time.Second
+	})
+	p.Click(text)
+}
+
 // t opens the terminal of the agent chosen.
 func TestDl3TheTerminalOfTheOneChosen(t *testing.T) {
 	w := NewWorld(t, "dl3")
@@ -20,7 +35,7 @@ func TestDl3TheTerminalOfTheOneChosen(t *testing.T) {
 	d := w.Drain()
 	w.Recorded("master", "moved", "")
 	p.Until("two are waited for", `Update .*1 of 3 moved.*waiting for coder, docs`)
-	p.Click("waiting for")
+	p.clickStill("waiting for")
 	p.Until("the window", `Update of the agents`)
 	p.Type("\x1b[B") // down: docs
 	p.Until("docs is chosen", `▌ ?docs`)
@@ -47,7 +62,7 @@ func TestDl3StartAgainOnlyAsks(t *testing.T) {
 	w.Drain().Ends(1)
 	p := w.Busmon()
 	p.Until("the failure", `✗ Update .*coder`)
-	p.Click("✗ Update")
+	p.clickStill("✗ Update")
 	p.Until("the window", `start again`)
 	for range 12 {
 		p.Type("s")
