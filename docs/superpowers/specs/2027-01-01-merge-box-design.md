@@ -179,7 +179,7 @@ Written by the architect on this branch, merged before any of the three PRs star
 
 Each line is a wrong build that breaks one sentence alone. Each was made from a throwaway prototype, and its test failed for that reason.
 
-@@TABLE@@
+**WIP: the wrong builds are not run yet; the sentence above is not true until they are. Their table goes here.**
 
 **Not tested from outside**, so the coder's unit tests hold them:
 
