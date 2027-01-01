@@ -286,7 +286,7 @@ func optionBeforeSubcommand(words []string) bool {
 
 // agentbusRunCommand is the command agentbus run runs, read from its exact
 // form only (runcap.go): its own options (--cap, --test-broker, and --mem,
-// --time, --cpu with a literal value), then --, then a command. Anything
+// --time, --cpu, --on with a literal value), then --, then a command. Anything
 // else is not known (false).
 func agentbusRunCommand(args []string) ([]string, bool) {
 	for i := 0; i < len(args); i++ {
@@ -295,7 +295,7 @@ func agentbusRunCommand(args []string) ([]string, bool) {
 		case a == "--":
 			return args[i+1:], i+1 < len(args)
 		case a == "--cap" || a == "--test-broker":
-		case (a == "--mem" || a == "--time" || a == "--cpu") && i+1 < len(args) && !strings.Contains(args[i+1], "*"):
+		case (a == "--mem" || a == "--time" || a == "--cpu" || a == "--on") && i+1 < len(args) && !strings.Contains(args[i+1], "*"):
 			i++
 		default:
 			return nil, false

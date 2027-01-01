@@ -22,13 +22,18 @@ import (
 // is refused in words, never guessed at.
 const Proto = 1
 
-// ServeCommand is what the host asks of ssh, and the one thing a forced
-// command accepts.
-const ServeCommand = "agentbus node serve"
+// ServeCommand is a key's forced command; ServeLine is what the host asks of
+// ssh: the same where a command that ssh runs, which reads no login file,
+// does not look in ~/.local/bin. A forced command accepts these two alone.
+const (
+	ServeCommand = "agentbus node serve"
+	ServeLine    = `sh -c 'PATH="$PATH:$HOME/.local/bin" exec agentbus node serve'`
+)
 
-// Frame types. In order: both hellos; the node's have; the host's pack, ended
-// by an empty frame, and its run; then out and err from the node, signal from
-// the host, and the node's exit. The node may send exit at any time before.
+// Frame types. In order: both hellos (twice after a probe, which only asks
+// what the node is); the node's have; the host's pack, ended by an empty
+// frame; the node's ready; the host's run; then out and err from the node,
+// signal from the host, and the node's exit. The node may send exit at any time before.
 const (
 	frameHello  byte = 1
 	frameHave   byte = 2
@@ -38,6 +43,7 @@ const (
 	frameErr    byte = 6
 	frameSignal byte = 7
 	frameExit   byte = 8
+	frameReady  byte = 9
 )
 
 // hello opens the link from the host, which names where its tree goes; the
@@ -53,6 +59,45 @@ type hello struct {
 	Repo   string `json:"repo,omitempty"`   // the host and repository's key
 	Tree   string `json:"tree,omitempty"`   // the worktree's key
 	Node   string `json:"node,omitempty"`   // the node's name on the host, for its messages
+	Host   string `json:"host,omitempty"`   // the host's key: whose copies these are
+
+	// Ready: the node says so once it holds the whole pack, and the host
+	// sends the run after that word: a link lost before it ran nothing. Both
+	// ask for it, as R1's builds know no such frame.
+	Ready bool `json:"ready,omitempty"`
+
+	// A probe: the node says what it is and waits for the next hello.
+	Probe  bool   `json:"probe,omitempty"`
+	Slots  int    `json:"slots,omitempty"`  // the person's number for this node, 0 its own
+	Check  bool   `json:"check,omitempty"`  // with its Report
+	Copies string `json:"copies,omitempty"` // with this host's copies: "list", or "remove" to remove them first
+
+	// The node's answer to one.
+	Most   int     `json:"most,omitempty"` // its slots; 0 is a node that knows no probe
+	Free   int     `json:"free,omitempty"`
+	Report *Report `json:"report,omitempty"`
+	Mine   *Copies `json:"mine,omitempty"`
+}
+
+// Report is what agentbus node check shows of a node.
+type Report struct {
+	Self     string            `json:"self"`  // the agentbus that answers
+	Dir      string            `json:"dir"`   // the node's folder
+	Tools    map[string]string `json:"tools"` // git, go, redis-server: a path, "" for none
+	Cap      string            `json:"cap"`   // how a run's memory is capped there
+	Mem      string            `json:"mem"`   // one run's memory cap
+	Free     int64             `json:"free"`  // the folder's free disk, in bytes
+	GoCache  string            `json:"gocache,omitempty"`
+	CacheRAM bool              `json:"cache_ram,omitempty"` // Go's cache is in memory (tmpfs)
+	Unix     int64             `json:"unix"`                // its clock, in seconds
+}
+
+// Copies are one host's repositories on a node.
+type Copies struct {
+	Dir   string `json:"dir"`
+	Repos int    `json:"repos"`
+	Busy  int    `json:"busy,omitempty"` // in use, so not removed
+	Bytes int64  `json:"bytes"`
 }
 
 // have lists the snapshots the node holds.
@@ -70,6 +115,8 @@ type Ask struct {
 	Time       string            `json:"time,omitempty"`
 	CPU        int               `json:"cpu,omitempty"`
 	TestBroker bool              `json:"test_broker,omitempty"`
+	Slots      int               `json:"slots,omitempty"`   // as a probe's
+	NoWait     bool              `json:"no_wait,omitempty"` // no free slot: refused at once
 	Env        map[string]string `json:"env,omitempty"`
 }
 
@@ -139,6 +186,8 @@ func (h hello) check() error {
 		return fmt.Errorf("unknown object format %q", h.Format)
 	case !nodeRE.MatchString(h.Node):
 		return fmt.Errorf("not a node's name")
+	case h.Host != "" && !keyRE.MatchString(h.Host):
+		return fmt.Errorf("not a host's key")
 	}
 	return nil
 }

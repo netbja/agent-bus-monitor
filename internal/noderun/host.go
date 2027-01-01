@@ -27,8 +27,12 @@ import (
 // run, or whose result is unknown: never the command's failure.
 const NotRun = 75
 
-// Node is one [nodes.<name>] table.
-type Node struct{ Name, SSH, Dir string }
+// Node is one [nodes.<name>] table. Slots is the person's number of runs at
+// once there, 0 for what the node computes.
+type Node struct {
+	Name, SSH, Dir string
+	Slots          int
+}
 
 // Deps are a remote run's surroundings.
 type Deps struct {
@@ -38,19 +42,41 @@ type Deps struct {
 	HostID         string // tells this host's trees from another's on a shared node
 	Control        string // a folder for ssh's shared connections, "" for none
 	Stdout, Stderr io.Writer
+	Link           *Link // to Node, from Pick; nil: Run opens one
+}
+
+func (d Deps) say(format string, v ...any) {
+	fmt.Fprintf(d.Stderr, "agentbus run: "+format+"\n", v...)
 }
 
 // Run runs a on the node and returns the command's own status; NotRun when
 // the node did not run it or its result is unknown, 2 when the worktree
 // cannot be sent. The last line on stderr says where it ran.
 func Run(ctx context.Context, d Deps, a Ask) int {
-	say := func(format string, v ...any) { fmt.Fprintf(d.Stderr, "agentbus run: "+format+"\n", v...) }
+	code, why := Try(ctx, d, a)
+	if why != "" {
+		d.say("not run: %s", why)
+	}
+	return code
+}
+
+// Try is Run that leaves it to the caller to say why the node did not run
+// the command (""  once it may have run, or when a signal stopped it): the
+// caller may then run it elsewhere.
+func Try(ctx context.Context, d Deps, a Ask) (code int, why string) {
+	say := d.say
 	// From the start: an interrupt while the tree is sent ends it too.
 	sigs := make(chan os.Signal, 4)
 	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(sigs)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	l := d.Link
+	if l != nil {
+		defer l.close()
+		// Opened before this call: a stop here must cut it too.
+		defer context.AfterFunc(ctx, func() { _ = l.cmd.Process.Kill() })()
+	}
 	p := &stops{drop: cancel}
 	go func() {
 		for {
@@ -66,51 +92,50 @@ func Run(ctx context.Context, d Deps, a Ask) int {
 	snap, err := Take(ctx, d.Dir)
 	if err != nil {
 		if c := p.code(); c != 0 {
-			return c
+			return c, ""
 		}
-		say("not run: %v", err)
-		return 2
+		return 2, err.Error()
 	}
 	a.Snapshot, a.Prefix = snap.Commit, snap.Prefix
 
-	l, err := dial(ctx, d)
-	if err != nil {
-		say("not run: %v", err)
-		return NotRun
+	if l == nil {
+		if l, err = dial(ctx, d); err != nil {
+			return NotRun, err.Error()
+		}
+		defer l.close()
 	}
-	defer l.close()
 	sent, node, err := l.open(ctx, d, snap)
 	if err != nil {
 		if c := p.code(); c != 0 {
-			return c
+			return c, ""
 		}
 		var r refusal
 		if errors.As(err, &r) { // the node's words, not the link's
-			say("not run: %s: %v", d.Node.Name, r)
-			return NotRun
+			return NotRun, d.Node.Name + ": " + r.Error()
 		}
-		say("not run: %v", l.why(err))
-		return NotRun
+		return NotRun, l.why(err).Error()
 	}
 	if err := p.start(l.s, a); err != nil {
 		if c := p.code(); c != 0 {
-			return c
+			return c, ""
 		}
-		say("not run: %v", l.why(err))
-		return NotRun
+		return NotRun, l.why(err).Error()
 	}
 	e, err := l.output(d)
 	if err != nil {
 		if c := p.code(); c != 0 {
 			say("the link to %s was dropped: what ran there is killed", d.Node.Name)
-			return c
+			return c, ""
 		}
 		say("the link to %s was lost: result unknown (%v)", d.Node.Name, l.why(err))
-		return NotRun
+		return NotRun, ""
 	}
 	if e.Refused != "" {
-		say("not run: %s: %s", d.Node.Name, visible(e.Refused))
-		return e.Code
+		if c := p.code(); c != 0 {
+			say("not run: %s: %s", d.Node.Name, Visible(e.Refused))
+			return c, ""
+		}
+		return e.Code, d.Node.Name + ": " + Visible(e.Refused)
 	}
 	if e.Changed > 0 {
 		say("%d tracked file(s) changed on %s and stay there: a command that writes into the tree is run here", e.Changed, d.Node.Name)
@@ -121,7 +146,7 @@ func Run(ctx context.Context, d Deps, a Ask) int {
 			if more > 0 {
 				rest = fmt.Sprintf(" and %d more", more)
 			}
-			say("ignored by git, so not sent: %s%s", visible(strings.Join(names, ", ")), rest)
+			say("ignored by git, so not sent: %s%s", Visible(strings.Join(names, ", ")), rest)
 		}
 	}
 	what := []string{node.OS + "/" + node.Arch}
@@ -131,9 +156,9 @@ func Run(ctx context.Context, d Deps, a Ask) int {
 	if node.Cores != "" {
 		what = append(what, node.Cores+" cores")
 	}
-	say("on %s (%s), tree %s, waited %s, sent %s", d.Node.Name, visible(strings.Join(what, ", ")), snap.Tree[:7],
+	say("on %s (%s), tree %s, waited %s, sent %s", d.Node.Name, Visible(strings.Join(what, ", ")), snap.Tree[:7],
 		(time.Duration(e.Waited) * time.Millisecond).Round(time.Second), bytesText(sent))
-	return e.Code
+	return e.Code, ""
 }
 
 // stops are the signals of a remote run. The first is the node's to pass on,
@@ -195,10 +220,10 @@ func (p *stops) code() int {
 // refusal is the node's word, not the link's.
 type refusal string
 
-func (r refusal) Error() string { return visible(string(r)) }
+func (r refusal) Error() string { return Visible(string(r)) }
 
-// link is one ssh with agentbus node serve at its end.
-type link struct {
+// Link is one ssh with agentbus node serve at its end.
+type Link struct {
 	cmd  *exec.Cmd
 	s    *sender
 	in   io.Closer
@@ -208,7 +233,7 @@ type link struct {
 	once sync.Once
 }
 
-func dial(ctx context.Context, d Deps) (*link, error) {
+func dial(ctx context.Context, d Deps) (*Link, error) {
 	c := exec.CommandContext(ctx, "ssh", sshArgs(d)...)
 	// Its own group: an interrupt at the terminal reaches us, which pass it on.
 	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -220,7 +245,7 @@ func dial(ctx context.Context, d Deps) (*link, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := &link{cmd: c, s: &sender{w: in}, in: in, r: bufio.NewReaderSize(out, 64<<10), errs: &tail{}, node: d.Node.Name}
+	l := &Link{cmd: c, s: &sender{w: in}, in: in, r: bufio.NewReaderSize(out, 64<<10), errs: &tail{}, node: d.Node.Name}
 	c.Stderr = l.errs
 	c.WaitDelay = time.Second // the shared connection left behind may keep its stderr
 	if err := c.Start(); err != nil {
@@ -246,7 +271,7 @@ func sshArgs(d Deps) []string {
 	for _, v := range o {
 		args = append(args, "-o", v)
 	}
-	return append(args, "--", d.Node.SSH, ServeCommand)
+	return append(args, "--", d.Node.SSH, ServeLine)
 }
 
 // controlPath is the shared connection's socket, "" when its path would not
@@ -270,8 +295,8 @@ func Key(parts ...string) string {
 }
 
 // open says hello, and sends what the node lacks of snap.
-func (l *link) open(ctx context.Context, d Deps, snap Snapshot) (sent int64, node hello, err error) {
-	err = l.s.json(frameHello, hello{Proto: Proto, Build: d.Build, Dir: d.Node.Dir, Format: snap.Format, Node: d.Node.Name,
+func (l *Link) open(ctx context.Context, d Deps, snap Snapshot) (sent int64, node hello, err error) {
+	err = l.s.json(frameHello, hello{Proto: Proto, Build: d.Build, Dir: d.Node.Dir, Format: snap.Format, Node: d.Node.Name, Host: Key(d.HostID), Ready: true,
 		Repo: Key(d.HostID, snap.Common), Tree: Key(d.HostID, snap.Top)})
 	// An error of the write is not the cause: ssh, or the node, said why.
 	if rerr := l.next(frameHello, &node); rerr != nil {
@@ -281,18 +306,31 @@ func (l *link) open(ctx context.Context, d Deps, snap Snapshot) (sent int64, nod
 		return 0, node, err
 	}
 	if node.Proto != Proto {
-		return 0, node, refusal(fmt.Sprintf("it speaks protocol %d (build %s), this agentbus %d (build %s): install the same agentbus there", node.Proto, node.Build, Proto, d.Build))
+		return 0, node, protoRefusal(node, d)
 	}
 	var h have
 	if err := l.next(frameHave, &h); err != nil {
 		return 0, node, err
 	}
-	sent, err = l.sendPack(ctx, snap, h.Snapshots)
+	if sent, err = l.sendPack(ctx, snap, h.Snapshots); err == nil && node.Ready {
+		err = l.next(frameReady, nil)
+	}
 	return sent, node, err
 }
 
+// ErrOtherProto is in the refusal of a node that speaks another protocol.
+var ErrOtherProto = errors.New("another protocol")
+
+func protoRefusal(n hello, d Deps) error {
+	return otherProto{refusal(fmt.Sprintf("it speaks protocol %d (build %s), this agentbus %d (build %s): agentbus node check %s --update installs this one there", n.Proto, n.Build, Proto, d.Build, d.Node.Name))}
+}
+
+type otherProto struct{ refusal }
+
+func (o otherProto) Unwrap() []error { return []error{o.refusal, ErrOtherProto} }
+
 // next reads a frame of type typ, or the node's refusal.
-func (l *link) next(typ byte, v any) error {
+func (l *Link) next(typ byte, v any) error {
 	got, b, err := frames.Read(l.r)
 	if err != nil {
 		return err
@@ -306,7 +344,7 @@ func (l *link) next(typ byte, v any) error {
 	if got != typ {
 		return errNotOurs
 	}
-	if json.Unmarshal(b, v) != nil {
+	if v != nil && json.Unmarshal(b, v) != nil {
 		return errNotOurs
 	}
 	return nil
@@ -315,7 +353,7 @@ func (l *link) next(typ byte, v any) error {
 var errNotOurs = errors.New("what answers is not agentbus node serve (does the account's shell print something at login?)")
 
 // sendPack sends the objects of snap that none of the node's snapshots has.
-func (l *link) sendPack(ctx context.Context, snap Snapshot, held []string) (int64, error) {
+func (l *Link) sendPack(ctx context.Context, snap Snapshot, held []string) (int64, error) {
 	g := gitAt{snap.Top, repoEnv()}
 	revs, same := snap.Commit+"\n", false
 	for _, h := range held {
@@ -369,7 +407,7 @@ func (c *counter) Write(p []byte) (int, error) {
 }
 
 // output copies the command's output until the node's exit.
-func (l *link) output(d Deps) (exit, error) {
+func (l *Link) output(d Deps) (exit, error) {
 	out, errw := guard(d.Stdout), guard(d.Stderr)
 	for {
 		typ, b, err := frames.Read(l.r)
@@ -396,17 +434,20 @@ func (l *link) output(d Deps) (exit, error) {
 	}
 }
 
+// ErrNoAgentbus: ssh works, and finds no agentbus to run.
+var ErrNoAgentbus = errors.New("agentbus is neither on the PATH of a command that ssh runs there nor in ~/.local/bin")
+
 // why puts ssh's words on a link's end.
-func (l *link) why(err error) error {
+func (l *Link) why(err error) error {
 	if errors.Is(err, errNotOurs) || l.cmd == nil {
 		return err
 	}
 	l.close()
-	said := visible(l.errs.String())
+	said := Visible(l.errs.String())
 	code := l.cmd.ProcessState.ExitCode()
 	switch {
 	case code == 127:
-		return fmt.Errorf("%s: agentbus is not on the PATH of a command that ssh runs there (%s)", l.node, said)
+		return fmt.Errorf("%s: %w (%s)", l.node, ErrNoAgentbus, said)
 	case strings.Contains(said, "Host key verification failed"):
 		return fmt.Errorf("%s: its host key is not known here: connect once by hand, ssh %s (%s)", l.node, l.cmd.Args[len(l.cmd.Args)-2], said)
 	case said != "":
@@ -418,7 +459,7 @@ func (l *link) why(err error) error {
 }
 
 // close ends the link: the node sees its input end. ssh has a second to go.
-func (l *link) close() {
+func (l *Link) close() {
 	l.once.Do(func() {
 		l.in.Close()
 		t := time.AfterFunc(time.Second, func() { _ = l.cmd.Process.Kill() })

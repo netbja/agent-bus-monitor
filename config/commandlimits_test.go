@@ -22,6 +22,9 @@ func TestCommandLimitKeys(t *testing.T) {
 		{"limits.command_slots", String, "auto", []any{"auto", "off", int64(1), int64(300), "12"}, []any{"", int64(0), int64(-1), "0", "-2", "03", "1.5", "many", true}},
 		{"limits.command_wait", Duration, 10 * time.Minute, []any{"5m", "0"}, []any{"-1m", "x", int64(5)}},
 		{"limits.command_time", Duration, 30 * time.Minute, []any{"5m", "0"}, []any{"-1m", "x", int64(5)}},
+		{"run.place", String, "local", []any{"local", "auto", "node"}, []any{"", "box", true}},
+		{"run.any_platform", Bool, false, []any{true, false}, []any{"yes", int64(1)}},
+		{"run.env", String, "", []any{[]any{}, []any{"A", "B_2"}}, []any{"A", []any{"A=b"}, []any{"AGENT_BUS_AGENT"}, []any{"A", "REDIS_URL"}}},
 		{"limits.command_cpu", Int, 0, []any{int64(0), int64(200)}, []any{int64(-1), "200%"}},
 	} {
 		k, ok := Lookup(c.name)

@@ -90,7 +90,7 @@ func nodeEnv() []string {
 	return repoEnv("GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
 }
 
-func (s *store) openRepo(ctx context.Context, key, format string) (*repo, error) {
+func (s *store) openRepo(ctx context.Context, key, format, host string) (*repo, error) {
 	r := &repo{s: s, key: key, git: gitAt{filepath.Join(s.path, key, "git"), nodeEnv()}}
 	// The copy is made once, under a lock of its own: a run holds the
 	// repository's, shared, to its end.
@@ -105,6 +105,12 @@ func (s *store) openRepo(ctx context.Context, key, format string) (*repo, error)
 	if err := r.create(ctx, format); err != nil {
 		r.lock.Close()
 		return nil, err
+	}
+	if host != "" {
+		if err := s.root.WriteFile(key+"/host", []byte(host), 0o600); err != nil {
+			r.lock.Close()
+			return nil, err
+		}
 	}
 	return r, nil
 }
@@ -141,15 +147,56 @@ func (r *repo) held(ctx context.Context) ([]string, error) {
 // follows the machine.
 func (r *repo) receive(ctx context.Context, pack io.Reader) error {
 	args := []string{"index-pack", "--stdin", "--fix-thin", "--strict"}
-	var fs syscall.Statfs_t
-	if err := syscall.Statfs(r.git.dir, &fs); err == nil {
-		args = append(args, "--max-input-size="+strconv.FormatUint(max(1, uint64(fs.Bavail)*uint64(fs.Bsize)/2), 10))
+	if free := freeDisk(r.git.dir); free >= 0 {
+		args = append(args, "--max-input-size="+strconv.FormatInt(max(1, free/2), 10))
 	}
 	_, err := r.git.out(ctx, pack, args...)
 	if err != nil && strings.Contains(err.Error(), "maximum allowed size") {
 		return fmt.Errorf("the files to send take more than half of its free disk: %w", err)
 	}
 	return err
+}
+
+// freeDisk is the bytes free in dir's file system, -1 when unknown.
+func freeDisk(dir string) int64 {
+	var fs syscall.Statfs_t
+	if syscall.Statfs(dir, &fs) != nil {
+		return -1
+	}
+	return int64(uint64(fs.Bavail) * uint64(fs.Bsize))
+}
+
+// copiesOf counts host's repositories and what they take, after removing
+// those that no run uses when asked to.
+func (s *store) copiesOf(host string, remove bool) Copies {
+	c := Copies{Dir: s.path}
+	es, _ := fs.ReadDir(s.root.FS(), ".")
+	for _, e := range es {
+		if b, err := s.root.ReadFile(e.Name() + "/host"); !keyRE.MatchString(e.Name()) || err != nil || string(b) != host {
+			continue
+		}
+		if remove {
+			l, err := s.lock(e.Name(), syscall.LOCK_EX|syscall.LOCK_NB, false)
+			if err == nil {
+				err = s.root.RemoveAll(e.Name()) // its lock file stays: another serve may wait on it
+				l.Close()
+			}
+			if err == nil {
+				continue
+			}
+			c.Busy++
+		}
+		c.Repos++
+		_ = fs.WalkDir(s.root.FS(), e.Name(), func(_ string, d fs.DirEntry, err error) error {
+			if err == nil && d.Type().IsRegular() {
+				if i, err := d.Info(); err == nil {
+					c.Bytes += i.Size()
+				}
+			}
+			return nil
+		})
+	}
+	return c
 }
 
 // checkTree refuses a snapshot that reaches out of its tree.

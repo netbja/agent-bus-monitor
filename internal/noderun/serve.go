@@ -27,7 +27,11 @@ type ServeDeps struct {
 	// Run runs the command in the current folder, with this process's
 	// environment, and returns its status: the same caps, slots and words as
 	// agentbus run --cap. Once ctx ends, the command's group is killed.
-	Run     func(ctx context.Context, a Ask, h RunIO) Done
+	Run func(ctx context.Context, a Ask, h RunIO) Done
+	// State is the node's slots and how many are free, slots being the
+	// person's number for this node on the host (0 for none).
+	State   func(slots int) (most, free int)
+	Report  func(slots int) Report // all but the folder, which Serve knows
 	In      io.Reader
 	Out     io.Writer
 	Now     func() time.Time
@@ -99,11 +103,26 @@ func serve(d ServeDeps, s *sender) (used string, st *store, err error) {
 	case <-time.After(d.Timeout):
 		return "", nil, errors.New("no word from the host")
 	}
-	if err := s.json(frameHello, hello{Proto: Proto, Build: d.Build, OS: runtime.GOOS, Arch: runtime.GOARCH, Cores: d.Cores}); err != nil {
-		return "", nil, err
-	}
-	if h.Proto != Proto {
-		return "", nil, fmt.Errorf("it speaks protocol %d (build %s), not %d (build %s)", Proto, d.Build, h.Proto, h.Build)
+	for {
+		me := hello{Proto: Proto, Build: d.Build, OS: runtime.GOOS, Arch: runtime.GOARCH, Cores: d.Cores, Ready: h.Ready}
+		if h.Proto == Proto && h.Probe {
+			if err := probed(d, h, &me); err != nil {
+				return "", nil, err
+			}
+		}
+		if err := s.json(frameHello, me); err != nil {
+			return "", nil, err
+		}
+		if h.Proto != Proto {
+			return "", nil, fmt.Errorf("it speaks protocol %d (build %s), not %d (build %s)", Proto, d.Build, h.Proto, h.Build)
+		}
+		if !h.Probe {
+			break
+		}
+		h = hello{}
+		if err := next(d.In, frameHello, &h); err != nil { // the host chose another node
+			return "", nil, err
+		}
 	}
 	if err := h.check(); err != nil {
 		return "", nil, err
@@ -113,7 +132,7 @@ func serve(d ServeDeps, s *sender) (used string, st *store, err error) {
 	if st, err = openStore(h.Dir, d.Home, d.Data); err != nil {
 		return "", nil, err
 	}
-	r, err := st.openRepo(ctx, h.Repo, h.Format)
+	r, err := st.openRepo(ctx, h.Repo, h.Format, h.Host)
 	if err != nil {
 		return "", st, err
 	}
@@ -128,6 +147,11 @@ func serve(d ServeDeps, s *sender) (used string, st *store, err error) {
 	}
 	if err := takePack(ctx, r, d.In); err != nil {
 		return used, st, err
+	}
+	if h.Ready {
+		if err := s.raw(frameReady, nil); err != nil {
+			return used, st, err
+		}
 	}
 	var a Ask
 	if err := next(d.In, frameRun, &a); err != nil {
@@ -161,6 +185,32 @@ func serve(d ServeDeps, s *sender) (used string, st *store, err error) {
 		return used, st, err
 	}
 	return used, st, s.json(frameExit, e)
+}
+
+// probed fills the answer to a probe.
+func probed(d ServeDeps, h hello, me *hello) error {
+	me.Most, me.Free = d.State(h.Slots)
+	if !h.Check && h.Copies == "" {
+		return nil
+	}
+	if h.Host != "" && !keyRE.MatchString(h.Host) {
+		return errors.New("not a host's key")
+	}
+	st, err := openStore(h.Dir, d.Home, d.Data)
+	if err != nil {
+		return err
+	}
+	defer st.root.Close()
+	if h.Check {
+		r := d.Report(h.Slots)
+		r.Dir, r.Free, r.Unix = st.path, freeDisk(st.path), d.Now().Unix()
+		me.Report = &r
+	}
+	if h.Copies != "" && h.Host != "" {
+		c := st.copiesOf(h.Host, h.Copies == "remove")
+		me.Mine = &c
+	}
+	return nil
 }
 
 // takePack reads the pack's frames to the empty one. An index-pack that ends
@@ -229,6 +279,12 @@ func (r *repo) run(ctx context.Context, d ServeDeps, s *sender, h hello, a Ask, 
 	}
 	os.Setenv("PWD", wd)
 	os.Unsetenv("SSH_ORIGINAL_COMMAND")
+	// A tool this node lacks is the node's lack, never the command's failure.
+	if !strings.Contains(a.Argv[0], "/") {
+		if _, err := exec.LookPath(a.Argv[0]); err != nil {
+			return exit{}, fmt.Errorf("%s is not on its PATH", a.Argv[0])
+		}
+	}
 
 	out, closeOut, err := pump(stream{s, frameOut})
 	if err != nil {

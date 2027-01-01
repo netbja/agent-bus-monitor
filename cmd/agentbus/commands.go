@@ -126,7 +126,7 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus -p demo cmd coder \"run the suite\"", "agentbus -p demo cmd -r 1792537337865-0 coder \"and the vet\""},
 	},
 	{
-		Name: "run", Usage: []string{"run", "run reset", "run --cap [--mem <size>] [--time <dur>] [--cpu <pct>] [--test-broker] [--on <node>] -- <command...>"},
+		Name: "run", Usage: []string{"run", "run reset", "run --cap [--mem <size>] [--time <dur>] [--cpu <pct>] [--test-broker] [--on <node>|local] -- <command...>"},
 		Brief:   "run budget; capped commands",
 		Summary: "the run budget: the run's state, its time and deliveries against run.max_duration and run.max_deliveries; reset (the person only) starts a new run. run --cap (no project, first on the line) runs a command in its own process group under a memory and a time cap, limits.command_memory and limits.command_time by default; a flag only narrows them; killed at a cap: exit 137 and the reason. At most limits.command_slots run at once on the machine: one more waits limits.command_wait, then exits 75, not run. --on runs it on another machine, under that machine's caps and slots, in an exact copy of this worktree (uncommitted changes and new files included, ignored files not); only its output and its status come back",
 		Flags: []cli.Flag{
@@ -135,7 +135,7 @@ var commands = []cli.Command{
 			{Long: "time", Arg: "<dur>", Help: "time cap, at most limits.command_time (30m); the whole group is killed"},
 			{Long: "cpu", Arg: "<pct>", Help: "CPU cap in percent, at most limits.command_cpu; no effect where the memory cap is RLIMIT_AS"},
 			{Long: "test-broker", Help: "a disposable redis-server for the command alone, its URL in AGENTBUS_TEST_REDIS_URL, stopped and removed however the command ends; never the production broker"},
-			{Long: "on", Arg: "<node>", Help: "run it on that node, a [nodes.<name>] table of config.toml with ssh = \"user@host\", over ssh: nothing is asked, no port is opened. The last line says where it ran, and on which tree. Exit 75 when the node did not run it, or the link was lost: result unknown"},
+			{Long: "on", Arg: "<node>", Help: "run it on that node (agentbus node list), over ssh, or here with local, whatever run.place says: nothing is asked, no port is opened. The last line says where it ran, and on which tree. Exit 75 when the node did not run it, or the link was lost: result unknown"},
 		},
 		Examples: []string{"agentbus -p demo run", "agentbus -p demo run reset", "agentbus run --cap -- go test ./... -count=1 -timeout 25m", "agentbus run --cap --mem 4G --time 5m -- sh mutant.sh", "agentbus run --cap --on box -- go test ./... -count=1 -timeout 25m"},
 	},
@@ -1060,10 +1060,16 @@ var commands = []cli.Command{
 		Examples: []string{"agentbus term record claude f12-at-input", "agentbus term dump agentstate/testdata/raw/claude/f12-at-input.jsonl --between before-f12 after-f12-kitty"},
 	},
 	{
-		Name: "node", NoProject: true, Internal: true, Usage: []string{"node serve"},
-		Brief:    "a remote run's other end",
-		Summary:  "serve: what ssh runs on a node for agentbus run --cap --on, on its standard input and output. It writes only in its own folder (~/.local/share/agentbus/node), and ends its command when the link does. Installed as a key's forced command, restrict,command=\"agentbus node serve\", it refuses any other",
-		Examples: []string{"agentbus node serve"},
+		Name: "node", NoProject: true, Usage: []string{"node list", "node check <name> [--update]", "node add <name> <user@host> [--slots <n>] [--dir <folder>] [--binary <file>]", "node remove <name>", "node serve"},
+		Brief:   "the machines tests may use",
+		Summary: "the machines that run --cap may use over ssh (--on, run.place), config.toml's [nodes.<name>] tables. list: each one and its last trouble; connects to nothing. check: connects, and shows its system, its agentbus, its slots, its tools and what is missing; exit 1 when it cannot run a command. add (the person only): connects with ssh, which may ask, copies this agentbus to its ~/.local/bin when it has none, checks it, then writes its table. remove (the person only): shows what this machine left there, and removes it and the table once you type yes. serve: what ssh runs on a node; installed as a key's forced command, restrict,command=\"agentbus node serve\", it refuses any other",
+		Flags: []cli.Flag{
+			{Long: "update", Help: "check: copy this agentbus to the node's ~/.local/bin first (the person only)"},
+			{Long: "slots", Arg: "<n>", Help: "add: how many runs at once there; by default what that machine computes from its size"},
+			{Long: "dir", Arg: "<folder>", Help: "add: agentbus's folder there, by default ~/.local/share/agentbus/node"},
+			{Long: "binary", Arg: "<file>", Help: "add, check --update: the agentbus to copy, for a node of another system"},
+		},
+		Examples: []string{"agentbus node add box me@box", "agentbus node check box", "agentbus node list"},
 	},
 	{
 		Name: "limits", NoProject: true, Usage: []string{"limits", "limits machine"},

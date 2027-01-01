@@ -21,8 +21,8 @@ func guard(w io.Writer) io.Writer {
 	return &filter{w: f}
 }
 
-// visible is s with its control characters shown, on one line.
-func visible(s string) string {
+// Visible is s with its control characters shown, on one line.
+func Visible(s string) string {
 	var b strings.Builder
 	f := &filter{w: &b}
 	_, _ = f.Write([]byte(strings.Join(strings.Fields(s), " ")))

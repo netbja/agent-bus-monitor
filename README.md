@@ -295,26 +295,38 @@ Settings an operator usually touches:
 
 When the tests fill this machine, run them on one you own, over your own `ssh`:
 
-```toml
-[nodes.box]
-ssh = "user@box"       # or a name of ~/.ssh/config
-# dir = "~/ab-node"    # its folder there, by default ~/.local/share/agentbus/node
-```
-
 ```bash
+agentbus node add box user@box      # in your own terminal; or a name of ~/.ssh/config
 agentbus run --cap --on box -- go test ./... -count=1 -timeout 25m
 ```
 
-- **There:** the same `agentbus`, `git` and the project's tools, on the `PATH` of a command that `ssh` runs
-  (`ssh box 'command -v agentbus go'` shows it). No service, no open port. Connect once by hand first, so
-  that the host key is known; the key needs no passphrase prompt, since `ssh` is never allowed to ask.
+`node add` connects (`ssh` may ask you about the host's key), copies this `agentbus` to `~/.local/bin` there when
+it has none, shows what the machine has and lacks, and writes its table in `config.toml`. `agentbus node check box`
+shows it again, `node list` all of them, `node remove box` undoes it. To let agentbus choose:
+
+```toml
+[run]
+place = "auto"         # here when a slot is free, else the node with the most free slots, else a wait here
+                       # "node": a node first, for a small laptop beside a big server; "local", the default: here
+# env = ["MY_FLAG"]    # variables that go with the command
+# any_platform = true  # a node of another system or architecture may be chosen too
+
+[nodes.box]
+ssh = "user@box"
+# slots = 4            # runs at once there, by default what that machine computes from its size
+# dir = "~/ab-node"    # its folder there, by default ~/.local/share/agentbus/node
+```
+
+- **There:** `git` and the project's tools. No service, no open port. The key needs no passphrase prompt (use
+  `ssh-agent`), since a run never lets `ssh` ask. Another system: `node add` says how to build its binary, and
+  takes it with `--binary`. After an update here, `agentbus node check box --update` copies the new one.
+- **`--on local`** keeps a command here whatever `run.place` says: a test that reads the git history, say.
 - **What is sent:** the worktree as it is, uncommitted changes and new files included, without the files git
   ignores (`.env`, `node_modules`) and without the history. A repository with submodules or Git LFS is refused.
 - **What comes back:** the output and the exit status. The last line says where it ran and on which tree.
   Exit 75 is never a failure of the command: the node did not run it, or the link was lost.
 - **That machine runs what your agents run**, under the account you give: a machine you trust, and best an
-  account and a key of its own, with `restrict,command="agentbus node serve"` before the key in its
-  `authorized_keys`.
+  account and a key of its own, limited to these runs by the `authorized_keys` line that `node add` shows.
 
 ## The broker and connections
 

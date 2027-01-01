@@ -74,6 +74,7 @@ func served(t *testing.T, home string, write func(s *sender)) (last exit, ran bo
 	open, end := io.Pipe() // the link stays open: its end would be a cut
 	defer end.Close()
 	Serve(ServeDeps{Build: "b", Cores: "4", Home: home, Data: filepath.Join(home, "data"), In: io.MultiReader(&in, open), Out: &out, Now: time.Now, Timeout: time.Minute,
+		State: func(int) (int, int) { return 2, 1 }, Report: func(int) Report { return Report{} },
 		Run: func(context.Context, Ask, RunIO) Done { ran = true; return Done{} }})
 	for {
 		typ, b, err := frames.Read(&out)
@@ -143,6 +144,14 @@ func TestServeRefuses(t *testing.T) {
 		write func(*sender)
 		want  string
 	}{
+		"a host's key":      {ask(with(func(h *hello) { h.Host = "../x" }), pack, run), "not a host's key"},
+		"a probe of a path": {ask(with(func(h *hello) { h.Probe, h.Host, h.Copies = true, "../x", "remove" }), pack, run), "not a host's key"},
+		"a probe, then no run": {func(s *sender) {
+			h := goodHello()
+			h.Probe = true
+			_ = s.json(frameHello, h)
+			_ = s.json(frameRun, run)
+		}, "frame"},
 		"another protocol":     {ask(with(func(h *hello) { h.Proto = 9 }), pack, run), "speaks protocol 1"},
 		"a key that is a path": {ask(with(func(h *hello) { h.Repo = "../../../../x" }), pack, run), "key"},
 		"a relative folder":    {ask(with(func(h *hello) { h.Dir = "here" }), pack, run), "absolute"},
@@ -386,7 +395,7 @@ func TestSSHArgs(t *testing.T) {
 	defer os.RemoveAll(short)
 	for dir, shared := range map[string]bool{short: true, filepath.Join(short, strings.Repeat("x", 80)): false, "": false, short + "/%h": false} {
 		got := strings.Join(sshArgs(Deps{Node: Node{SSH: "me@box"}, Control: dir}), " ")
-		if !strings.HasPrefix(got, "-T -o BatchMode=yes ") || !strings.HasSuffix(got, " -- me@box agentbus node serve") || strings.Contains(got, "ControlMaster=auto") != shared {
+		if !strings.HasPrefix(got, "-T -o BatchMode=yes ") || !strings.HasSuffix(got, " -- me@box "+ServeLine) || strings.Contains(got, "ControlMaster=auto") != shared {
 			t.Errorf("control in %q: %s", dir, got)
 		}
 	}

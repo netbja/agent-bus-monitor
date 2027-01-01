@@ -118,6 +118,7 @@ var openStringKeys = map[string]string{
 	"broker.reviewers":           "an open list: role names (a roles.toml checklist is out of scope)",
 	"code_intel.roles":           "an open list: role names",
 	"code_intel.read_only_roles": "an open list: role names",
+	"run.env":                    "an open list: environment variable names",
 	"backup.after_env":           "an open list: environment variable names",
 	"limits.holder_memory_max":   "a size",
 	"limits.holder_memory_high":  "a size",

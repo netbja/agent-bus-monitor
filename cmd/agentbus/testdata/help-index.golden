@@ -90,6 +90,7 @@ USAGE COMMANDS
   models:         this machine's model table
   refresh:        publish agents' usage
   limits:         the bus's limits; this machine's
+  node:           the machines tests may use
 
 ADMIN COMMANDS
   config:         show the settings
@@ -116,7 +117,6 @@ INTERNAL COMMANDS
   broker:         the native broker, being built
   agent-enter:    enter a scope, run a client
   code-intel:     the code-intel relay, its watchdog
-  node:           a remote run's other end
 
 FLAGS
   -p, --project <project>  project namespace (or AGENT_BUS_PROJECT)
