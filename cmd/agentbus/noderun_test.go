@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -155,6 +156,9 @@ func TestNodeRunsOnTheSameTree(t *testing.T) {
 	for _, f := range []string{"same", "staged", "unstaged", "deleted", "mode", "sub/file", "kept.log"} {
 		w.write(f, f+"\n")
 	}
+	noise := make([]byte, 100<<10) // what no compression makes small
+	_, _ = rand.Read(noise)
+	w.write("noise", string(noise))
 	w.write(".gitignore", "*.log\n.env\n")
 	w.git("add", "-A")
 	w.git("add", "-f", "kept.log")
@@ -190,7 +194,7 @@ func TestNodeRunsOnTheSameTree(t *testing.T) {
 	}
 	lines := strings.Split(strings.TrimSpace(errs), "\n")
 	m := ranOn.FindStringSubmatch(lines[len(lines)-1])
-	if m == nil {
+	if m == nil || !strings.HasSuffix(m[2], " kB") {
 		t.Fatalf("the last line does not say where it ran:\n%s", errs)
 	}
 

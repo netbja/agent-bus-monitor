@@ -303,7 +303,9 @@ func (l *link) sendPack(ctx context.Context, snap Snapshot, held []string) (int6
 				revs += "^" + oid + "\n"
 			}
 		}
-		c := g.cmd(ctx, "pack-objects", "--thin", "--revs", "--stdout", "--delta-base-offset", "-q")
+		// --shallow: what a named snapshot holds is left out even though it is
+		// no ancestor; git looks only at ancestors' trees otherwise.
+		c := g.cmd(ctx, "pack-objects", "--thin", "--shallow", "--revs", "--stdout", "--delta-base-offset", "-q")
 		var errw bytes.Buffer
 		count := &counter{w: stream{l.s, framePack}}
 		c.Stdin, c.Stdout, c.Stderr = strings.NewReader(revs), count, &errw
