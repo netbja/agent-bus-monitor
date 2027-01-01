@@ -126,8 +126,12 @@ and the next failure shows. busmon's notice that names `drain.log` stays as it i
 
 ### 4.5 Reading without a false state
 
-- **The lock is read before the record**, the other way round from today (`readDrain`). `End` writes `ended`, and only then is the lock freed. So a free lock means that the record read next is complete, and a
-  clean end never looks like a cut.
+- **The record is read between two looks at the lock, and counts only when both looks say the same**: free twice, or held twice by the same pid. Today `readDrain` reads the record, then looks once.
+  Otherwise what was drawn stays, and busmon reads again at its next turn (`drainEvery`, 500 ms). So neither a drain that ends during the read (held, then free) nor one that starts during it (free, then
+  held, its record already `moving`) is taken for a cut.
+- **A lock that cannot be read is not a free lock.** `pidlock.Holder` returns an error while a drain holds the lock and has not written its pid yet; today `readDrain` takes that for "not running". It is
+  handled as two looks that differ.
+- **Not covered:** a whole drain that starts and ends between the two looks. The next read, 500 ms later, puts it right: nothing is kept of a cut but what the person clears (§4.4).
 - A drain runs, and the record's `pid` is not the lock's: it is another run's record. The row says `starting…`. A record with no `pid` is an older agentbus's: it is drawn, unless it has an `ended`.
 
 ## 5. The window (`dl3`)
@@ -190,7 +194,7 @@ Written by the architect, on a branch with this spec, merged before `dl1` starts
 
 - **`dl1`**, in `tests/acceptance/holderdrain`, on real drains: every agent is in the record before the first one moves, the record starts with the lock's pid, each kind of wait and each end is named, an agent moved by hand is `gone`, a change of programs
   writes no line and changes `drain.now`, which is gone at the end.
-- **`dl2`**, in `tests/acceptance/busmon`, on a record the test writes and a lock it holds: §4.1's states, §4.2's table, §4.3's places at 190, 120, 80 and 60 columns, the 5 s and the 8 s, a failure across a restart, §4.5's two races, hostile texts.
+- **`dl2`**, in `tests/acceptance/busmon`, on a record the test writes and a lock it holds: §4.1's states, §4.2's table, §4.3's places at 190, 120, 80 and 60 columns, the 5 s and the 8 s, a failure across a restart, §4.5's other run's record, hostile texts.
 - **`dl3`**, in the same place, and two tests with real agents, for `t` and `s`, in `tests/acceptance/holderdrain`: §5's ways in, its counts, its keys, `/drain` twelve times, a clear.
 - **Landed tests that change:** `TestD3TheActionMovesTheTeam` and `TestD3DrawsADrainStartedInAShell` read today's rows (`coder: waiting: …`). Each asks whether `dl2` is in force. They are the only ones under `tests/acceptance` that read them
   (`grep -rn "waiting: \|: moved\|waits for your answer" tests/acceptance`, at the base; the other hits read the drain's own output). `TestDrainDrawsAShellsDrain`, `TestDrainRowsLayout` and the one that reads `left for your yes`, in `cmd/busmon/drain_test.go`, are the coder's.
@@ -227,7 +231,10 @@ Each line is a wrong build that breaks one sentence alone. Each was made from a 
 
 **Not tested from outside**, so the coder's unit tests hold them:
 
-- §4.5, the lock read before the record: the window is microseconds. A wrong order makes a clean end flash red.
+- §4.5, the two looks: from outside, the time between them is microseconds. **`dl2` must bring this unit test**, on a reader that is given the look and the record as functions. It places each step of
+  the drain before each of the reader's three calls: free, then held and not named, then named, then its record `moving`; held and `moving`, then `ended`, then free; one run, then the next. No read that
+  counts says cut, or names another pid than the second look; a lock that does not change always counts; a real cut is still read as one. Written and run on the prototype, where it
+  failed for each of these wrong builds: no second look; the record read first; an unnamed lock taken for a free one; the looks compared without the pid; a free lock never counted.
 - §3.2, the 40 names, mode 0600 and at most one write per `Window`; the groups `task` and `broker` on a real drain.
 - §3.3, an older busmon reads a new record; the 64 KiB limit.
 - §4.1, the marks' glyphs and colours, and the bar over 12 agents; §4.3, the order in which the rest of the row leaves.
