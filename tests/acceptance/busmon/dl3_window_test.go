@@ -1,0 +1,167 @@
+package busmon
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Step dl3 (docs/superpowers/specs/2027-01-01-drain-line-design.md §5): the
+// window of the update. What its t and s do with real agents is held by
+// tests/acceptance/holderdrain.
+
+// A click on the row and /drain open the one window; Esc closes it. /drain
+// typed twelve times sends nothing and asks nothing.
+func TestDl3WhatOpensIt(t *testing.T) {
+	isRequired := forPR(t, "dl3")
+	for _, cols := range []int{190, 80, 60} {
+		t.Run(fmt.Sprint(cols), func(t *testing.T) {
+			w := NewWorld(t, isRequired)
+			s := w.Launch(cols, 40)
+			u := w.Update("coder", "docs")
+			u.Say("docs", moved)
+			u.Say("coder", working)
+			RowSays(s, "it runs", `1(/2| of 2 moved)`)
+			_, y, _ := updateRow(s)
+			s.Click(cols/2, y)
+			s.WaitText(5*time.Second, windowTitle)
+			WindowSays(s, "coder", `coder +working +since \d\d:\d\d`)
+			WindowSays(s, "Not moved yet", `Not moved yet 1\b`)
+			WindowSays(s, "docs", `docs \d\d:\d\d`)
+			if inWindow(s, "Esc close") == "" {
+				t.Errorf("the way out is not drawn:\n%s", s.Text())
+			}
+			s.Press(KeyEsc)
+			s.Until(5*time.Second, "Esc closes it", func() bool { return !windowOpen(s) })
+			before, err := w.R.Keys(t.Context(), w.Project+":*").Result()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for range 12 {
+				drainCommand(s)
+			}
+			s.WaitText(5*time.Second, windowTitle)
+			if n := strings.Count(s.Text(), windowTitle); n != 1 || strings.Contains(s.Text(), "y / n ") {
+				t.Errorf("%d windows, or a question:\n%s", n, s.Text())
+			}
+			if after, err := w.R.Keys(t.Context(), w.Project+":*").Result(); err != nil || len(after) != len(before) {
+				t.Errorf("the broker has %d keys, had %d (%v)", len(after), len(before), err)
+			}
+			s.Press(KeyEsc)
+			s.Until(5*time.Second, "one Esc closes it", func() bool { return !windowOpen(s) })
+		})
+	}
+}
+
+// What runs under the agent chosen is counted by kind, from drain.now: this
+// run's, and fresh.
+func TestDl3CountsWhatRuns(t *testing.T) {
+	w := NewWorld(t, forPR(t, "dl3"))
+	s := w.Launch(190, 44)
+	u := w.Update("architect", "coder", "docs")
+	u.Say("docs", moved)
+	u.Say("architect", background)
+	u.Say("coder", background)
+	runs := map[string][]work{
+		"architect": {{"program", "bash", 5}, {"task", "", 1}, {"subagent", "", 2}, {"program", "holderdrain.tes", 2}, {"program", "busmon.test", 1}, {"broker", "redis-server", 3}, {"others", "", 7}},
+		"coder":     {{"program", "sleep", 1}, {"program", "latest", 1}},
+	}
+	u.Now(u.pid, 0, runs)
+	RowSays(s, "it runs", `1 of 3 moved`)
+	_, y, _ := updateRow(s)
+	s.Click(40, y)
+	const all = `1 background task, 2 helper agents, 3 test runs, 3 test brokers, 12 programs`
+	WindowSays(s, "▌", `architect +1 background task, 2 helper agents`)
+	WindowHas(s, "architect: "+all) // cut on its line, so whole under the list
+	WindowSays(s, "architect runs", `bash ×5`)
+	if inWindow(s, "coder runs") != "" {
+		t.Error("the programs of an agent that is not chosen are listed")
+	}
+	s.Press(KeyDown)
+	WindowSays(s, "coder runs", `sleep`)
+	WindowSays(s, "▌", `coder +2 programs`)
+
+	// The chosen agent moved: the next one is chosen, or the last.
+	u.Say("coder", moved)
+	WindowSays(s, "▌", `architect`)
+	for what, now := range map[string]struct {
+		pid int
+		ago time.Duration
+	}{"another run's": {u.pid + 1, 0}, "an old one": {u.pid, 40 * time.Second}} {
+		u.Now(now.pid, now.ago, runs)
+		WindowSays(s, "▌", `architect +background work +since`)
+		if inWindow(s, "architect runs") != "" {
+			t.Errorf("%s is listed", what)
+		}
+		u.Now(u.pid, 0, runs)
+		WindowHas(s, "architect: "+all)
+	}
+}
+
+// On a low screen the list gives way, never the way out nor the agent chosen.
+func TestDl3OnALowScreen(t *testing.T) {
+	w := NewWorld(t, forPR(t, "dl3"))
+	s := w.Launch(80, 24)
+	var agents []string
+	for i := range 20 {
+		agents = append(agents, fmt.Sprintf("agent%02d", i))
+	}
+	u := w.Update(agents...)
+	for _, a := range agents {
+		u.Say(a, working)
+	}
+	RowSays(s, "it runs", `0(/20| of 20 moved)`)
+	_, y, _ := updateRow(s)
+	s.Click(40, y)
+	WindowSays(s, "▌", `agent00`)
+	for i := 1; i < 20; i++ {
+		s.Press(KeyDown)
+		WindowSays(s, "▌", agents[i])
+		if inWindow(s, "Esc close") == "" {
+			t.Fatalf("the way out is not drawn:\n%s", s.Text())
+		}
+	}
+}
+
+// x clears a failure, and it stays cleared; it does nothing while a drain runs.
+func TestDl3ClearsAFailure(t *testing.T) {
+	w := NewWorld(t, forPR(t, "dl3"))
+	u := w.Update("coder", "docs")
+	u.Say("docs", moved)
+	s := w.Launch(190, 40)
+	RowSays(s, "it runs", `1 of 2 moved`)
+	drainCommand(s)
+	s.WaitText(5*time.Second, windowTitle)
+	if inWindow(s, "clear the row") != "" || inWindow(s, "start again") != "" {
+		t.Errorf("a failure's keys are offered while it runs:\n%s", s.Text())
+	}
+	s.Press("x", "s")
+	time.Sleep(time.Second)
+	if _, _, n := updateRow(s); n != 1 || !windowOpen(s) {
+		t.Errorf("x or s acted while it runs:\n%s", s.Text())
+	}
+	u.Say("coder", failedLine)
+	u.End(0, "failed", "holder drain stopped at coder")
+	WindowHas(s, "start again")
+	WindowHas(s, "clear the row")
+	WindowSays(s, "coder", `its new terminal did not start`)
+	WindowHas(s, "coder may have no terminal. The command that starts it again is in drain.log, or in the shell where the update ran.")
+	s.Press("x")
+	NoRow(s, 5*time.Second, "cleared")
+	if windowOpen(s) {
+		t.Error("the window of a cleared failure stays open")
+	}
+	time.Sleep(time.Second)
+	s.close()
+	s = w.Launch(190, 40)
+	s.Settle(time.Second, 5*time.Second)
+	if _, _, n := updateRow(s); n != 0 {
+		t.Errorf("a restart brings the cleared failure back:\n%s", s.Text())
+	}
+	u.hold() // the next one fails too: another failure, not the cleared one
+	u.Record(u.pid, "coder")
+	u.Say("coder", failedLine)
+	u.End(0, "failed", "holder drain stopped at coder")
+	RowSays(s, "a new failure", `✗ Update.*stopped at coder`)
+}

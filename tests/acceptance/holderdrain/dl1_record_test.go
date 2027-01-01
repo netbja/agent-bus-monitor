@@ -201,6 +201,13 @@ func TestDl1TheKindsOfAnEnd(t *testing.T) {
 		if k := w.endKind(); k != "failed" {
 			t.Errorf("a move failed, and the record ends with the kind %q", k)
 		}
+		if live := w.Live("coder"); len(live) > 0 {
+			t.Fatalf("setup: coder runs: %v", live)
+		}
+		w.Drain().Ends(0) // coder is not its own to move, and is said to be stopped
+		if mine := of(w.record(), "coder"); len(mine) != 1 || mine[0].State != "closing" || mine[0].Kind != "stopped before" {
+			t.Errorf("coder was stopped by the run before, and the record says %+v", mine)
+		}
 	})
 }
 
@@ -227,12 +234,18 @@ func TestDl1AnAgentThatLeftByItselfIsGone(t *testing.T) {
 // of it, and drain.now says what runs.
 func TestDl1WhatRunsNow(t *testing.T) {
 	w := NewWorld(t, "dl1")
-	// Two programs of docs' own, under a shell as a tool's command is: sleep,
-	// then, once "two" is there, tail. They end with "free".
-	w.write("inside/docs", fmt.Sprintf(`#!/bin/sh
-sh -c 'until [ -e %[1]s/two ]; do sleep 0.3; done
-until [ -e %[1]s/free ]; do tail -f /dev/null & p=$!; sleep 1; kill $p; done; :' </dev/null >/dev/null 2>&1 &
-`, w.Root), 0o700)
+	// Two programs of docs' own, under a shell of its client as a tool's command
+	// is: sleep, then, once "two" is there, tail.
+	const runs = "  [ ! -x $W/inside/$role ] || $W/inside/$role\n"
+	if !strings.Contains(shim, runs) {
+		t.Fatal("setup: the client's script has changed")
+	}
+	w.write("bin/claude", strings.ReplaceAll(strings.Replace(shim, runs,
+		"  if [ -e $W/inside/$role ]; then sh $W/inside/$role </dev/null >/dev/null 2>&1 & fi\n", 1), "@W@", w.Root), 0o700)
+	w.write("inside/docs", fmt.Sprintf(`until [ -e %[1]s/two ]; do sleep 0.3; done
+tail -f /dev/null
+:
+`, w.Root), 0o600)
 	w.Team()
 	w.Busy("docs")
 	d := w.Drain()
@@ -254,7 +267,9 @@ until [ -e %[1]s/free ]; do tail -f /dev/null & p=$!; sleep 1; kill $p; done; :'
 	if mine := of(w.record(), "docs"); len(mine) != lines {
 		t.Errorf("other programs, the same reason, and docs got a line: %+v", mine)
 	}
-	w.write("free", "", 0o600)
-	w.Free("docs")
-	d.Ends(0)
+	d.Signal(syscall.SIGINT) // the fake client reaps no child: docs would not be free again
+	d.Ends(3)
+	if _, err := os.Stat(w.nowFile()); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("drain.now is still there after a stop: %v", err)
+	}
 }
