@@ -42,6 +42,16 @@ never point it at an existing project's broker. Do not use `docker compose up`
 against a shared installation merely to satisfy tests. Test keys are temporary;
 cleanup does not make using a production broker acceptable.
 
+## The live native broker
+
+A test never reaches the native broker of the account it runs as, whose folder
+(`~/.local/share/agentbus/broker`, or the one `XDG_DATA_HOME` names) holds this host's projects.
+`internal/livebroker` refuses it in a test binary and in what one starts, whatever `HOME` says, and
+`--test-broker` marks its whole command with `AGENTBUS_TEST_LIVE_BROKER`, the folders not to touch. With
+plain `go test`, a program started with an environment of its own is known by the test binary above it, on Linux only.
+`testredis.Configure` gives a test an empty data home. One that starts a Redis of its own sets
+`XDG_DATA_HOME` itself, else it fails with `that is the live native broker of this account`.
+
 The guard regression intentionally includes one skipped subtest to verify that
 an ambient production URL cannot opt tests in. With an isolated broker configured,
 all other integration tests must run; do not count a run with skipped integration
