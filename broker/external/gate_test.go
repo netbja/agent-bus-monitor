@@ -124,12 +124,12 @@ func TestTakingPart(t *testing.T) {
 	must("idea", err)
 	id, _, err := timon.Ask(ctx, bus.AskDef{From: "timon", Title: "choose", Questions: question()}, "")
 	must("ask", err)
-	_, _, err = team.Answer(ctx, id, "q1", "bernard", "a", "")
+	_, _, err = team.Answer(ctx, id, "q1", "charlie", "a", "")
 	must("the person's answer", err)
 	more := bus.AskDef{From: "timon", Title: "choose", Questions: append(question(), bus.AskQuestion{ID: "q2", Header: "h", Question: "And?", Options: question()[0].Options})}
 	id, _, err = timon.Ask(ctx, more, "")
 	must("another ask", err)
-	_, _, err = team.Answer(ctx, id, "q1", "bernard", "b", "")
+	_, _, err = team.Answer(ctx, id, "q1", "charlie", "b", "")
 	must("half an answer", err)
 	id, _, err = timon.Ask(ctx, more, id)
 	must("replace, the person's answer carried", err)
@@ -209,11 +209,11 @@ func TestNeverAnother(t *testing.T) {
 	refused("another's status", err)
 	_, err = timon.Report(ctx, "coder", "report", "x")
 	refused("another's report", err)
-	_, _, err = timon.Answer(ctx, ask, "q1", "bernard", "a", "")
+	_, _, err = timon.Answer(ctx, ask, "q1", "charlie", "a", "")
 	refused("an answer to another's ask", err)
-	_, _, err = timon.Answer(ctx, own, "q1", "bernard", "a", "")
+	_, _, err = timon.Answer(ctx, own, "q1", "charlie", "a", "")
 	refused("an answer to its own", err)
-	refused("a decision on an idea", timon.SetIdeaState(ctx, idea, "to discuss", "decided", "bernard"))
+	refused("a decision on an idea", timon.SetIdeaState(ctx, idea, "to discuss", "decided", "charlie"))
 	refused("another's request", timon.AcceptRequest(ctx, "theirs", "coder"))
 
 	apply("human", say(me, broker.F("human", "yes")))
@@ -246,12 +246,12 @@ func TestNeverAnother(t *testing.T) {
 	apply("no JSON", state(`idle`))
 
 	put := func(task string, v broker.Text) broker.Write { return broker.Put("board", broker.T(task), v) }
-	apply("another's author", put("its", changed("request", "from", "bernard")))
+	apply("another's author", put("its", changed("request", "from", "charlie")))
 	apply("a priority", put("its", changed("request", "priority", "high")))
 	apply("a merge", put("its", changed("request", "merged", map[string]any{"sha": "x"})))
 	apply("a process that accepts", put("its", changed("request", "accepted_by", map[string]any{"pid": 12})))
 	apply("another owner", put("its", changed("owner", "coder")))
-	apply("the name twice", put("its", broker.T(strings.Replace(entries.Found[0].Fields["its"], `"request":{`, `"request":{"From":"bernard",`, 1))))
+	apply("the name twice", put("its", broker.T(strings.Replace(entries.Found[0].Fields["its"], `"request":{`, `"request":{"From":"charlie",`, 1))))
 	apply("another's", put("theirs", broker.T(entries.Found[0].Fields["its"])))
 	apply("a new request of another", put("new", broker.T(entries.Found[0].Fields["its"])))
 	apply("a new request with a priority", put("new", broker.T(`{"owner":"coder","state":"requested","request":{"from":"timon","target":"coder","priority":"high"}}`)))
@@ -260,7 +260,7 @@ func TestNeverAnother(t *testing.T) {
 
 	ref := func(s string) broker.Text { return broker.Join(broker.Ref(0), broker.T(s)) }
 	apply("a new ask with an answer", say(me), broker.Put("asks", ref(""), broker.T(`{"from":"timon"}`)),
-		broker.Put("asks", ref("|a|q1"), broker.T(`{"choice":"a","by":"bernard","at":1}`)))
+		broker.Put("asks", ref("|a|q1"), broker.T(`{"choice":"a","by":"charlie","at":1}`)))
 	apply("a new ask of another", say(me), broker.Put("asks", ref(""), broker.T(`{"from":"master"}`)))
 	apply("an ask to install", say(me), broker.Put("asks", ref(""), broker.T(`{"from":"timon","questions":[{"id":"q","install":{"tool":"x"}}]}`)))
 	apply("its ask called answered", broker.Put("asks", broker.T(own+"|s"), broker.T("answered")))

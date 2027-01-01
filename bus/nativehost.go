@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/netbja/agent-bus-monitor/broker/client"
@@ -71,8 +72,8 @@ func passOf(getenv func(string) string, paths service.Paths) (*external.Pass, er
 	}
 	p, err := external.ReadPass(file)
 	switch {
-	case !given && errors.Is(err, fs.ErrNotExist):
-		return nil, nil
+	case !given && (errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || errors.Is(err, fs.ErrPermission)):
+		return nil, nil // nobody spoke of one: an agent that agentbus started, perhaps in a sandbox that closes this folder
 	case err != nil:
 		return nil, err
 	case self != "" && p.Agent != self:
