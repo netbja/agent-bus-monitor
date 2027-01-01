@@ -13,5 +13,5 @@
   from here. The time is said once, in the middle, after 15 minutes without a message, with the date on each new day
   (`chat.timestamps` off: the days alone). **Tab or a click selects a message**: a heavy bar at its left, and the
   header says who wrote it, when, and whether its sender is verified. Enter unfolds a long message (which reads a report), or
-  opens a report's page; `y` copies, `R` replies into an empty composer, `m` marks a report read. The report's own
+  opens a report's page; `y` copies, `R` replies into an empty composer, `m` marks a report read (`chat-simple-2` has the other way). The report's own
   view, with its `t`, `s` and `V` keys, is gone. What the agent does is on one line over the input, in its own words.

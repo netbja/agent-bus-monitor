@@ -425,9 +425,9 @@ func (m *Model) chatSeenAdvance() tea.Cmd {
 // person that the open chat on master shows: one counter, not two
 // (unread-envelope; the person's decision on chat-unread-access §4,
 // 2026-12-20). A report on screen, folded, and a report's notice stay
-// unread: a report is read once it is unfolded (chatToggle) or its page
-// opened (the person's answer of 2026-12-22, dev-review §C 4). True when it
-// read one.
+// unread: a report is read once the person acts after its end was shown
+// (chat_read.go), it is unfolded (chatToggle) or its page opened. True when
+// it read one.
 func (m *Model) chatReadShown() bool {
 	ch := m.chatOf()
 	if ch == nil || ch.agent != m.masterName() {
