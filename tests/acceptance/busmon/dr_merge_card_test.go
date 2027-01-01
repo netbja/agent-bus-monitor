@@ -188,7 +188,12 @@ func TestDrF2TheYesMovesTheCard(t *testing.T) {
 	// second.
 	saysYes(t, a, "m")
 	a.Settle(150*time.Millisecond, 3*time.Second)
-	if mergeQuestion.MatchString(a.Text()) {
+	// Since mb2 the selection has gone to the next PR that waits, and m asks about
+	// that one.
+	if next := inForce(t, "mb2") && boxed("10[23]").MatchString(a.Text()); next {
+		a.Press(KeyEsc)
+		boxGone(t, a, "esc on the next one's question")
+	} else if mergeQuestion.MatchString(a.Text()) {
 		t.Errorf("m right after the yes asks for a second one\n%s", a.Text())
 		a.Press(KeyEsc)
 	}
@@ -206,8 +211,12 @@ func TestDrF2TheYesMovesTheCard(t *testing.T) {
 
 	ClickCard(t, a, "PR 103")
 	a.Press("m")
-	a.WaitText(5*time.Second, "Type guardrail")
-	a.Type("guardrail" + KeyEnter)
+	a.WaitText(5*time.Second, asksWord(t))
+	a.Type("guardrail")
+	if inForce(t, "mb2") { // the word and its Enter in one write are a paste
+		time.Sleep(200 * time.Millisecond)
+	}
+	a.Type(KeyEnter)
 	for name, s := range map[string]*Screen{"the sender": a, "another busmon": b} {
 		waitCard(t, s, name+", a guardrail yes", "PR 103", "Merge", "merging · yes ", 1)
 	}

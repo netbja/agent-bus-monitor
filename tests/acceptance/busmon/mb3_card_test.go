@@ -192,7 +192,7 @@ func TestMb3ADigitStillChooses(t *testing.T) {
 	chatKeys(t, s)
 	toCard(t, s, "Which one is first?")
 	s.Press("2", KeyEnter)
-	if a := answered(t, w, s, id, "2, Enter"); a != "opt-b" {
+	if a := answered(t, w, s, id, "2, Enter"); !strings.Contains(a, `"choice":"opt-b"`) {
 		t.Errorf("2, Enter answered %q", a)
 	}
 }

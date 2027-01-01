@@ -294,7 +294,13 @@ func TestMb2TheWordIsGuarded(t *testing.T) {
 		}
 		time.Sleep(150 * time.Millisecond)
 	}
-	oneYes(t, w, s, "the word, then Enter")
+	waitCard(t, s, "the word, then Enter", "PR 101", "Merge", "merging · yes ", 1)
+	if e, n := oneThatStays(func() (int, int) { return w.Yeses(101) }); e != 1 || n != 1 {
+		t.Errorf("the word, then Enter: %d entries and %d proofs, want one yes", e, n)
+	}
+	if e, n := w.Yeses(102); e != 0 || n != 0 {
+		t.Errorf("the keys after it: PR 102 has %d entries and %d proofs, want none", e, n)
+	}
 	if _, _, _, ok := CardPos(s, Columns(t, s), "PR 102"); !ok || w.hasWindow(s) {
 		t.Errorf("an Enter that followed the yes opened something\n%s", s.Text())
 	}
