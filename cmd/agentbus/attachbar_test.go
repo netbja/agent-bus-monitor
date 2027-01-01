@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math/rand/v2"
 	"os"
 	"reflect"
@@ -351,12 +352,12 @@ func TestAttachBarHiddenInASequence(t *testing.T) {
 	b := newAttachBar(80, 30, "bar")
 	b.draw()
 	b.feed([]byte("\x1b[3"))
-	if got := string(b.hide()) + string(b.feed([]byte("1mx\x1b[4"))); got != "\x1b[31m\x1b7\x1b[r\x1b8x\x1b[4" {
+	if got := string(b.hide()) + string(b.feed([]byte("1mx\x1b[4"))); got != "\x1b7\x1b[r\x1b8\x1b[31mx" {
 		t.Errorf("hidden: %q", got)
 	}
 	b.show()
 	b.resize(80, 30)
-	if got := string(b.draw()) + string(b.feed([]byte("2my"))); !strings.HasPrefix(got, "2m\x1b7") || !strings.HasSuffix(got, "y") {
+	if got := string(b.draw()) + string(b.feed([]byte("2my"))); !strings.HasPrefix(got, "\x1b7") || !strings.HasSuffix(got, "\x1b8\x1b[42my") {
 		t.Errorf("shown: %q", got)
 	}
 }
@@ -373,7 +374,7 @@ func TestAttachBarGoesAtASafePlace(t *testing.T) {
 		"an OSC":                {"\x1b]2;ti", "tle\ax", "tle\a" + free + "x"},
 		"an OSC ended by ST":    {"\x1b]2;ti", "tle\x1b\\x", "tle\x1b\\" + free + "x"},
 		"a DCS":                 {"\x1bPq", "a\ab\x1b\\", "a\ab\x1b\\" + free},
-		"a CSI":                 {"\x1b[3", "1mx", "\x1b[31m" + free + "x"},
+		"a CSI":                 {"\x1b[3", "1mx", free + "\x1b[31mx"},
 		"a character":           {"\xe2\x94", "\x80x", "\x80" + free + "x"},
 		"saved, then a paint":   {"\x1b7", "\x1b[0m\x1b[H\x1b[2J", "\x1b[0m\x1b[H\x1b[r\x1b[2J"},
 		"its own margins":       {"\x1b7", "\x1b[2;5r\x1b8x", "\x1b[2;5r\x1b8x"},
@@ -432,10 +433,17 @@ func TestAttachViewWritesNothingAfterItsClose(t *testing.T) {
 }
 
 // The bar goes and comes back while a sequence is open, cut at each of its
-// bytes: the sequence reaches the terminal whole, once, and the bar is drawn
-// after it (reviewer-codex on PR 1472).
+// bytes: the sequence reaches the terminal whole, once, rewritten as any
+// other, and the bar is there after it (reviewer-codex on PR 1472).
 func TestAttachBarBackInASequence(t *testing.T) {
-	for _, seq := range []string{"\x1b[31m", "\x1b(0", "\x1b[2J", "\x1b[5;20r", "\x1b[?1049h", "\x1b7", "\x1b]2;t\a", "\x1b]2;t\x1b\\", "\x1bPq\x1b\\", "\x1b[3\x18", "\xe2\x94\x80"} {
+	for seq, want := range map[string]string{
+		"\x1b[31m": "", "\x1b(0": "", "\x1b[2J": "", "\x1b[?1049h": "", "\x1b7": "", "\x1b]2;t\a": "", "\x1b]2;t\x1b\\": "", "\x1bPq\x1b\\": "",
+		"\x1b[3\x18": "", "\xe2\x94\x80": "", "\x1b[5;20r": "",
+		"\x1b[99;7H": "\x1b[29;7H", "\x1b[30;7f": "\x1b[29;7f", "\x1b[40d": "\x1b[29d", "\x1b[r": "\x1b[1;29r",
+	} {
+		if want == "" {
+			want = seq
+		}
 		for cut := 1; cut < len(seq); cut++ {
 			for _, twice := range []bool{false, true} {
 				for _, each := range []bool{false, true} {
@@ -449,8 +457,7 @@ func TestAttachBarBackInASequence(t *testing.T) {
 						v.fit(80, 8, false)
 						v.fit(80, 30, true)
 					}
-					rest := seq[cut:] + "x\x1b8"
-					for len(rest) > 0 {
+					for rest := seq[cut:] + "x\x1b8"; len(rest) > 0; {
 						n := len(rest)
 						if each {
 							n = 1
@@ -458,13 +465,55 @@ func TestAttachBarBackInASequence(t *testing.T) {
 						v.output([]byte(rest[:n]))
 						rest = rest[n:]
 					}
-					got := out.String()
-					after, ok := strings.CutPrefix(got, seq)
-					if !ok || !strings.Contains(after, "\x1b[30;1H") || strings.Count(after, "x") != 1 {
+					got := strings.ReplaceAll(out.String(), barFree, "") // ours, it holds a CSI r
+					if !strings.Contains(got, want) || strings.Count(got, "x") != 1 || !strings.Contains(got, "\x1b[30;1H") || want != seq && strings.Contains(got, seq) {
 						t.Errorf("%q cut at %d, twice %v, byte by byte %v: %q", seq, cut, twice, each, got)
 					}
 				}
 			}
+		}
+	}
+}
+
+// The same on a terminal: a move to the last row, begun before the bar comes
+// back, does not write on the bar. Nor does the return to a normal screen
+// whose cursor is there: read in the bytes, for x/vt moves past the margins.
+func TestAttachBarBackInACursorMove(t *testing.T) {
+	for _, c := range []struct{ before, seq string }{{"", "\x1b[999;1H"}, {"\x1b[?1049h", "\x1b[?1049l"}} {
+		for cut := 1; cut < len(c.seq); cut++ {
+			var out bytes.Buffer
+			scr := screen.New(80, 30, 0)
+			v := &attachView{out: io.MultiWriter(&out, scr), first: make(chan struct{}), bar: newAttachBar(80, 30, "bar")}
+			v.output([]byte("\x1b[29;1H" + c.before + c.seq[:cut]))
+			scr.Resize(80, 8)
+			v.fit(80, 8, false)
+			scr.Resize(80, 12)
+			v.fit(80, 12, true)
+			v.output([]byte(c.seq[cut:] + "text"))
+			lines := strings.Split(scr.Snapshot(0).Plain(), "\n")
+			if c.before == "" && (len(lines) != 12 || lines[11] != "bar") {
+				t.Errorf("%q cut at %d:\n%s", c.seq, cut, strings.Join(lines, "\n"))
+			}
+			if c.before != "" && !strings.Contains(out.String(), "\x1b[?1049l\x1b7\x1b[1;11r\x1b8\x1b[A\x1b[B") {
+				t.Errorf("%q cut at %d: %q", c.seq, cut, out.String())
+			}
+			scr.Close()
+		}
+	}
+}
+
+// Without the bar the program's bytes are the terminal's, one by one or not.
+func TestAttachBarOffPassesTheSameBytes(t *testing.T) {
+	const in = "a\x1b[999;1Hb\x1b[2J\x1b[r\x1b[?1049h\x1b7c\x1b8\x1b[?1049l\x1b]2;t\a\xe2\x94\x80\x1b[3\x18\x1b\x1b[40d\x1bcz"
+	for _, n := range []int{1, 2, 3, len(in)} {
+		b := newAttachBar(80, 8, "bar")
+		b.off = true
+		var got []byte
+		for p := []byte(in); len(p) > 0; p = p[min(n, len(p)):] {
+			got = append(got, b.feed(p[:min(n, len(p))])...)
+		}
+		if string(got) != in {
+			t.Errorf("by %d: %q", n, got)
 		}
 	}
 }
