@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -288,8 +289,9 @@ func TestRunCapTestBrokerKeepsOffTheLiveBroker(t *testing.T) {
 	if out := run("run", "--cap", "--test-broker", "--", "sh", "-c", board); !strings.Contains(out, livebroker.ErrLive.Error()) {
 		t.Errorf("under --test-broker: %q", out)
 	}
+	// Only Linux says which program started another.
 	const bare = `exec env -i PATH="$PATH" HOME="$HOME" XDG_DATA_HOME="$XDG_DATA_HOME" REDIS_URL="$AGENTBUS_TEST_REDIS_URL" "$BIN" --project demo board`
-	if out := run("run", "--cap", "--test-broker", "--", "sh", "-c", bare); !strings.Contains(out, livebroker.ErrLive.Error()) {
+	if out := run("run", "--cap", "--test-broker", "--", "sh", "-c", bare); runtime.GOOS == "linux" && !strings.Contains(out, livebroker.ErrLive.Error()) {
 		t.Errorf("under --test-broker, the shell replaced: %q", out)
 	}
 	if out := run("--project", "demo", "board"); strings.Contains(out, livebroker.ErrLive.Error()) { // no test run: the folder is used

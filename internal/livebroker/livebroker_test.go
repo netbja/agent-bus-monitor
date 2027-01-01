@@ -151,13 +151,17 @@ func TestLineage(t *testing.T) {
 		"a test's home in a marked run":    {up: []proc{test("HOME=/mine"), {exe: "/bin/sh", env: []string{Env + "=" + Value("/live")}}}, want: run{test: true, live: []string{"/live"}}},
 		"a mark below a test":              {up: []proc{{exe: "/bin/sh", env: []string{Env + "=" + Value("/live")}}, test("HOME=/p", "XDG_DATA_HOME=/custom")}, want: run{test: true, live: append([]string{"/live"}, at("/custom")...)}},
 		"a shell that replaced itself":     {up: []proc{ab(custom, "run", "--cap", "--test-broker", "--", "sh")}, want: run{test: true, live: at("/custom")}},
-		"a test's home under the runner":   {up: []proc{test("HOME=/mine"), ab(custom, "--project", "p", "run", "--test-broker", "--", "sh")}, want: run{test: true, live: at("/custom")}},
-		"a runner that cannot be read":     {up: []proc{ab(nil, "run", "--test-broker", "--", "sh")}, want: run{test: true, live: of(func(k string) string { return map[string]string{"HOME": "/self"}[k] })}},
-		"a runner outside a sandbox":       {up: []proc{{exe: "/bin/sh", env: []string{Env + "=" + Value("/live")}}, ab(nil, "run", "--test-broker", "--", "bwrap")}, want: run{test: true, live: []string{"/live"}}},
+		"a test's home under the runner":   {up: []proc{test("HOME=/mine"), ab(custom, "run", "--cap", "--time", "5m", "--test-broker", "--", "sh")}, want: run{test: true, live: at("/custom")}},
+		"a runner that cannot be read":     {up: []proc{ab(nil, "run", "--cap", "--test-broker", "--", "sh")}, want: run{test: true, live: of(func(k string) string { return map[string]string{"HOME": "/self"}[k] })}},
+		"a runner outside a sandbox":       {up: []proc{{exe: "/bin/sh", env: []string{Env + "=" + Value("/live")}}, ab(nil, "run", "--cap", "--test-broker", "--", "bwrap")}, want: run{test: true, live: []string{"/live"}}},
 		"a test outside a sandbox":         {up: []proc{{exe: "/bin/sh", env: []string{Env + "=" + Value("/live")}}, {exe: "/tmp/x.test"}}, want: run{test: true, live: []string{"/live"}}},
-		"a runner outside, a shell inside": {up: []proc{sh, {exe: "/bin/sh", env: custom}, ab(nil, "run", "--test-broker", "--", "bwrap")}, want: run{test: true, live: at("/custom")}},
+		"a runner outside, a shell inside": {up: []proc{sh, {exe: "/bin/sh", env: custom}, ab(nil, "run", "--cap", "--test-broker", "--", "bwrap")}, want: run{test: true, live: at("/custom")}},
 		"nothing can be read":              {up: []proc{{exe: "/tmp/x.test"}}, bare: true, want: run{test: true, err: os.ErrNotExist}},
 		"a run without a test broker":      {up: []proc{ab(custom, "run", "--cap", "--", "x", "run", "--test-broker")}, want: run{}},
+		"another program's run":            {up: []proc{{"/usr/bin/go", custom, []string{"go", "run", "./worker", "--test-broker"}}}, want: run{}},
+		"a capped word further on":         {up: []proc{ab(custom, "report", "run", "--cap", "--test-broker")}, want: run{}},
+		"another verb, capped":             {up: []proc{ab(custom, "check", "--cap", "--test-broker")}, want: run{}},
+		"a timed run without one":          {up: []proc{ab(custom, "run", "--cap", "--time", "5m", "--", "x", "--test-broker")}, want: run{}},
 		"a report that names it":           {up: []proc{ab(custom, "report", "coder", "--test-broker")}, want: run{}},
 		"a test that cannot be read":       {up: []proc{{exe: "/tmp/x.test"}}, want: run{test: true, live: of(func(k string) string { return map[string]string{"HOME": "/self"}[k] })}},
 		"a mark that cannot be read":       {up: []proc{{exe: "/bin/sh", env: []string{Env + "=?"}}}, want: run{test: true, err: errors.New("any")}},
@@ -226,24 +230,57 @@ func TestRefusesWhatATestStarts(t *testing.T) {
 	}
 }
 
-// What a service of a test run is started with says so, also when the process that
-// starts it lost the mark, or knows it by those above it alone.
+// What a service of a test run is started with names all that its starter was kept off:
+// what the run began with, what the environment says now, and what those above know. The
+// service has nobody above it once they end.
 func TestMark(t *testing.T) {
-	t.Setenv(Env, Value("/live"))
-	if got := Mark(); !slices.Equal(got, []string{Env + "=" + Value("/live")}) {
-		t.Errorf("marked: %q", got)
-	}
-	t.Setenv(Env, "")
 	old := began
 	defer func() { began = old }()
-	began = Value("/began")
-	if got := Mark(); !slices.Equal(got, []string{Env + "=" + Value("/began")}) {
-		t.Errorf("the mark cleared: %q", got)
+	first, now, up, mine := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	for name, c := range map[string]struct {
+		began, env string
+		up         run
+		live       []string
+	}{
+		"replaced":           {Value(first), Value(now), run{test: true, live: []string{up}}, []string{first, now, up}},
+		"cleared":            {Value(first), "", run{}, []string{first}},
+		"by those above":     {"", "", run{test: true, live: []string{up}}, []string{up}},
+		"those above hidden": {Value(first), Value(now), run{test: true, err: os.ErrPermission}, []string{first, now}},
+	} {
+		began = c.began
+		t.Setenv(Env, c.env)
+		alone(t, c.up)
+		got := Mark()
+		if len(got) != 1 || !strings.HasPrefix(got[0], Env+"=") {
+			t.Fatalf("%s: %q", name, got)
+		}
+		began = strings.TrimPrefix(got[0], Env+"=") // as the service begins
+		t.Setenv(Env, began)
+		alone(t, run{})
+		for _, p := range c.live {
+			if err := Refuse(filepath.Join(p, "demo.db")); !errors.Is(err, ErrLive) {
+				t.Errorf("%s: %s: %v", name, p, err)
+			}
+		}
+		if err := Refuse(mine); err != nil {
+			t.Errorf("%s: its own: %v", name, err)
+		}
 	}
-	began = ""
-	alone(t, run{test: true, live: []string{"/up"}})
-	if got := Mark(); len(got) != 1 || !strings.Contains(got[0], `"/up"`) {
-		t.Errorf("by those above: %q", got)
+	// What is unknown here is unknown there.
+	for name, c := range map[string]struct {
+		began, env string
+		up         run
+	}{
+		"now":         {Value(first), "?", run{}},
+		"at first":    {"?", Value(now), run{}},
+		"those above": {"", "", run{test: true, err: os.ErrPermission}},
+	} {
+		began = c.began
+		t.Setenv(Env, c.env)
+		alone(t, c.up)
+		if got := Mark(); !slices.Equal(got, []string{Env + "=?"}) {
+			t.Errorf("unknown %s: %q", name, got)
+		}
 	}
 }
 

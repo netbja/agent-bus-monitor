@@ -212,8 +212,11 @@ func TestSpawnDetachedKeepsOnlyAUnitsEnvironment(t *testing.T) {
 	t.Setenv("AGENT_BUS_AGENT", "coder")
 	t.Setenv("HERDR_PANE_ID", "w1:p1")
 	t.Setenv("XDG_STATE_HOME", "/st")
-	mark := livebroker.Env + "=" + livebroker.Value("/live") // it would serve the live broker's folder without it
 	t.Setenv(livebroker.Env, livebroker.Value("/live"))
+	mark := strings.Join(livebroker.Mark(), "") // it would serve the live broker's folder without it
+	if !strings.HasPrefix(mark, livebroker.Env+"=") || !strings.Contains(mark, `"/live"`) {
+		t.Fatalf("the mark: %q", mark)
+	}
 	dir := t.TempDir()
 	out := filepath.Join(dir, "env")
 	pid, err := spawnDetached([]string{"/bin/sh", "-c", "env > " + out + ".tmp && mv " + out + ".tmp " + out}, dir, filepath.Join(dir, "log"))

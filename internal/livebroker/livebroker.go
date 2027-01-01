@@ -4,7 +4,6 @@
 package livebroker
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -124,12 +123,17 @@ func Paths(getenv func(string) string, inTest bool) string {
 }
 
 // Mark is the entry of Env for the environment of a program that outlives the processes
-// above it, when that environment is not this one's: nil outside a test run.
+// above it, when that environment is not this one's: all that is known to be live here,
+// for it may know none of it there. nil outside a test run.
 func Mark() []string {
 	if !InTest() {
 		return nil
 	}
-	return []string{Env + "=" + cmp.Or(os.Getenv(Env), began, Paths(os.Getenv, true))}
+	live, err := known()
+	if err != nil {
+		return []string{Env + "=?"} // no value: everything is refused
+	}
+	return []string{Env + "=" + Value(live...)}
 }
 
 // account is what the broker has in the home of the user's account, whatever HOME says.
@@ -144,14 +148,11 @@ var account = sync.OnceValues(func() ([]string, error) {
 	return of(func(k string) string { return map[string]string{"HOME": u.HomeDir}[k] }), nil
 })
 
-// Refuse is why this process may not use one of these, a live broker's folder, something
-// in it, or its service: nil outside a test run.
-func Refuse(these ...string) error {
-	if !InTest() {
-		return nil
-	}
+// known is all that is live for this process of a test run: the account's, what the
+// processes above say, and the mark as it is now and as this process began.
+func known() (live []string, err error) {
 	up := above()
-	live, err := account()
+	live, err = account()
 	live = append(append([]string{}, live...), up.live...)
 	for _, env := range []string{os.Getenv(Env), began} {
 		if env != "" {
@@ -162,6 +163,17 @@ func Refuse(these ...string) error {
 	if began == "" { // else the mark it began with says what the processes above would
 		err = errors.Join(err, up.err)
 	}
+	slices.Sort(live)
+	return slices.Compact(live), err
+}
+
+// Refuse is why this process may not use one of these, a live broker's folder, something
+// in it, or its service: nil outside a test run.
+func Refuse(these ...string) error {
+	if !InTest() {
+		return nil
+	}
+	live, err := known()
 	if err != nil {
 		return fmt.Errorf("%s: this is a test run, and what the live broker has is unknown: %w", strings.Join(these, ", "), err)
 	}
@@ -198,15 +210,16 @@ func within(path, dir string) bool {
 var testBinary = regexp.MustCompile(`\.test( \(deleted\))?$`)
 
 // testRunner is whether the command line at path is that of `agentbus run --test-broker`,
-// which marks what it starts: a shell may replace itself, and the mark with it.
+// which marks what it starts: a shell may replace itself, and the mark with it. Its first
+// two words are `run --cap`, the rule of isCapRun (cmd/agentbus); its own name may be any,
+// a build is often renamed.
 func testRunner(path string) bool {
 	b, _ := os.ReadFile(path)
 	args := strings.Split(string(b), "\x00")
 	if i := slices.Index(args, "--"); i >= 0 { // what follows is the command it runs
 		args = args[:i]
 	}
-	i := slices.Index(args, "run")
-	return i > 0 && slices.Contains(args[i:], "--test-broker")
+	return len(args) > 3 && args[1] == "run" && args[2] == "--cap" && slices.Contains(args[3:], "--test-broker")
 }
 
 // run is what the processes above this one say of the test run it is in.
