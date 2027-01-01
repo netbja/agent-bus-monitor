@@ -350,8 +350,9 @@ func main() {
 	if len(args) >= 1 && args[0] == "term" {
 		os.Exit(runTerm(args[1:], realTermDeps(), os.Stdout, os.Stderr))
 	}
-	if len(args) >= 1 && args[0] == "node" { // what ssh runs for run --cap --on: no project, no broker
-		os.Exit(runNode(args[1:], os.Getenv, os.Stdin, os.Stdout, os.Stderr))
+	if len(args) >= 1 && args[0] == "node" { // the machines run --cap may use, and their end of it: no project, no broker
+		os.Exit(runNode(args[1:], nodeCmdDeps{Getenv: os.Getenv, Ancestor: agentcaller.Ancestor,
+			Above: func(c string) string { return agentcaller.UnderHolder(os.Getenv, c) }, In: os.Stdin, Out: os.Stdout, Err: os.Stderr}))
 	}
 	if len(args) == 2 && args[0] == "limits" && args[1] == "machine" {
 		os.Exit(runLimitsMachine(os.Getenv, userCgroups(), "/proc", os.Stdout, os.Stderr))

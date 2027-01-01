@@ -7,10 +7,11 @@
     Git LFS or another live git filter). Neither is the command's failure. Nothing is run again by itself;
   - the tree there has no history and one commit: a test that reads `git log` or `origin/dev` fails there,
     and one that commits needs a git identity in that account;
-  - another protocol number is refused: install the same agentbus on both. `agentbus` must be on the `PATH` of a
-    command that `ssh` runs, which reads no login file;
+  - another protocol number is refused: `agentbus node check <name> --update` installs this one there, in
+    `~/.local/bin`, which is looked in after the `PATH` of a command that `ssh` runs;
   - the host's caps that come from `auto` are not sent; one that a flag or the person set is, and the smaller wins;
-  - only `LANG`, `LC_*`, `GOFLAGS`, `CGO_ENABLED` and `AGENTBUS_RELEASE_GATE` go with the command, and no input;
+  - only `LANG`, `LC_*`, `GOFLAGS`, `CGO_ENABLED`, `AGENTBUS_RELEASE_GATE` and the names in `run.env` go with the
+    command, and no input;
   - a node's copy or worktree that no run used for 14 days is removed after the next run. Ignored files that a
     command made there stay from one run to the next;
   - the end of `ssh` is the end of the run: `node serve` reads its input all along. It catches `SIGPIPE`, or a cut

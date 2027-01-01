@@ -1044,6 +1044,14 @@ var Keys = append([]*Key{
 		file: fileDuration(true)},
 	{Name: "limits.command_cpu", Kind: Int, Default: 0, ReadBy: "agentbus run --cap (a percentage of one core, 0: no CPU cap; not applied where RLIMIT_AS is the only cap)", MachineOnly: true, PersonOnly: true,
 		file: fileInt(func(n int) bool { return n >= 0 }, "want a whole percentage, 0 for no CPU cap")},
+	// Where a capped command runs (remote-nodes §4.1, §8): the person's alone.
+	// The nodes are config.toml's [nodes.<name>] tables (nodes.go).
+	{Name: "run.place", Kind: String, Default: "local", ReadBy: "agentbus run --cap (local: here; auto: here when a slot is free, else a node with one, else here; node: a node first)", MachineOnly: true, PersonOnly: true,
+		file: filePlace, Options: values("local", "auto", "node")},
+	{Name: "run.any_platform", Kind: Bool, Default: false, ReadBy: "agentbus run --cap, when run.place chooses a node (true: one of another system or architecture too)", MachineOnly: true, PersonOnly: true,
+		file: fileBool},
+	{Name: "run.env", Kind: String, List: true, Default: "", ReadBy: "agentbus run --cap on a node (variables that go with the command, beside LANG, LC_*, GOFLAGS, CGO_ENABLED and AGENTBUS_RELEASE_GATE)", MachineOnly: true, PersonOnly: true,
+		file: fileRunEnv},
 	// Code intelligence (code-intel §9): the person's alone, no agent raises
 	// one. The launcher reads enabled and roles at each launch and declares
 	// the relay; the relay reads read_only_roles at its start, and the four
@@ -1111,6 +1119,29 @@ func fileEnvNames(v any) (any, string) {
 		names = append(names, s)
 	}
 	return strings.Join(names, ","), ""
+}
+
+// filePlace is where a capped command runs.
+func filePlace(v any) (any, string) {
+	if v == "local" || v == "auto" || v == "node" {
+		return v, ""
+	}
+	return nil, `want "local", "auto" or "node"`
+}
+
+// fileRunEnv is fileEnvNames without what never leaves this machine: the
+// bus's own variables.
+func fileRunEnv(v any) (any, string) {
+	s, why := fileEnvNames(v)
+	if why != "" {
+		return nil, why
+	}
+	for name := range strings.SplitSeq(s.(string), ",") {
+		if strings.HasPrefix(name, "AGENT_BUS_") || name == "REDIS_URL" || name == "REDIS_PASSWORD" {
+			return nil, "want a list of variable names; the bus's own never go to a node"
+		}
+	}
+	return s, ""
 }
 
 // retiredKeys were settings once: a file that still sets one loads quietly,

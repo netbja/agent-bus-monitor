@@ -89,6 +89,8 @@ func TestClaudeAllowDanger(t *testing.T) {
 		"Bash(agentbus run --unknown value -- go test)": "runs other programs (agentbus run)",
 		"Bash(agentbus run --cap --mem * -- go test)":   "runs other programs (agentbus run)",
 		"Bash(agentbus run --cap -- git push *)":        "covers git push",
+		"Bash(agentbus run --cap --on box -- git push)": "covers git push",
+		"Bash(agentbus run --cap --on * -- go test)":    "runs other programs (agentbus run)",
 		"Bash(agentbus run --cap -- env ls)":            "runs other programs (env)",
 		"Bash(agentbus r*)":                             "runs other programs (agentbus run)", // no dangerous verb starts with r
 		"Bash(agentbus run --cap -- *)":                 "wildcard in the program position",
@@ -195,6 +197,7 @@ func TestClaudeAllowDanger(t *testing.T) {
 		"Bash(agentbus run --cap -- go test *)":                             "",
 		"Bash(agentbus run --cap --test-broker -- go test ./...)":           "",
 		"Bash(agentbus run --cap --cpu 200 -- go test ./...)":               "",
+		"Bash(agentbus run --cap --on box -- go test ./...)":                "",
 		"Bash(AGENTBUS_RELEASE_GATE=1 agentbus run --cap -- go test ./...)": "not parsed (an assignment before the program)",
 		"Bash(ls;)":                         "",
 		"Bash(ls &&)":                       "",

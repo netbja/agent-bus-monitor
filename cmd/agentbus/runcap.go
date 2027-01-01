@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -21,7 +22,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/notify"
 )
 
-const capUsage = "usage: agentbus run --cap [--mem <size>] [--time <dur>] [--cpu <pct>] [--test-broker] [--on <node>] -- <command> [args...]"
+const capUsage = "usage: agentbus run --cap [--mem <size>] [--time <dur>] [--cpu <pct>] [--test-broker] [--on <node>|local] -- <command> [args...]"
 
 // isCapRun: agentbus run --cap, as the first two words of the raw argv. main
 // asks it before any parser reads a word: the command's own flags (-p,
@@ -40,13 +41,25 @@ func runCap(args []string, getenv func(string) string, stdin io.Reader, stdout, 
 		fmt.Fprintln(stderr, "agentbus run:", err)
 		return 2
 	}
-	if remote { // another machine, its caps and its slots (remote-nodes §4)
-		return runOnNode(node, args, argv, l, withBroker, getenv, stdout, stderr)
+	far := remoteRun{args: args, argv: argv, limits: l, testBroker: withBroker, getenv: getenv, stdout: stdout, stderr: stderr}
+	if remote && node != config.LocalNode { // another machine, its caps and its slots (remote-nodes §4)
+		return far.on(node)
 	}
-	code, _, why := runCapped(context.Background(), cappedRun{limits: l, argv: argv, testBroker: withBroker, getenv: getenv,
-		cgroup: ownCgroup, stdin: stdin, stdout: stdout, stderr: stderr})
+	here := cappedRun{limits: l, argv: argv, testBroker: withBroker, getenv: getenv,
+		cgroup: ownCgroup, stdin: stdin, stdout: stdout, stderr: stderr}
+	placed := false
+	if !remote {
+		var code int
+		var done bool
+		if code, placed, done = far.place(&here); done {
+			return code
+		}
+	}
+	code, waited, why := runCapped(context.Background(), here)
 	if why != "" {
 		fmt.Fprintln(stderr, "agentbus run: "+why)
+	} else if placed {
+		fmt.Fprintf(stderr, "agentbus run: on this machine (%s/%s), waited %s\n", runtime.GOOS, runtime.GOARCH, waited.Round(time.Second))
 	}
 	return code
 }
@@ -62,6 +75,9 @@ type cappedRun struct {
 	stdin          io.Reader
 	stdout, stderr io.Writer
 	slotSay        io.Writer // for the wait for a slot, nil: stderr
+	slots          int       // how many at once, 0: limits.command_slots
+	noWait         bool      // no free slot: not run, at once
+	slot           *heldSlot // taken already
 }
 
 // runCapped takes a slot, then runs the command. why is set when the command
@@ -74,7 +90,17 @@ func runCapped(ctx context.Context, c cappedRun) (code int, waited time.Duration
 		say = c.stderr
 	}
 	wait, held := stopWait(ctx, c.signals)
-	slot, err := takeRunSlot(wait, c.getenv, config.Machine(c.getenv).Duration("limits.command_wait"), say)
+	most := config.Machine(c.getenv).Duration("limits.command_wait")
+	if c.noWait {
+		most = 0
+	}
+	var slot heldSlot
+	var err error
+	if c.slot != nil {
+		slot = *c.slot
+	} else {
+		slot, err = takeSlotOf(wait, c.getenv, c.slots, most, say)
+	}
 	if sig := held(); sig != 0 {
 		slot.release()
 		return 128 + int(sig), 0, "not run: stopped before it started"
@@ -165,15 +191,31 @@ func (h heldSlot) release() {
 // a run takes none. A slot folder that cannot be used (a sandbox, no home)
 // never refuses a run: it goes on unlimited, as before the slots, and says so.
 func takeRunSlot(ctx context.Context, getenv func(string) string, wait time.Duration, stderr io.Writer) (heldSlot, error) {
-	r := config.Machine(getenv)
+	return takeSlotOf(ctx, getenv, 0, wait, stderr)
+}
+
+// slotsOf is how many runs go at once on this machine, 0 for no limit. asked
+// is a host's number for this node (0: none): it stands in for a computed
+// one, and only lowers one that this machine's person set.
+func slotsOf(r config.Resolver, asked int) int {
 	key := r.String("limits.command_slots")
-	if key == "off" || getenv(runslot.Env) != "" {
-		return heldSlot{}, nil
+	if n, err := strconv.Atoi(key); err == nil {
+		if asked > 0 {
+			return min(n, asked)
+		}
+		return n
 	}
-	n, err := strconv.Atoi(key)
-	if err != nil { // auto
-		a, _ := autoSize(r)
-		n = a.Slots
+	if asked > 0 || key == "off" {
+		return asked
+	}
+	a, _ := autoSize(r)
+	return a.Slots
+}
+
+func takeSlotOf(ctx context.Context, getenv func(string) string, asked int, wait time.Duration, stderr io.Writer) (heldSlot, error) {
+	n := slotsOf(config.Machine(getenv), asked)
+	if n == 0 || getenv(runslot.Env) != "" {
+		return heldSlot{}, nil
 	}
 	dir := notify.StateDir(getenv)
 	if dir == "" {
@@ -203,12 +245,28 @@ const softFloor = 8 << 30
 // value, --mem is lowered to it instead of refused: the skills give one
 // number for every machine (remote-nodes §3.1).
 func capLimits(args []string, getenv func(string) string) (caprun.Limits, []string, error) {
+	return capLimitsFor(args, getenv, 0)
+}
+
+// autoFor is autoSize for a host's number of slots (slotsOf's asked), which
+// the memory is then shared by.
+func autoFor(r config.Resolver, asked int) hostsize.Auto {
+	a, size := autoSize(r)
+	if asked > 0 {
+		l := hostsize.LimitsOf(r)
+		l.Slots = slotsOf(r, asked)
+		a = hostsize.Compute(size, l)
+	}
+	return a
+}
+
+func capLimitsFor(args []string, getenv func(string) string, asked int) (caprun.Limits, []string, error) {
 	r := config.Machine(getenv)
 	keyMem, keyTime, keyCPU := r.String("limits.command_memory"), r.Duration("limits.command_time"), r.Int("limits.command_cpu")
 	var l caprun.Limits
 	auto := keyMem == config.Auto
 	if auto {
-		a, _ := autoSize(r)
+		a := autoFor(r, asked)
 		if a.Mem == 0 { // the machine's memory is unknown
 			a.Mem = softFloor
 		}

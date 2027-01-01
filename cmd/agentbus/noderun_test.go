@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -18,30 +19,78 @@ import (
 	"testing"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/internal/frames"
 	"github.com/netbja/agent-bus-monitor/internal/noderun"
+	"github.com/netbja/agent-bus-monitor/internal/runslot"
+	"github.com/netbja/agent-bus-monitor/notify"
 )
 
-// fakeSSH is ssh to this machine: the words after "--" are the host and what
-// it runs, its environment the node's alone. It carries bytes as ssh does, so
-// that killing it cuts the link at both ends. FAKE_SSH_DOWN is what a
-// connection that fails says.
+// fakeSSH is ssh to this machine: the words after "--" are the host and the
+// command line that its shell runs, in an environment of the node's alone and
+// a home of its own, $FAKE_NODES/<name>. It carries bytes as ssh does, so that
+// killing it cuts the link at both ends. FAKE_SSH_DOWN is what a connection
+// that fails says; a node's own file ssh-down does it for that node alone,
+// ssh-silent never answers, ssh-answer is all it says, and ssh-cut (a frame's
+// type, "before" or "after") loses the link at the host's frame of that type;
+// "fill" gives the node's one slot to another run then.
 func fakeSSH(args []string) int {
-	if why := os.Getenv("FAKE_SSH_DOWN"); why != "" {
-		fmt.Fprintln(os.Stderr, why)
-		return 255
-	}
 	i := slices.Index(args, "--")
-	if i < 0 || len(args) != i+3 || !slices.Contains(args[:i], "BatchMode=yes") {
+	if i < 0 || len(args) != i+3 || slices.Contains(args[:i], "BatchMode=yes") != (args[i+2] == noderun.ServeLine) {
 		fmt.Fprintln(os.Stderr, "fake ssh: not our words:", args)
 		return 255
 	}
-	self, _ := os.Executable()
-	home := os.Getenv("FAKE_NODE_HOME")
-	c := exec.Command(self, strings.Fields(args[i+2])[1:]...)
+	_, name, _ := strings.Cut(args[i+1], "@")
+	home := filepath.Join(os.Getenv("FAKE_NODES"), name)
+	why := os.Getenv("FAKE_SSH_DOWN")
+	if b, err := os.ReadFile(home + "/ssh-down"); err == nil {
+		why = string(b)
+	}
+	if why != "" {
+		fmt.Fprintln(os.Stderr, why)
+		return 255
+	}
+	if _, err := os.Stat(home + "/ssh-silent"); err == nil {
+		time.Sleep(time.Minute)
+		return 255
+	}
+	if b, err := os.ReadFile(home + "/ssh-answer"); err == nil {
+		_, _ = os.Stdout.Write(b)
+		return 0
+	}
+	var cutAt byte
+	var cutHow string
+	if b, err := os.ReadFile(home + "/ssh-cut"); err == nil {
+		_, _ = fmt.Sscan(string(b), &cutAt, &cutHow)
+	}
+	c := exec.Command("sh", "-c", args[i+2])
 	c.Env = []string{"AGENTBUS_E2E_FAKE=agentbus", "HOME=" + home, "XDG_CONFIG_HOME=" + home + "/cfg", "PATH=" + os.Getenv("FAKE_NODE_PATH"), "USER=node"}
 	in, _ := c.StdinPipe()
 	c.Stdout, c.Stderr = struct{ io.Writer }{os.Stdout}, struct{ io.Writer }{os.Stderr} // pipes of ours: nothing of the link stays with the node
-	go func() { _, _ = io.Copy(in, os.Stdin); in.Close() }()
+	go func() {
+		defer in.Close()
+		if cutAt == 0 {
+			_, _ = io.Copy(in, os.Stdin)
+			return
+		}
+		for {
+			typ, b, err := frames.Read(os.Stdin)
+			if err != nil {
+				return
+			}
+			if typ == cutAt && cutHow == "before" {
+				os.Exit(255)
+			}
+			if typ == cutAt && cutHow == "fill" {
+				if s, err := runslot.Take(context.Background(), filepath.Join(notify.StateDir(homeOnly(home)), "slots"), 1, 0, nil); err == nil {
+					defer s.Release()
+				}
+			}
+			_ = frames.Write(in, typ, b)
+			if typ == cutAt && cutHow == "after" {
+				os.Exit(255)
+			}
+		}
+	}()
 	if err := c.Run(); err != nil {
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {
@@ -56,6 +105,7 @@ func fakeSSH(args []string) int {
 type nodeWorld struct {
 	t          *testing.T
 	repo, home string // home is the node's
+	dir        string
 }
 
 func newNodeWorld(t *testing.T, nodeConfig string) *nodeWorld {
@@ -71,19 +121,24 @@ func newNodeWorld(t *testing.T, nodeConfig string) *nodeWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w := &nodeWorld{t, filepath.Join(dir, "work"), filepath.Join(dir, "box")}
+	w := &nodeWorld{t, filepath.Join(dir, "work"), filepath.Join(dir, "box"), dir}
 	putFile(t, filepath.Join(dir, "cfg/agentbus/config.toml"), "[nodes.box]\nssh = \"me@box\"\n")
-	putFile(t, filepath.Join(w.home, "cfg/agentbus/config.toml"), nodeConfig)
+	w.node("box", nodeConfig)
 	putFile(t, filepath.Join(dir, "bin/ssh"), "#!/bin/sh\nAGENTBUS_E2E_FAKE=ssh exec '"+self+"' \"$@\"\n")
 	if err := os.Chmod(filepath.Join(dir, "bin/ssh"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("FAKE_NODE_PATH", os.Getenv("PATH"))
-	t.Setenv("FAKE_NODE_HOME", w.home)
+	// Without an agentbus that this machine has installed.
+	t.Setenv("FAKE_NODE_PATH", strings.Join(slices.DeleteFunc(filepath.SplitList(os.Getenv("PATH")), func(d string) bool {
+		_, err := os.Stat(filepath.Join(d, "agentbus"))
+		return err == nil
+	}), ":"))
+	t.Setenv("FAKE_NODES", dir)
 	t.Setenv("PATH", filepath.Join(dir, "bin")+":"+os.Getenv("PATH"))
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "cfg"))
 	t.Setenv("XDG_STATE_HOME", filepath.Join(dir, "state"))
 	t.Setenv("AGENT_BUS_PROJECT", "secret-project")
+	t.Setenv(runslot.Env, "") // the suite itself is a capped run
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	if err := os.MkdirAll(w.repo, 0o755); err != nil {
 		t.Fatal(err)
@@ -91,6 +146,24 @@ func newNodeWorld(t *testing.T, nodeConfig string) *nodeWorld {
 	w.git("init", "-q", "-b", "dev")
 	t.Chdir(w.repo)
 	return w
+}
+
+// node makes a node's home, with its agentbus where node add puts it.
+func (w *nodeWorld) node(name, config string) string {
+	w.t.Helper()
+	home := filepath.Join(w.dir, name)
+	putFile(w.t, filepath.Join(home, "cfg/agentbus/config.toml"), config)
+	self, _ := os.Executable()
+	if err := errors.Join(os.MkdirAll(home+"/.local/bin", 0o755), os.Symlink(self, home+"/.local/bin/agentbus")); err != nil {
+		w.t.Fatal(err)
+	}
+	return home
+}
+
+// host writes this machine's config.toml.
+func (w *nodeWorld) host(text string) {
+	w.t.Helper()
+	putFile(w.t, filepath.Join(w.dir, "cfg/agentbus/config.toml"), text)
 }
 
 func putFile(t *testing.T, path, text string) {
@@ -574,7 +647,7 @@ func TestNodeServeForm(t *testing.T) {
 		{[]string{"serve", "x"}, "", "usage"},
 	} {
 		var errs bytes.Buffer
-		if code := runNode(c.args, env(c.asked), strings.NewReader(""), io.Discard, &errs); code != 2 || !strings.Contains(errs.String(), c.want) {
+		if code := runNode(c.args, nodeCmdDeps{Getenv: env(c.asked), In: strings.NewReader(""), Out: io.Discard, Err: &errs}); code != 2 || !strings.Contains(errs.String(), c.want) {
 			t.Errorf("%q asked %q: code %d\n%s", c.args, c.asked, code, &errs)
 		}
 	}

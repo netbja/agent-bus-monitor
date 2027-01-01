@@ -525,6 +525,11 @@ func RemoveProject(path, project string) error {
 	if !validName(project) {
 		return fmt.Errorf("invalid project name %q", project)
 	}
+	return removeTable(path, "project."+project)
+}
+
+// removeTable removes the table name and those under it.
+func removeTable(path, name string) error {
 	if path == "" {
 		return errors.New("no config directory: neither XDG_CONFIG_HOME nor HOME is set")
 	}
@@ -537,7 +542,7 @@ func RemoveProject(path, project string) error {
 	if err != nil {
 		return err
 	}
-	prefix := "project." + project + "."
+	prefix := name + "."
 	has := false
 	for k := range old {
 		if strings.HasPrefix(k, prefix) {
@@ -555,7 +560,7 @@ func RemoveProject(path, project string) error {
 		if strings.HasPrefix(s, "[") && !strings.HasPrefix(s, "[[") {
 			if end := strings.Index(s, "]"); end > 0 {
 				table = strings.TrimSpace(s[1:end])
-				drop = table == "project."+project || strings.HasPrefix(table, prefix)
+				drop = table == name || strings.HasPrefix(table, prefix)
 			}
 		}
 		if drop {
