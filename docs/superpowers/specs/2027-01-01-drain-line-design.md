@@ -180,7 +180,7 @@ and the next failure shows. busmon's notice that names `drain.log` stays as it i
 
 - Read in `coder/chat-simple-3` at `259db3835`, against its base. In `tea_model.go` it changes `uiState` and `update`; in `tea_view.go`, `View`; in `tea_update.go`, `key` and `fieldEdit`; it does not touch `drain.go`, `now_shell.go`,
   `tea_layout.go` or `tea_reader.go`. `cs4` and `cs5` are not written yet: their spec's files (chat-simple §6) are in none of the three lists.
-- So `dl2` and `dl3` start once **`cs3`** has merged. They need not wait for `cs4` and `cs5`. No golden file shows a drain, so none of the chat's changes again.
+- So for the files alone, `dl2` and `dl3` could start once **`cs3`** has merged. Master has set the order (1798808806343-0): chat-simple to its step 5, then the merge window (`merge-box-spec`), then these two. `dl1` waits for none of them. No golden file shows a drain, so none of the chat's changes again.
 - `dl2` also needs `dl1`. Each PR brings its operator note, adds its name to its `acceptance-landed` file (`dl2` and `dl3`: to both packages'), and `dl2` removes `cutDrainRows`, `withDrain`'s quarter of the screen and `drainShown`.
 - `uxR2`, the redesign's look, restyles this row with the rest.
 
@@ -208,7 +208,7 @@ Each line is a wrong build that breaks one sentence alone, made from a throwaway
 | §3.1 `gone` | not written | `TestDl1AnAgentThatLeftByItselfIsGone` |
 | §3.1 programs write no line; §3.2 `drain.now` follows them and is removed | a line for each change; the file written once; the file left | `TestDl1WhatRunsNow` |
 | §4.1 the total is known at once; `left` and `gone` | the total of those looked at; `left` waited for; `gone` still counted | `TestDl2WhoItNamesAndHowLong` |
-| §4.1 5 s and 8 s | 4 s and 8 s for a name; 7 s and 11 s for the end | the same |
+| §4.1 5 s and 8 s | 4 s, 8 s for a name; 7 s, 11 s for the end | `TestDl2HowLong`, at four points of the second |
 | §4.2 the amber table | each reason missing alone; amber from the text; amber before the question is open; no `+1 more` | `TestDl2AmberOnlyWhenThePersonCanAct` |
 | §4.3 a name whole at 60 columns | cut by one cell | the same |
 | §4.3 one row, in the alert's place; the stale alert | the alert beside it; two rows; the alert back after the end | `TestDl2OneRowInThePlaceOfTheAlert` |

@@ -2,6 +2,7 @@ package busmon
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -75,9 +76,7 @@ func TestDl2OneRowInThePlaceOfTheAlert(t *testing.T) {
 	}
 }
 
-// What the row names, and for how long: 5 s for an agent that moved, 8 s for
-// the end. The screen is drawn each second and the record read each half, so up
-// to two seconds more are right, and not one less.
+// What the row names: who just moved, who moves, whom it waits for.
 func TestDl2WhoItNamesAndHowLong(t *testing.T) {
 	w := NewWorld(t, forPR(t, "dl2"))
 	s := w.Launch(190, 48)
@@ -86,23 +85,9 @@ func TestDl2WhoItNamesAndHowLong(t *testing.T) {
 	u.Ago(10*time.Second, "docs", moved)
 	rowHasNot(s, RowSays(s, "docs moved a while ago", `1 of 7 moved`), "docs moved 10 s ago", `docs`)
 	u.Say("sentinel", moving)
-	at := time.Now()
 	u.Say("master", moved)
 	RowSays(s, "one moved, one moves", `2 of 7 moved +✓ master +moving sentinel… +waiting for architect, coder, foureyes, reviewer-codex`)
-	gone := func(what string, at time.Time, want time.Duration, on func() bool) {
-		t.Helper()
-		for on() {
-			if time.Since(at) > want+10*time.Second {
-				break
-			}
-			time.Sleep(20 * time.Millisecond)
-		}
-		if d := time.Since(at); d < want || d > want+2*time.Second {
-			t.Errorf("%s stayed %v, want %v", what, d.Round(100*time.Millisecond), want)
-		}
-	}
-	gone("master's name", at, 5*time.Second, func() bool { r, _, _ := updateRow(s); return strings.Contains(r, "master") })
-	RowSays(s, "the count stays", `2 of 7 moved +moving sentinel…`)
+	RowSays(s, "its name goes, the count stays", `2 of 7 moved +moving sentinel…`)
 	u.Say("foureyes", unreadable)
 	RowSays(s, "one is left, and waited for no more", `waiting for architect, coder, reviewer-codex +1 left`)
 	u.Say("reviewer-codex", drainLine{State: "gone"})
@@ -110,10 +95,64 @@ func TestDl2WhoItNamesAndHowLong(t *testing.T) {
 	for _, a := range []string{"architect", "coder", "sentinel"} {
 		u.Ago(10*time.Second, a, moved)
 	}
-	at = time.Now()
 	u.End(0, "left", "holder drain: 5 moved, 1 left on an older build")
 	rowHasNot(s, RowSays(s, "one stays", `↻ Update.*5 of 6 moved +1 stays on the old version`), "it is over", `waiting`)
-	gone("the end", at, 8*time.Second, func() bool { _, _, n := updateRow(s); return n > 0 })
+}
+
+// How long: 5 s for a name, 8 s for the end, and never less. busmon draws each
+// second and reads the record each half, so what is shown a second too short
+// lasts long enough at some points of the second: each is measured at four of
+// them. Up to two seconds more are right.
+func TestDl2HowLong(t *testing.T) {
+	w := NewWorld(t, forPR(t, "dl2"))
+	s := w.Launch(190, 48)
+	u := w.Update(append(slices.Clone(seven), "zed")...)
+	RowSays(s, "it runs", `0 of 8 moved`)
+	within := func(what string, d, want time.Duration) {
+		t.Helper()
+		if d < want || d > want+2*time.Second {
+			t.Errorf("%s stayed %v, want %v", what, d.Round(10*time.Millisecond), want)
+		}
+	}
+	type name struct {
+		at          time.Time
+		drawn, gone bool
+	}
+	names := map[string]*name{}
+	todo, start := seven[:4], time.Now()
+	for done := 0; done < 4; time.Sleep(20 * time.Millisecond) {
+		if i := len(names); i < 4 && time.Since(start) >= time.Duration(i)*1250*time.Millisecond {
+			names[todo[i]] = &name{at: time.Now()}
+			u.Say(todo[i], moved)
+		}
+		row, _, _ := updateRow(s)
+		for a, n := range names {
+			on := strings.Contains(row, "✓ "+a)
+			n.drawn = n.drawn || on
+			if d := time.Since(n.at); !n.gone && (n.drawn && !on || d > 15*time.Second) {
+				n.gone = true
+				done++
+				within(a+"'s name", d, 5*time.Second)
+			}
+		}
+	}
+	// The end, written as 5 s old: 3 s are left of its 8.
+	for i := range 4 {
+		if i > 0 {
+			u.hold()
+			u.Record(u.pid, "coder")
+			RowSays(s, "the next one runs", `0 of 1 moved`)
+		}
+		for time.Since(start)%time.Second > 20*time.Millisecond {
+			time.Sleep(5 * time.Millisecond)
+		}
+		time.Sleep(time.Duration(i) * 250 * time.Millisecond)
+		at := time.Now()
+		u.End(5*time.Second, "left", "holder drain: 0 moved, 1 left on an older build")
+		RowSays(s, "the end", `on the old version`)
+		NoRow(s, 15*time.Second, "it is over")
+		within("the end", time.Since(at)+5*time.Second, 8*time.Second)
+	}
 }
 
 // Amber is for what the person can act on, from the kind alone. The agent's
