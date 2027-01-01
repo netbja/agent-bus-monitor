@@ -16,7 +16,7 @@ import (
 // A test neither serves the live broker's folder nor makes anything in it.
 func TestATestNeverServesTheLiveBroker(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "broker")
-	t.Setenv(livebroker.Env, dir)
+	t.Setenv(livebroker.Env, livebroker.Value(dir))
 	if s, err := Listen(Config{Dir: dir, Build: "test"}); !errors.Is(err, livebroker.ErrLive) {
 		t.Errorf("%v %v", s, err)
 	}
@@ -30,7 +30,7 @@ func TestATestNeverCallsTheLiveBroker(t *testing.T) {
 	cfg := config(shortDir(t))
 	start(t, cfg)
 	socket := wire.Socket(cfg.Dir)
-	t.Setenv(livebroker.Env, cfg.Dir)
+	t.Setenv(livebroker.Env, livebroker.Value(cfg.Dir))
 	began := time.Now()
 	k := client.Open(socket, "demo", "test")
 	defer k.Close()

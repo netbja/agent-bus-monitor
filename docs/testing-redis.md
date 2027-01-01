@@ -44,13 +44,18 @@ cleanup does not make using a production broker acceptable.
 
 ## The live native broker
 
-A test never reaches the native broker of the account it runs as, whose folder
-(`~/.local/share/agentbus/broker`, or the one `XDG_DATA_HOME` names) holds this host's projects.
-`internal/livebroker` refuses it in a test binary and in what one starts, whatever `HOME` says, and
-`--test-broker` marks its whole command with `AGENTBUS_TEST_LIVE_BROKER`, the folders not to touch. With
-plain `go test`, a program started with an environment of its own is known by the test binary above it, on Linux only.
+A test never reaches the native broker of the account it runs as: neither its folder
+(`~/.local/share/agentbus/broker`, or the one `XDG_DATA_HOME` names), which holds this host's projects,
+nor its service (the systemd unit, the launchd job, the supervisor's lock).
+`internal/livebroker` refuses them in a test binary and in what one starts, whatever `HOME` says, and
+`--test-broker` marks its whole command with `AGENTBUS_TEST_LIVE_BROKER`, the paths not to touch. A
+program started without that variable is known by the processes above it, and what was live by the
+environment they were started with, on Linux only. Not known there: a shell under `--test-broker` that
+replaces itself and its environment (`exec env -i …`) with no test binary above it.
 `testredis.Configure` gives a test an empty data home. One that starts a Redis of its own sets
 `XDG_DATA_HOME` itself, else it fails with `that is the live native broker of this account`.
+
+`scripts/redis-to-sqlite` is a module of its own, which `./...` leaves out: run its tests from its folder.
 
 The guard regression intentionally includes one skipped subtest to verify that
 an ambient production URL cannot opt tests in. With an isolated broker configured,

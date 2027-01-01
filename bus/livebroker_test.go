@@ -24,7 +24,7 @@ func standIn(t *testing.T) (home string) {
 	if err := os.WriteFile(filepath.Join(dir, "demo.db"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv(livebroker.Env, dir)
+	t.Setenv(livebroker.Env, livebroker.Value(dir))
 	return home
 }
 

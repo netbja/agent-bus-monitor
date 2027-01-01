@@ -2,6 +2,7 @@ package sqlitebroker
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -42,19 +43,23 @@ func TestATestNeverTouchesALiveFile(t *testing.T) {
 		return out
 	}
 	before := names()
-	t.Setenv(livebroker.Env, dir)
+	t.Setenv(livebroker.Env, livebroker.Value(dir))
 	for name, do := range map[string]func() error{
-		"Open":    func() error { _, err := Open(live, "demo"); return err },
-		"Create":  func() error { return Create(filepath.Join(dir, "new.db"), "new") },
-		"Accept":  func() error { return Accept(live, "demo") },
-		"Replace": func() error { return Replace(live, mine) },
-		"PutBack": func() error { return PutBack(filepath.Join(dir, "gone.db")) },
-		"Discard": func() error { return Discard(live) },
-		"Forget":  func() error { return Forget(live) },
+		"Open":                    func() error { _, err := Open(live, "demo"); return err },
+		"Create":                  func() error { return Create(filepath.Join(dir, "new.db"), "new") },
+		"Accept":                  func() error { return Accept(live, "demo") },
+		"Replace":                 func() error { return Replace(live, mine) },
+		"Replace with a live one": func() error { return Replace(mine, live) },
+		"PutBack":                 func() error { return PutBack(filepath.Join(dir, "gone.db")) },
+		"Discard":                 func() error { return Discard(live) },
+		"Forget":                  func() error { return Forget(live) },
 	} {
 		if err := do(); err == nil || !strings.Contains(err.Error(), livebroker.ErrLive.Error()) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+	if err := errors.Join(Accept(mine, "demo"), onlyThere(out, "demo.db")); err != nil {
+		t.Errorf("the test's own file: %v", err)
 	}
 	if after := names(); !slices.Equal(before, after) {
 		t.Errorf("the folder had %v, has %v", before, after)
@@ -69,7 +74,7 @@ func TestALiveFileIsRefusedFirst(t *testing.T) {
 	if err := Create(there, "demo"); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv(livebroker.Env, dir)
+	t.Setenv(livebroker.Env, livebroker.Value(dir))
 	for name, do := range map[string]func() error{
 		"Create":  func() error { return Create(there, "demo") },
 		"Accept":  func() error { return Accept(gone, "gone") },
@@ -86,4 +91,12 @@ func TestALiveFileIsRefusedFirst(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+}
+
+func onlyThere(dir, name string) error {
+	es, err := os.ReadDir(dir)
+	if err == nil && (len(es) != 1 || es[0].Name() != name) {
+		err = fmt.Errorf("%s has %v", dir, es)
+	}
+	return err
 }

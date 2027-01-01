@@ -146,7 +146,7 @@ func startTestBroker(d testBrokerDeps) (*testBroker, error) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	tb.env[testBrokerEnv] = tb.url
-	tb.env[livebroker.Env] = livebroker.Folders(d.Getenv, false)
+	tb.env[livebroker.Env] = livebroker.Paths(d.Getenv, false)
 	if err := tb.goPaths(d); err != nil {
 		return fail(err)
 	}

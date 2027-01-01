@@ -1,20 +1,23 @@
 // Package livebroker keeps a test, and every program a test starts, off the native
-// broker of the account it runs as: its folder holds the projects of this host.
+// broker of the account it runs as: its folder holds the projects of this host, and its
+// service serves them.
 package livebroker
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"os/user"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 )
 
-// Env names the folders a test must not reach, as a PATH does. Set, it says that this
+// Env names the paths a test must not reach, as Value writes them. Set, it says that this
 // process is part of a test run. Not a setting: `agentbus run --test-broker` and a test
 // binary set it for what they start.
 const Env = "AGENTBUS_TEST_LIVE_BROKER"
@@ -22,82 +25,135 @@ const Env = "AGENTBUS_TEST_LIVE_BROKER"
 // ErrLive is the refusal.
 var ErrLive = errors.New("this is a test run, and that is the live native broker of this account: give the test a home of its own (HOME, XDG_DATA_HOME)")
 
-// under is the broker's folder in a data home.
-func under(dataHome string) string { return filepath.Join(dataHome, "agentbus", "broker") }
+// Value is paths as Env holds them: a path may have any character.
+func Value(paths ...string) string {
+	b, err := json.Marshal(paths)
+	if err != nil {
+		return "?" // no value: everything is refused
+	}
+	return string(b)
+}
+
+func paths(value string) (out []string, err error) {
+	if err := json.Unmarshal([]byte(value), &out); err != nil {
+		return nil, fmt.Errorf("%s: %w", Env, err)
+	}
+	for _, p := range out {
+		if !filepath.IsAbs(p) {
+			return nil, fmt.Errorf("%s: %q is not an absolute path", Env, p)
+		}
+	}
+	return out, nil
+}
 
 // A test binary marks itself before any test moves its home, for the programs it starts.
 func init() {
 	if testing.Testing() && os.Getenv(Env) == "" {
-		os.Setenv(Env, Folders(os.Getenv, startedByTest()))
+		os.Setenv(Env, Paths(os.Getenv, above().test))
 	}
 }
 
-// named is the folder getenv leads to, "" when it names no home.
-func named(getenv func(string) string) string {
-	if d := getenv("XDG_DATA_HOME"); filepath.IsAbs(d) {
-		return under(d)
+// folder is the broker's in the home getenv names, "" when it names none.
+func folder(getenv func(string) string) string {
+	return in(getenv, "XDG_DATA_HOME", ".local/share", "agentbus/broker")
+}
+
+func in(getenv func(string) string, xdg, def, path string) string {
+	if d := getenv(xdg); filepath.IsAbs(d) {
+		return filepath.Join(d, path)
 	}
 	if h := getenv("HOME"); filepath.IsAbs(h) {
-		return under(filepath.Join(h, ".local", "share"))
+		return filepath.Join(h, def, path)
 	}
 	return ""
+}
+
+// of is what the broker has in the home getenv names: its folder, and what its service
+// is found by, with each manager (a test in service and one in holder hold the names).
+func of(getenv func(string) string) (out []string) {
+	for _, p := range []string{
+		folder(getenv),
+		in(getenv, "XDG_CONFIG_HOME", ".config", "systemd/user/agentbus-broker.service"),
+		in(getenv, "XDG_STATE_HOME", ".local/state", "agentbus/broker-supervisor.lock"),
+		in(getenv, "", "Library/LaunchAgents", "dev.agentbus.broker.plist"),
+	} {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 // Home is whether getenv leads this test run to a live broker: its home is not the
 // test's own.
 func Home(getenv func(string) string) bool {
-	d := named(getenv)
+	d := folder(getenv)
 	return d == "" || Refuse(d) != nil
 }
 
-// Folders is Env's value for what a process with getenv starts: the account's folder,
-// and the one getenv names. Not the latter in a test (inTest), whose home may be its own.
-func Folders(getenv func(string) string, inTest bool) string {
+// Paths is Env's value for what a process with getenv starts: the account's, those of the
+// run this process is in, and those getenv names. Not the latter in a test (inTest), whose
+// home may be its own.
+func Paths(getenv func(string) string, inTest bool) string {
 	if v := getenv(Env); v != "" {
 		return v
 	}
-	var out []string
+	up := above()
+	if up.err != nil {
+		return "?"
+	}
+	out := append([]string{}, up.live...)
 	if d, err := account(); err == nil {
-		out = append(out, d)
+		out = append(out, d...)
 	}
 	if !inTest {
-		if d := named(getenv); d != "" {
-			out = append(out, d)
-		}
+		out = append(out, of(getenv)...)
 	}
-	if len(out) == 0 {
-		return "?" // still a test run
-	}
-	return strings.Join(out, string(filepath.ListSeparator))
+	return Value(out...)
 }
 
-// account is the folder in the home of the user's account, whatever HOME says.
-var account = sync.OnceValues(func() (string, error) {
-	u, err := user.Current()
-	if err != nil {
-		return "", err
-	}
-	if !filepath.IsAbs(u.HomeDir) {
-		return "", errors.New("the account has no home directory")
-	}
-	return under(filepath.Join(u.HomeDir, ".local", "share")), nil
-})
-
-// Refuse is why this process may not use path, a live broker's folder or something in
-// it: nil outside a test run.
-func Refuse(path string) error {
-	env := os.Getenv(Env)
-	if env == "" && !testing.Testing() && !startedByTest() {
+// Mark is the entry of Env for the environment of a program that outlives the processes
+// above it, when that environment is not this one's: nil outside a test run.
+func Mark() []string {
+	if os.Getenv(Env) == "" && !above().test {
 		return nil
 	}
-	live := filepath.SplitList(env)
-	d, err := account()
+	return []string{Env + "=" + Paths(os.Getenv, true)}
+}
+
+// account is what the broker has in the home of the user's account, whatever HOME says.
+var account = sync.OnceValues(func() ([]string, error) {
+	u, err := user.Current()
 	if err != nil {
-		return fmt.Errorf("%s: this is a test run, and the live broker's folder is unknown: %w", path, err)
+		return nil, err
 	}
-	for _, dir := range append(live, d) {
-		if within(path, dir) {
-			return fmt.Errorf("%s: %w", path, ErrLive)
+	if !filepath.IsAbs(u.HomeDir) {
+		return nil, errors.New("the account has no home directory")
+	}
+	return of(func(k string) string { return map[string]string{"HOME": u.HomeDir}[k] }), nil
+})
+
+// Refuse is why this process may not use one of these, a live broker's folder, something
+// in it, or its service: nil outside a test run.
+func Refuse(these ...string) error {
+	env, up := os.Getenv(Env), above()
+	if env == "" && !testing.Testing() && !up.test {
+		return nil
+	}
+	live, err := account()
+	live = append(append([]string{}, live...), up.live...)
+	if env != "" {
+		named, eerr := paths(env)
+		live, err = append(live, named...), errors.Join(err, eerr)
+	}
+	if err = errors.Join(err, up.err); err != nil {
+		return fmt.Errorf("%s: this is a test run, and what the live broker has is unknown: %w", strings.Join(these, ", "), err)
+	}
+	for _, path := range these {
+		for _, l := range live {
+			if within(path, l) {
+				return fmt.Errorf("%s: %w", path, ErrLive)
+			}
 		}
 	}
 	return nil
@@ -125,24 +181,48 @@ func within(path, dir string) bool {
 // testBinary is the name go test gives a package's test binary.
 var testBinary = regexp.MustCompile(`\.test( \(deleted\))?$`)
 
-// startedByTest is whether a test binary started this process, itself or through others.
-// It finds a program whose test gave it an environment without Env. Linux alone says it.
-var startedByTest = sync.OnceValue(func() bool {
-	pid := os.Getppid()
+// run is what the processes above this one say of the test run it is in.
+type run struct {
+	test bool
+	live []string
+	err  error
+}
+
+var above = sync.OnceValue(func() run { return lineage("/proc", os.Getppid()) })
+
+// lineage finds the test run that started pid's child, itself or through others, and what
+// was live where it began, for a program whose test gave it an environment of its own:
+// /proc has the one each process above was started with. Linux alone has it.
+func lineage(proc string, pid int) (r run) {
+	var first run // the outermost test binary's, which go test gave its own environment
 	for hops := 0; pid > 1 && hops < 256; hops++ {
-		if exe, err := os.Readlink(fmt.Sprintf("/proc/%d/exe", pid)); err == nil && testBinary.MatchString(exe) {
-			return true
+		dir := filepath.Join(proc, strconv.Itoa(pid))
+		b, unread := os.ReadFile(filepath.Join(dir, "environ"))
+		getenv := func(k string) string {
+			for _, kv := range strings.Split(string(b), "\x00") {
+				if v, ok := strings.CutPrefix(kv, k+"="); ok {
+					return v
+				}
+			}
+			return ""
 		}
-		b, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+		exe, err := os.Readlink(filepath.Join(dir, "exe"))
+		if v := getenv(Env); v != "" {
+			live, err := paths(v)
+			r.test, r.live, r.err = true, append(r.live, live...), errors.Join(r.err, err)
+			first = run{} // it is in a marked run, and its home may be a test's
+		} else if err == nil && testBinary.MatchString(exe) {
+			first = run{test: true, live: of(getenv), err: unread}
+		}
+		stat, err := os.ReadFile(filepath.Join(dir, "stat"))
 		if err != nil {
-			return false
+			break
 		}
 		// The name, in parentheses, may hold anything: what follows the last one.
-		stat := string(b)
 		var state string
-		if _, err := fmt.Sscan(stat[strings.LastIndexByte(stat, ')')+1:], &state, &pid); err != nil {
-			return false
+		if _, err := fmt.Sscan(string(stat[strings.LastIndexByte(string(stat), ')')+1:]), &state, &pid); err != nil {
+			break
 		}
 	}
-	return false
-})
+	return run{test: r.test || first.test, live: append(r.live, first.live...), err: errors.Join(r.err, first.err)}
+}

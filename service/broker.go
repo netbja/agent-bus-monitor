@@ -106,6 +106,9 @@ func systemdBrokerUnit(s BrokerSpec) string {
 }
 
 func (m Systemd) StartBroker(s BrokerSpec) error {
+	if err := livebroker.Refuse(m.brokerPath(), s.Paths.BrokerDir()); err != nil {
+		return err
+	}
 	changed, err := writeIfChanged(m.brokerPath(), systemdBrokerUnit(s))
 	if err != nil {
 		return err
@@ -123,6 +126,9 @@ func (m Systemd) StartBroker(s BrokerSpec) error {
 }
 
 func (m Systemd) StopBroker() error {
+	if err := livebroker.Refuse(m.brokerPath()); err != nil {
+		return err
+	}
 	if _, err := os.Stat(m.brokerPath()); os.IsNotExist(err) {
 		return nil
 	}
@@ -130,6 +136,9 @@ func (m Systemd) StopBroker() error {
 }
 
 func (m Systemd) RemoveBroker() error {
+	if err := livebroker.Refuse(m.brokerPath()); err != nil {
+		return err
+	}
 	if _, err := os.Stat(m.brokerPath()); os.IsNotExist(err) {
 		return nil
 	}
@@ -179,6 +188,9 @@ func launchdBrokerPlist(s BrokerSpec) string {
 }
 
 func (m Launchd) StartBroker(s BrokerSpec) error {
+	if err := livebroker.Refuse(m.brokerPath(), s.Paths.BrokerDir()); err != nil {
+		return err
+	}
 	if st, err := m.BrokerState(); err != nil || st.Active {
 		return err
 	}
@@ -206,6 +218,9 @@ var brokerUnloadIn = 65 * time.Second
 // StopBroker returns once launchd has unloaded the job: a start while it still
 // ends would find it running, and start nothing.
 func (m Launchd) StopBroker() error {
+	if err := livebroker.Refuse(m.brokerPath()); err != nil {
+		return err
+	}
 	if err := m.stopJob(BrokerLabel); err != nil {
 		return err
 	}
@@ -218,6 +233,9 @@ func (m Launchd) StopBroker() error {
 }
 
 func (m Launchd) RemoveBroker() error {
+	if err := livebroker.Refuse(m.brokerPath()); err != nil {
+		return err
+	}
 	mine, err := ours(m.brokerPath())
 	if err != nil {
 		return err

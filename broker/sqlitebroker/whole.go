@@ -211,7 +211,7 @@ func corrupt(err error) bool {
 // project's at path, which nobody has open and may be missing. The one that was
 // there is kept at ReplacedPath, over an older one.
 func Replace(path, with string) error {
-	if err := livebroker.Refuse(path); err != nil {
+	if err := livebroker.Refuse(path, with); err != nil {
 		return err
 	}
 	if err := syncFile(with); err != nil {
