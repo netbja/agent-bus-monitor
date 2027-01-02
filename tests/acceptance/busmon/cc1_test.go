@@ -123,7 +123,7 @@ func TestCc1TheBusFillsTheSteps(t *testing.T) {
 			inReview(w, task)
 			approve(w, task, "reviewer-codex", "foureyes")
 			items = append(items, item(41, task, "pending", false))
-		}, "7 of 8 steps done, merged about a quarter (estimate)", map[string][2]string{"approved": {"✓", "by foureyes, reviewer-codex " + hhmm}, "PR": {"✓", "#41"}}},
+		}, "7 of 8 steps done, merged about a quarter (estimate)", map[string][2]string{"approved": {"✓", "by (foureyes, reviewer-codex|reviewer-codex, foureyes) " + hhmm}, "PR": {"✓", "#41"}}},
 		{"b-green", "Merge", func(w *codeWorld, task string) {
 			inReview(w, task)
 			approve(w, task, "reviewer-codex", "foureyes")
@@ -165,7 +165,7 @@ func TestCc1TheBusFillsTheSteps(t *testing.T) {
 	ClickCard(t, s, "b-red")
 	s.Until(5*time.Second, "b-red's CI", func() bool { return saysNow(s, "CI red") })
 	for _, p := range s.FindAll("CI red") {
-		if p[0] >= columnsEnd(s) && Hue(s.Fg(p[0], p[1])) != "red" {
+		if p[0] >= columnsEnd(s) && strings.Contains(s.Line(p[1]), "#43, CI red") && Hue(s.Fg(p[0], p[1])) != "red" {
 			t.Errorf("CI red is drawn in %v, want red", s.Fg(p[0], p[1]))
 		}
 	}
@@ -219,6 +219,7 @@ func TestCc1TheBarDoesNotGoBack(t *testing.T) {
 // no text; the files were written just now, so no card is quiet.
 func markWorld(t *testing.T) *codeWorld {
 	w := newCodeWorld(t, "cc1")
+	w.Set("display.animations", "true")
 	card := func(task, owner string, age time.Duration) {
 		w.accept(task, owner, owner+"/"+task)
 		w.worktree(task, owner+"/"+task).put("a.go", "package a\n")

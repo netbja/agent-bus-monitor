@@ -32,7 +32,13 @@ type codeWorld struct {
 
 func newCodeWorld(t *testing.T, step string) *codeWorld {
 	t.Helper()
-	w := &codeWorld{World: NewWorld(t, forPR(t, step))}
+	return codeIn(t, NewWorld(t, forPR(t, step)))
+}
+
+// codeIn gives a world its repository.
+func codeIn(t *testing.T, in *World) *codeWorld {
+	t.Helper()
+	w := &codeWorld{World: in}
 	w.Set("waiting.popup_after", `"0"`)
 	w.g = gitRepo{t, w.path("repo")}
 	if err := os.MkdirAll(w.g.dir, 0o755); err != nil {
@@ -137,13 +143,8 @@ func second(s *Screen, name string) string {
 	if !ok {
 		return ""
 	}
-	l := []rune(strings.TrimRight(colText(s, cols[col], y+1), " │"))
-	for i, r := range l { // the card's edge, which is a half block too
-		if r == '▌' {
-			return strings.TrimSpace(string(l[i+1:]))
-		}
-	}
-	return strings.TrimSpace(string(l))
+	// its edge, or the selected card's frame, goes; a ▌ in the bar stays
+	return strings.TrimLeft(strings.TrimRight(colText(s, cols[col], y+1), " │"), " │▌")
 }
 
 var barRe = regexp.MustCompile(`(▰*)([▎▌▊]?)(▱*)`)
