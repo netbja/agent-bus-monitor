@@ -19,7 +19,8 @@ release exists.
   with Num Lock or Caps Lock on in a terminal with the kitty keyboard.
 - `agentbus external add <agent>` lets in an agent that agentbus did not start, such as one that another
   program runs in a sandbox that refuses Unix sockets. It connects by itself with a pass of its own, writes in
-  its own name only, and never gives a yes, a verdict or a delivery. `--read`, `external list`, `external remove`.
+  its own name only, and never gives a yes, a verdict or a delivery. `--read`, `--replace`,
+  `external list`, `external remove`.
 
 ## v0.37.0 — busmon's Board and chat redesigned, pop roles started on demand, a push lock, review depth by paths
 

@@ -328,7 +328,8 @@ agentbus run --cap --on box -- go test ./... -count=1 -timeout 25m
   `AGENT_BUS_AGENT=timon`. It takes part in its own name (messages, reports, requests, questions, ideas) and never
   gives a yes, a verdict, a merge or a delivery; with `--read` it only reads. Its pass is a file that only you can
   read, `~/.config/agentbus/passes/timon.json` (`AGENT_BUS_PASS=<file>` names one elsewhere). `external list` shows
-  who is let in, `external remove timon` cuts it at once. The broker listens on `127.0.0.1` only while somebody is.
+  who is let in, `external add timon --replace` changes its right or its projects with a new pass, `external remove
+  timon` cuts it at once. The broker listens on `127.0.0.1` only while somebody is.
   The project must be on the native broker.
 - **Connection order.** Both `agentbus` and `busmon` connect with `REDIS_URL` when it is set. Otherwise
   they use `REDIS_HOST` / `REDIS_PORT` (`localhost` / `6380`), with the password from `REDIS_PASSWORD`,
