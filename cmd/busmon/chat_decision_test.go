@@ -529,9 +529,18 @@ func TestChatDecisionPausedAnswer(t *testing.T) {
 		}
 		passes(t, time.Second)
 		m, cmd := pressCmd(t, m, c.key)
-		for cmd != nil { // resume, then the answer it replays
-			next, more := m.Update(cmd())
-			m, cmd = next.(Model), more
+		for cmds := []tea.Cmd{cmd}; len(cmds) > 0; { // resume, then the answer it replays
+			cmd, cmds = cmds[0], cmds[1:]
+			if cmd == nil {
+				continue
+			}
+			msg := cmd()
+			if b, ok := msg.(tea.BatchMsg); ok {
+				cmds = append(cmds, b...)
+				continue
+			}
+			next, more := m.Update(msg)
+			m, cmds = next.(Model), append(cmds, more)
 		}
 		if got := answersOf(fw); !slices.Equal(got, c.answer) || m.ui.pausePopup != nil {
 			t.Errorf("%s: sent %q, want %q (popup open %v)", c.name, got, c.answer, m.ui.pausePopup != nil)

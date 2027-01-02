@@ -80,7 +80,7 @@ func chatAll(s *Screen) string {
 }
 
 // chatRows are the pane's rows between its header and its input, without the blank
-// ones and the rules.
+// ones, the rules and the half rows of a background.
 func chatRows(s *Screen) []chatRow {
 	left, in := chatEdge(s), chatInputY(s)
 	_, top, ok := messagesAt(s)
@@ -91,7 +91,7 @@ func chatRows(s *Screen) []chatRow {
 	for y := top + 1; y < in; y++ {
 		r := []rune(s.Line(y))
 		a, b := min(left, len(r)), len(r)
-		edge := func(c rune) bool { return strings.ContainsRune(" │┃‹▌▍▎█▐▲▼", c) }
+		edge := func(c rune) bool { return strings.ContainsRune(" │┃‹▌▍▎█▐▲▼▄▀", c) }
 		for a < b && edge(r[a]) {
 			a++
 		}

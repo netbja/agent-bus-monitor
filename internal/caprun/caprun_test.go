@@ -299,6 +299,31 @@ func TestRunRlimitNeverTripsTheHelper(t *testing.T) {
 	}
 }
 
+// The helper keeps its garbage collector until it execs (flaky-rlimit-test): with it
+// off, what its other threads allocate while the exec waits for a CPU is never
+// freed. The churning helper then reached 7 GiB, and died where the test itself runs
+// under a cap ("runtime: out of memory"). Here it is under 4 GiB, on one CPU.
+func TestRunHelperKeepsItsCollector(t *testing.T) {
+	self, err := filepath.Abs(os.Args[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	capped := filepath.Join(t.TempDir(), "helper")
+	if err := os.WriteFile(capped, []byte("#!/bin/sh\nulimit -v 4194304 || exit 125\nexec '"+self+"' \"$@\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CAPRUN_TEST_CHURN", "1")
+	t.Setenv("GOMAXPROCS", "1") // four busy goroutines on one: the exec waits its turn, on any machine
+	for i := range 10 {
+		d, out, errw := deps(t, inHolder)
+		d.Self = capped
+		code := Run(context.Background(), Limits{Mem: 64 << 20, MemText: "64M"}, []string{"sh", "-c", "ulimit -v"}, d)
+		if code != 0 || errw.Len() != 0 || strings.TrimSpace(out.String()) != strconv.Itoa(64<<10) {
+			t.Fatalf("run %d: exit %d, out %q, stderr %.300q", i, code, out, errw)
+		}
+	}
+}
+
 // Under RLIMIT_AS an automatic cap is Soft's, and a flag lowered to the
 // automatic value is said with the cap in force, not the one computed.
 func TestRunSoftMemory(t *testing.T) {
