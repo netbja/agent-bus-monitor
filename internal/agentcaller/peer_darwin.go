@@ -4,18 +4,33 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
+	"os"
 	"strings"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/netbja/agent-bus-monitor/dispatch"
 )
 
-// look reads KERN_PROCARGS2: argc, the executable's path, its padding, argv, then
-// the environment, each ended by a NUL. The kernel refuses another account's
-// (EINVAL, or EPERM), and says the same of a process that is gone.
+// look reads whose the process is from the process table, then KERN_PROCARGS2: argc,
+// the executable's path, its padding, argv, then the environment, each ended by a NUL.
+// The kernel may refuse that one (EINVAL, EPERM) for a process of this account too: it
+// is then hidden, and says nothing.
 func look(pid int) (process, error) {
+	ks, err := unix.SysctlKinfoProcSlice("kern.proc.pid", pid)
+	if err != nil {
+		return process{}, err
+	}
+	if len(ks) == 0 {
+		return process{}, fmt.Errorf("pid %d: %w", pid, dispatch.ErrNoProcess)
+	}
+	if int(ks[0].Eproc.Ucred.Uid) != os.Geteuid() {
+		return process{}, errNotOurs
+	}
 	b, err := unix.SysctlRaw("kern.procargs2", pid)
 	if errors.Is(err, unix.EINVAL) || errors.Is(err, unix.EPERM) {
-		return process{}, errNotOurs
+		return process{hidden: true}, nil
 	}
 	if err != nil {
 		return process{}, err

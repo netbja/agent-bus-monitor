@@ -2,4 +2,8 @@
 
 package agentcaller
 
-func look(int) (process, error) { return process{}, errNotOurs }
+import "errors"
+
+func look(int) (process, error) {
+	return process{}, errors.New("this system does not tell what a process is")
+}

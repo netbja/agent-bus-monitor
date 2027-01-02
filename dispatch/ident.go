@@ -104,7 +104,7 @@ func ancestorAmong(candidates []int, self int, ppidOf func(int) (int, error)) (i
 	}
 	found, ok := 0, false
 	pid, err := ppidOf(self)
-	for hops := 0; err == nil && pid > 0 && hops < 256; hops++ {
+	for hops := 0; err == nil && pid > 0 && hops < maxAncestors; hops++ {
 		if want[pid] {
 			found, ok = pid, true
 		}
@@ -130,31 +130,52 @@ func Ancestors(self int) []ProcID {
 	return ancestors(self, procStat)
 }
 
-// Chain is pid and its ancestors, nearest first, each with its start time. Unlike
-// Ancestors it is read until it stays the same: a parent that ends meanwhile would
-// cut it short, and hide who is above.
+// Chain is pid and all its ancestors, nearest first, each with its start time, or an
+// error: unlike Ancestors it never stops early, as who is above would be missed. It is
+// read until two walks agree, since a parent may end meanwhile.
 func Chain(pid int) ([]ProcID, error) { return chain(pid, procStat) }
+
+// maxAncestors bounds a walk.
+const maxAncestors = 256
 
 func chain(pid int, statOf func(int) (statFields, error)) ([]ProcID, error) {
 	var last []ProcID
+	err := errors.New("its ancestors keep changing")
 	for range 10 {
-		f, err := statOf(pid)
-		if err != nil {
-			return nil, err
+		now, werr := walk(pid, statOf)
+		if werr != nil {
+			err, last = werr, nil
+			continue
 		}
-		now := append([]ProcID{{PID: pid, Start: f.start}}, ancestors(pid, statOf)...)
 		if slices.Equal(now, last) {
 			return now, nil
 		}
 		last = now
 	}
-	return nil, fmt.Errorf("pid %d: its ancestors keep changing", pid)
+	return nil, fmt.Errorf("pid %d: %w", pid, err)
+}
+
+// walk is pid and its ancestors up to the one that has no parent.
+func walk(pid int, statOf func(int) (statFields, error)) ([]ProcID, error) {
+	var out []ProcID
+	for pid > 0 {
+		if len(out) == maxAncestors {
+			return nil, fmt.Errorf("it has more than %d ancestors", maxAncestors)
+		}
+		f, err := statOf(pid)
+		if err != nil {
+			return nil, fmt.Errorf("pid %d, above it: %w", pid, err)
+		}
+		out = append(out, ProcID{PID: pid, Start: f.start})
+		pid = f.ppid
+	}
+	return out, nil
 }
 
 func ancestors(self int, statOf func(int) (statFields, error)) []ProcID {
 	var out []ProcID
 	f, err := statOf(self)
-	for hops := 0; err == nil && f.ppid > 0 && hops < 256; hops++ {
+	for hops := 0; err == nil && f.ppid > 0 && hops < maxAncestors; hops++ {
 		pid := f.ppid
 		if f, err = statOf(pid); err != nil {
 			break

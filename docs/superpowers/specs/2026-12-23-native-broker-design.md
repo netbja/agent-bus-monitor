@@ -119,7 +119,8 @@ The mode of the directory keeps other accounts out. The broker also reads the pe
 
 **The person's own records** (r11). A record that `broker.acl` keeps for the person on Redis (`aclPersonOnly`: the proof of a yes to a merge, a
 promotion, a drain, an install, a retro…, the person's stream) is written here by the person's own process alone. The broker looks at the process
-that the kernel names, never at what it says, before an `apply` or a `create` that names such a record, and before any restore, which may hold one.
+that the kernel names, never at what it says, before any request whose writes name such a record (`wire.Request.Writes`: an `apply`, an `ack`'s change,
+a `create`), and before any restore, which may hold one.
 `broker.acl` has no part in it, and `Hello` says `person_only`, so that a yes is given and believed only where this is checked. Refused
 (`internal/agentcaller/peer.go`):
 
@@ -128,9 +129,13 @@ that the kernel names, never at what it says, before an `apply` or a `create` th
 - one with `AGENT_BUS_AGENT`, `AGENTBUS_TERM_ID` or `CLAUDECODE` set, or under one that has it: clearing it for one command changes nothing;
 - one that a project's service runs, such as a mission's tests. The updater passes: it keeps the person's yes from expiring;
 - one in the cgroup of an agent or of a service, which is where a process that its agent left behind (`setsid`, `nohup`) still is under systemd;
-- a program other than `busmon` and `agentbus`: an `sshd` or a `socat` speaks for somebody the broker cannot see. So no yes comes through a
+- a program other than `busmon`, `agentbus` and the script that moves a project: an `sshd` or a `socat` speaks for somebody the broker cannot see. So no yes comes through a
   tunnel (§8);
-- one that cannot be looked at. What is not known is never the person.
+- one whose ancestors cannot all be told, or looked at. What is not known is never the person. Two things are known:
+  - an ancestor of another account, by the uid in its status, such as init, is no agent;
+  - Linux hides the environment and the executable of a process that has a capability the broker has not. A desktop session gives one
+    (`CAP_WAKE_ALARM`, pam_systemd) to all that it starts, the person's busmon included. Such a process is judged on its command line, its cgroup and what
+    is above it. So are `sshd`'s and `screen`'s own, when above who asks. Any other that hides is refused.
 
 **What this does not protect.** An agent runs under the person's account. One that sets out to deceive can write the project's file itself, ask
 `systemd-run` or the person's tmux for a process that nothing ties to it, or wait without a systemd for its parents to end. With `broker.acl` it can read the
