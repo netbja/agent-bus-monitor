@@ -53,6 +53,9 @@ var knownPRs = map[string]bool{
 	// The update of the agents on one line (2027-01-01-drain-line-design.md §6): its
 	// record (tests/acceptance/holderdrain), the row, the window.
 	"dl1": true, "dl2": true, "dl3": true,
+	// The code of a card (2027-01-02-code-of-card-design.md): the steps of a card in
+	// progress, the sign and the page, reading at ease, the merge and the editor.
+	"cc1": true, "cc2": true, "cc3": true, "cc4": true,
 	// busmon's redesign (2026-12-28-busmon-redesign-build-plan.md §4), the Board:
 	// the For you line, the cards' window, the chat beside the page.
 	"uxB1": true, "uxB2": true, "uxB3": true,

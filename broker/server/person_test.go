@@ -89,6 +89,108 @@ func TestThePersonsRecords(t *testing.T) {
 	}
 }
 
+// A damaged project refuses whoever writes the person's records, and a restore of
+// another project; not its own restore, which repairs it. Who asks for that one is
+// still looked at, on the other projects' agents too.
+func TestRestoreRepairsADamagedProject(t *testing.T) {
+	first := config(shortDir(t))
+	stop := start(t, first)
+	a := admins(t, first)
+	for _, p := range []string{"demo", "hurt"} {
+		if err := a.Create(ctx, p, Put("no:1", T("a"), T("b"))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	k := client.Open(wire.Socket(first.Dir), "hurt", "test")
+	var file bytes.Buffer
+	if err := k.SaveTo(ctx, &file); err != nil {
+		t.Fatal(err)
+	}
+	k.Close()
+	stop()
+	whole, err := os.ReadFile(ProjectFile(first.Dir, "hurt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cut := bytes.Clone(whole)
+	for i := 4096; i < len(cut); i++ { // it opens no more, and its header is SQLite's
+		cut[i] = 0xff
+	}
+	newer := bytes.Clone(whole)
+	newer[63] = 99 // user_version: another build's, and not damaged
+	for name, damage := range map[string][]byte{"no header": []byte("no project"), "no page": cut, "empty": {}, "newer": newer, "unreadable": nil} {
+		t.Run(name, func(t *testing.T) {
+			cfg := config(shortDir(t))
+			if err := os.MkdirAll(cfg.Dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range []string{"demo", "hurt"} {
+				b, err := os.ReadFile(ProjectFile(first.Dir, p))
+				if err == nil {
+					err = os.WriteFile(ProjectFile(cfg.Dir, p), b, 0o600)
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			damaged, at := name != "newer" && name != "unreadable", ProjectFile(cfg.Dir, "hurt")
+			err := os.WriteFile(at, damage, 0o600)
+			if name == "unreadable" { // a folder opens, and each read of it fails
+				if err = os.Remove(at); err == nil {
+					err = os.Mkdir(at, 0o700)
+				}
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			refuse, saw := errors.New("it is an agent's"), []string(nil)
+			cfg.Person = &Person{Only: func(k Key) bool { return k == "yes" }, Check: func(ctx context.Context, _ int, _ uint64, each func(func(string, Broker) error) error) error {
+				saw = nil
+				if err := each(func(p string, b Broker) error { saw = append(saw, p); _, err := b.List(ctx, ""); return err }); err != nil {
+					return err
+				}
+				return refuse
+			}}
+			stop := start(t, cfg)
+			defer stop()
+			a := admins(t, cfg)
+			yes := func() error {
+				k := client.Open(wire.Socket(cfg.Dir), "demo", "test")
+				defer k.Close()
+				_, err := k.Apply(ctx, Change{Writes: []Write{Put("yes", T("a"), T("b"))}})
+				return err
+			}
+			restore := func(p string) error { return a.Restore(ctx, p, bytes.NewReader(file.Bytes()), true) }
+			if err := restore("hurt"); !errors.Is(err, ErrDenied) || damaged && (!strings.Contains(err.Error(), refuse.Error()) || !slices.Equal(saw, []string{"demo"})) {
+				t.Errorf("an agent: %v %v", err, saw)
+			}
+			refuse = nil
+			if err := yes(); !errors.Is(err, ErrDenied) || !strings.Contains(err.Error(), "hurt") {
+				t.Errorf("a yes beside it: %v", err)
+			}
+			if !damaged { // it stands in the way of its own restore too, until it is moved away
+				if err := restore("hurt"); !errors.Is(err, ErrDenied) || !strings.Contains(err.Error(), at) {
+					t.Errorf("not damaged: %v", err)
+				}
+				stop()
+				if err := os.Rename(at, at+".aside"); err != nil {
+					t.Fatal(err)
+				}
+				defer start(t, cfg)()
+			}
+			if err := restore("demo"); damaged && (!errors.Is(err, ErrDenied) || !strings.Contains(err.Error(), "hurt")) {
+				t.Errorf("another's restore: %v", err)
+			}
+			if err := restore("hurt"); err != nil {
+				t.Fatal(err)
+			}
+			if err := yes(); err != nil {
+				t.Errorf("a yes once it is repaired: %v", err)
+			}
+		})
+	}
+}
+
 // A process that cannot be told from a later one of its pid is not the person's.
 func TestAnUnknownProcessIsNotThePerson(t *testing.T) {
 	cfg := config(shortDir(t))

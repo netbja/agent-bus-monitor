@@ -84,6 +84,7 @@ func agentbusBuild(ctx context.Context, bin string) (string, error) {
 type drainView struct {
 	run     holderdrain.Progress
 	running bool // a process holds its lock
+	pid     int  // that process, 0 for none
 }
 
 const drainEvery = 500 * time.Millisecond
@@ -93,10 +94,11 @@ func watchDrain(ctx context.Context, st *shared, dir string) {
 	t := time.NewTicker(drainEvery)
 	defer t.Stop()
 	for {
-		v := readDrain(dir)
-		st.mu.Lock()
-		st.drain = v
-		st.mu.Unlock()
+		if v, ok := readDrain(dir); ok { // else what was drawn stays
+			st.mu.Lock()
+			st.drain = v
+			st.mu.Unlock()
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -105,12 +107,30 @@ func watchDrain(ctx context.Context, st *shared, dir string) {
 	}
 }
 
-// readDrain reads the drain in dir: its record, and whether it still runs.
-func readDrain(dir string) drainView {
-	v := drainView{run: holderdrain.ReadProgress(filepath.Join(dir, holderdrain.RecordFile))}
-	pid, err := drainHolder(dir)
-	v.running = err == nil && pid > 0
-	return v
+// readDrain reads the drain in dir: its record, and whether it still runs; ok
+// is false when that cannot be told now.
+func readDrain(dir string) (v drainView, ok bool) {
+	return readDrainBy(func() (int, error) { return drainHolder(dir) },
+		func() holderdrain.Progress {
+			return holderdrain.ReadProgress(filepath.Join(dir, holderdrain.RecordFile))
+		})
+}
+
+// readDrainBy reads the record between two looks at the lock, and counts only
+// when both say the same (drain-line §4.5): a drain that ends or starts during the
+// read is no cut one. A lock that cannot be read, held and not named yet, is not
+// a free one.
+func readDrainBy(look func() (int, error), record func() holderdrain.Progress) (drainView, bool) {
+	before, err := look()
+	if err != nil {
+		return drainView{}, false
+	}
+	run := record()
+	after, err := look()
+	if err != nil || after != before {
+		return drainView{}, false
+	}
+	return drainView{run: run, running: after > 0, pid: after}, true
 }
 
 // drainHolder is the process of the drain that runs in dir, 0 for none.
@@ -134,8 +154,11 @@ func drainFree(dir string) error {
 type drainUI struct {
 	looking bool // the look at the holders is under way
 	own     bool // a drain this busmon started runs
+	// before is the run whose record was there when that drain started: until
+	// another is read, it says nothing of this one.
+	before holderdrain.RunID
 	// ask are the agents its last drain left for the person's yes, until they
-	// answer: the dialog waits for a free screen.
+	// answer: the dialog waits for a free screen, and is open.
 	ask []holderdrain.Line
 }
 
@@ -307,7 +330,7 @@ func (m *Model) dialogFits(d *confirmDialog) bool {
 // startDrain runs the drain, with the flags of the person's yes.
 func (m *Model) startDrain(yes ...string) tea.Cmd {
 	src := m.cfg.drain
-	m.ui.drain.own, m.ui.drain.ask = true, nil
+	m.ui.drain.own, m.ui.drain.ask, m.ui.drain.before = true, nil, m.snap.drain.run.ID()
 	args := m.drainArgs(yes...)
 	return func() tea.Msg {
 		msg := drainStartedMsg{before: stampOf(filepath.Join(src.dir, holderdrain.RecordFile))}
@@ -341,7 +364,7 @@ func (m *Model) gotDrainStarted(msg drainStartedMsg) tea.Cmd {
 }
 
 // gotDrainDone keeps the last question of a drain that left agents for it; any
-// other end is on the drain's rows, a failure names the log too.
+// other end is on the update's row, a failure names the log too.
 func (m *Model) gotDrainDone(msg drainDoneMsg) {
 	m.ui.drain.own = false
 	switch {
@@ -357,13 +380,13 @@ func (m *Model) gotDrainDone(msg drainDoneMsg) {
 // proposeDrainYes opens the last question once nothing else holds the screen,
 // and it can be read whole: a line for each agent, its terminal, and what the
 // yes covers. The yes passes these lines and no other.
+// The agents stay asked about until the answer: the update's row says so.
 func (m *Model) proposeDrainYes() {
 	ask := m.ui.drain.ask
 	if len(ask) == 0 || m.readOnly() || !m.screenFree() {
 		return
 	}
 	if d := m.drainYesDialog(ask); m.dialogFits(d) {
-		m.ui.drain.ask = nil
 		m.openConfirm(d)
 	}
 }
@@ -375,7 +398,6 @@ func (m *Model) drainYesDialog(ask []holderdrain.Line) *confirmDialog {
 	}
 	d.OnYes = func(m *Model) tea.Cmd {
 		if !m.dialogFits(d) {
-			m.ui.drain.ask = ask // asked again once it can be read
 			return m.drainSays("nothing done: "+drainTooSmall, true)
 		}
 		return m.startDrain(holderdrain.YesArgs(ask)...)
@@ -383,81 +405,23 @@ func (m *Model) drainYesDialog(ask []holderdrain.Line) *confirmDialog {
 	return d
 }
 
-// drainShown is how long a drain's last line stays after its end.
-const drainShown = time.Minute
-
-// drainRows are the drain's rows under the alert line: what it does, then a
-// line for each agent while it runs; its last line for a while after.
-func (m Model) drainRows() []Line {
-	v := m.snap.drain
-	head := func(text string, role Role) []Line {
-		return []Line{{{Text: " Drain ", Role: role, Bold: true}, {Text: text, Role: RoleText}}}
-	}
-	if !v.running {
-		since := m.now.Sub(time.UnixMilli(v.run.At))
-		switch {
-		case m.ui.drain.own:
-			return head("starting"+GlyphEllipsis, RoleAccent)
-		case len(m.ui.drain.ask) > 0:
-			return head(textfmt.Count(len(m.ui.drain.ask), "agent")+" left for your yes: asked once the screen is free and large enough", RoleAttention)
-		case v.run.Ended && since >= 0 && since < drainShown:
-			return head(Preview(strings.TrimPrefix(v.run.Summary, "holder drain: ")), RoleMuted)
-		}
-		return nil
-	}
-	var out []Line
-	switch {
-	case v.run.Asking:
-		out = head("the drain waits for your answer in the shell where it runs", RoleAttention)
-	case len(v.run.Agents) == 0:
-		out = head("making sure of the holder and the dispatcher first", RoleAccent)
-	default:
-		out = head("moving the agents to the current build", RoleAccent)
-	}
-	for _, l := range v.run.Agents {
-		role := RoleMuted
-		switch l.State {
-		case holderdrain.StateMoved:
-			role = RoleOK
-		case holderdrain.StateFailed:
-			role = RoleError
-		case holderdrain.StateMoving:
-			role = RoleAccent
-		}
-		out = append(out, Line{{Text: "   " + l.Role + ": ", Role: RoleText}, {Text: Preview(l.Text), Role: role}})
-	}
-	return out
-}
-
-// cutDrainRows is rows in n lines, how many it leaves out on the last one.
-func cutDrainRows(rows []Line, n int) []Line {
-	if len(rows) <= n || n <= 0 {
-		return rows[:min(max(n, 0), len(rows))]
-	}
-	if n == 1 {
-		return rows[:1]
-	}
-	return append(slices.Clone(rows[:n-1]), Line{{Text: fmt.Sprintf("   +%d more", len(rows)-n+1), Role: RoleDim}})
-}
-
-// withDrain is the layout lay gives at h rows less those the drain takes under
-// the header: a quarter of the screen at most, and never so many that the
-// panels lose their tier.
-func withDrain(rows, h int, lay func(h int) shellLayout) shellLayout {
+// withDrain is the layout lay gives with the update's row under the alert more
+// urgent than it, a row less for the panels; never at the cost of their tier.
+func withDrain(row bool, h int, lay func(h int) shellLayout) shellLayout {
 	full := lay(h)
-	for n := min(rows, h/4); n > 0; n-- {
-		l := lay(h - n)
-		if l.Tier != full.Tier {
-			continue
-		}
-		top := l.belowHeader()
-		for _, r := range []*Rect{&l.Tabs, &l.Agents, &l.Lower, &l.Input, &l.Footer, &l.Side} {
-			if r.H > 0 && r.Y >= top {
-				r.Y += n
-			}
-		}
-		l.Drain = Rect{0, top, l.Header.W, n}
-		return l
+	if !row {
+		return full
 	}
-	return full
+	l := lay(h - 1)
+	if l.Tier != full.Tier {
+		return full
+	}
+	top := l.belowHeader()
+	for _, r := range []*Rect{&l.Tabs, &l.Agents, &l.Lower, &l.Input, &l.Footer, &l.Side} {
+		if r.H > 0 && r.Y >= top {
+			r.Y++
+		}
+	}
+	l.Drain = Rect{0, top, l.Header.W, 1}
+	return l
 }

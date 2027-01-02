@@ -190,21 +190,23 @@ func TestNotPerson(t *testing.T) {
 		{p: process{exe: "/usr/bin/node", args: []string{"node", "/usr/lib/node_modules/@openai/codex/bin/codex.js", "exec"}}, above: true, want: "runs under codex"},
 		{p: process{exe: busmon, env: []string{"CLAUDECODE=1"}}, want: "CLAUDECODE"},
 		{p: process{exe: "/usr/bin/less", args: []string{"less", "codex"}}, above: true},
-		// The system hides what has a capability that the broker has not.
-		{p: process{hidden: true, stronger: true, args: []string{"busmon", "-p", "x"}}},
-		{p: process{hidden: true, stronger: true, args: []string{"-zsh"}}, above: true},
-		{p: process{hidden: true, stronger: true, args: []string{"claude"}}, above: true, want: "runs under claude"},
-		{p: process{hidden: true, stronger: true, args: []string{"socat"}}, want: "neither"},
-		{p: process{hidden: true, stronger: true}, want: "neither"},
-		{p: process{hidden: true, stronger: true, args: []string{"busmon"}, cgroup: scope + "agentbus.slice/x.scope"}, want: "agentbus.slice"},
-		// Nothing says why: only what is known to be hidden passes, and never who asks.
+		// Who asks never hides, whatever the reason: its variables are what tells that an agent
+		// whose session it left started it.
+		{p: process{hidden: true, desktop: true, args: []string{"busmon", "-p", "x"}}, want: "close it and open it again"},
 		{p: process{hidden: true, args: []string{"busmon"}}, want: "hides what it is"},
+		{p: process{hidden: true, args: []string{"sshd"}}, want: "hides what it is"},
+		// Above it, what the desktop started is judged on its command line, and one without
+		// any cannot be.
+		{p: process{hidden: true, desktop: true, args: []string{"-zsh"}}, above: true},
+		{p: process{hidden: true, desktop: true, args: []string{"claude"}}, above: true, want: "runs under claude"},
+		{p: process{hidden: true, desktop: true, args: []string{"/b/agentbus", "service", "run", "missions"}}, above: true, want: "missions"},
+		{p: process{hidden: true, desktop: true}, above: true, want: "hides what it is"},
+		// Nothing says why: only what is known to be hidden passes.
 		{p: process{hidden: true, args: []string{"zsh"}}, above: true, want: "hides what it is"},
 		{p: process{hidden: true}, above: true, want: "hides what it is"},
 		{p: process{hidden: true, args: []string{"claude"}}, above: true, want: "runs under claude"},
 		{p: process{hidden: true, args: []string{"sshd: charlie@pts/0"}}, above: true},
 		{p: process{hidden: true, args: []string{"/usr/lib/openssh/sshd-session: charlie@pts/0"}}, above: true},
-		{p: process{hidden: true, args: []string{"sshd"}}, want: "hides what it is"},
 		{p: process{exe: "/tmp/go-build1/b001/exe/redis-to-sqlite"}},
 		{p: process{exe: "/usr/bin/vi", args: []string{"vi", "service", "run", "missions"}}, above: true},
 	} {
@@ -273,6 +275,39 @@ func TestPersonFailsClosed(t *testing.T) {
 		change(&c, &each)
 		if err := c.person(t.Context(), who, each); err == nil {
 			t.Errorf("%s: the person", name)
+		}
+	}
+
+	// What claude started in the person's desktop session, and left to systemd --user with
+	// tmux: nothing above it is claude. What it kept of it refuses, and so does hiding it.
+	tmux := good
+	tmux.chain = func(int) ([]dispatch.ProcID, error) {
+		return []dispatch.ProcID{who, {PID: 4, Start: 4}, {PID: 3, Start: 3}, {PID: 1, Start: 1}}, nil
+	}
+	asks := process{}
+	tmux.look = func(pid int) (process, error) {
+		switch pid {
+		case 1:
+			return process{}, errNotOurs
+		case 3:
+			return process{hidden: true, desktop: true, args: []string{"/usr/lib/systemd/systemd", "--user"}}, nil
+		case 4:
+			return process{hidden: true, desktop: true, args: []string{"tmux", "new", "-d", "busmon"}}, nil
+		}
+		return asks, nil
+	}
+	for _, tt := range []struct {
+		asks process
+		want string
+	}{
+		{process{exe: "/b/busmon", env: []string{"CLAUDECODE=1"}}, "CLAUDECODE"},
+		{process{exe: "/b/busmon", env: []string{"AGENTBUS_TERM_ID=p1"}}, "AGENTBUS_TERM_ID"},
+		{process{hidden: true, desktop: true, args: []string{"busmon"}}, "hides what it is"},
+		{process{exe: "/b/busmon", env: []string{"HOME=/home/c"}}, ""},
+	} {
+		asks = tt.asks
+		if err := tmux.person(t.Context(), who, none); (err == nil) != (tt.want == "") || err != nil && !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%+v: %v", tt.asks, err)
 		}
 	}
 

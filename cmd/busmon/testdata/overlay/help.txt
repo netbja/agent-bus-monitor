@@ -234,11 +234,11 @@ KEYS
   ↑↓                   the message before or after; the header says who wrote it and when
   enter                a long message unfolds or folds (unfolding a report that asks nothing reads it), a report opens its page (it marks it read), a question still open gives its card the keyboard
   y                    copy the message, as it was written
+  Ctrl+V               back to the input, the clipboard pasted there, as any paste
   R                    the reply, prefilled, into the composer when it is empty; a draft is kept
   m                    mark a report read (unfolding one that asks nothing does; so does a key or a click in the chat once its end was shown 2 s, unless it needs something from you)
   esc                  back to the composer, its draft as it was
   Esc Esc              close the chat, the draft kept: two Esc within half a second, the first acting at once (one that closes a list, or clears a selection does not count)
-  c                    close the chat, the draft kept (in the input it is a letter)
   tab                  the chat's next place: the card of what waits for you, or the input; shift-tab the one before
   shift-tab            the chat's place before (tab the next)
   ^C                   quit (everywhere)
@@ -248,6 +248,7 @@ KEYS
   enter                press the selected button: one press alone, on a card that has been there half a second. Merge is your yes to that PR at the head shown, a guardrail change asks for a typed word. Details opens the PR in your browser and shows its link, which the button then copies. Later sends nothing and shows the next thing
   esc                  back to the input, the card kept; esc there folds it (a letter goes back too, and is typed)
   Esc Esc              close the chat, the draft kept: two Esc within half a second, the first acting at once (one that closes a list, or clears a selection does not count)
+  Ctrl+V               back to the input, the clipboard pasted there, as any paste
   tab                  the input; shift-tab the messages; nothing sent
   shift-tab            the messages (tab the input)
   ^C                   quit (everywhere)

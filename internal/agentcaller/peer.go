@@ -27,9 +27,9 @@ type process struct {
 	env    []string
 	cgroup string // "" where there is none
 	// hidden: the system gives neither exe nor env, though the process is this
-	// account's. stronger says why: it has a capability that the broker has not, as
-	// what a desktop session starts does (pam_systemd gives it CAP_WAKE_ALARM).
-	hidden, stronger bool
+	// account's. desktop: because this account's desktop session started it, which the
+	// kernel vouches for (fromDesktop).
+	hidden, desktop bool
 }
 
 // errNotOurs: the process is another account's, for sure.
@@ -46,9 +46,10 @@ var errNotOurs = errors.New("the process is another account's")
 // person's yes; one left alone by the agent that started it, by its cgroup; and a
 // program that is not ours, which may speak for anybody, as sshd does for a tunnel.
 //
-// What is not known refuses: an ancestry with a hole, or a process of this account that
-// hides what it is. One that hides it for a reason the system gives is judged on its
-// command line, its cgroup and who is above it.
+// What is not known refuses: an ancestry with a hole, a process that asks and hides what
+// it is (ours do not: internal/openproc), or one above it that does. Above it, one that
+// the person's desktop session started, or that serves ssh, is judged on its command
+// line: what it hides, its variables, the one that asks has inherited and shows.
 //
 // A program of the same account that sets out to deceive is not stopped: it could
 // write the file itself.
@@ -159,18 +160,17 @@ func (p process) notPerson(asks bool) string {
 	if kind := p.service(); kind != "" && kind != service.Updater {
 		return "runs under the service " + kind
 	}
-	if p.hidden && !p.stronger && (asks || !p.hides()) {
-		return fmt.Sprintf("is or runs under %q, which hides what it is", p.started())
-	}
 	if !asks {
+		if p.hidden && !p.hides() && (!p.desktop || p.started() == "") {
+			return fmt.Sprintf("runs under %q, which hides what it is", p.started())
+		}
 		return ""
 	}
-	exe := p.exe
 	if p.hidden {
-		exe = p.started()
+		return fmt.Sprintf("is %q, which hides what it is: if it is busmon, close it and open it again", p.started())
 	}
-	if !Ours(exe) {
-		return fmt.Sprintf("is %s, neither busmon nor agentbus", exe)
+	if !Ours(p.exe) {
+		return fmt.Sprintf("is %s, neither busmon nor agentbus", p.exe)
 	}
 	for el := range strings.SplitSeq(strings.Trim(p.cgroup, "/"), "/") {
 		unit := strings.HasPrefix(el, "agentbus-") && (strings.HasSuffix(el, ".scope") || strings.HasSuffix(el, ".service"))

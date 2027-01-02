@@ -33,6 +33,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/internal/busarchive"
 	"github.com/netbja/agent-bus-monitor/internal/caprun"
 	"github.com/netbja/agent-bus-monitor/internal/dispatchsvc"
+	_ "github.com/netbja/agent-bus-monitor/internal/openproc" // the broker must see whose process this is
 	"github.com/netbja/agent-bus-monitor/lifecycle"
 	"github.com/netbja/agent-bus-monitor/modelcheck"
 	"github.com/netbja/agent-bus-monitor/models"

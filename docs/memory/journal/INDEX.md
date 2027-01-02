@@ -1,5 +1,6 @@
 # Historical checkpoints
 
+- [2027-01-02: retro merge-box-spec, a landed test adapted for a later step keeps its exact keys, writes and waits while that step is off](../retros/2027-01-02-merge-box-spec.md)
 - [2027-01-01: retro drain-line-spec, a text that promises what a command prints is wrong where it prints nothing](../retros/2027-01-01-drain-line-spec.md)
 - [2027-01-01: retro chat-simple-acc, a check that repairs the state it checks lets a wrong build pass](../retros/2027-01-01-chat-simple-acc.md)
 - [2026-12-31: retro redesign-tests-a3, a margin in an acceptance test hides the wrong builds inside it](../retros/2026-12-31-redesign-tests-a3.md)

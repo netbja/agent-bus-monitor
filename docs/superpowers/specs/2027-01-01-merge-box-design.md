@@ -2,7 +2,7 @@
 
 Status: for review. Task `merge-box-spec`. Base read: `b1b14c42a` (dev), and `coder/chat-simple-4` at `a8d83d314`, which landed since as #1484 with the same `cmd/busmon`; this branch is on `99c332637`.
 The brief and its mock-up, by Timon, approved by the person (1798808799114-0): `BRIEF.md`, `merge.js`, `captures/` in
-`/home/sysnet/.timon/workspace/home/busmon-maquette/merge/`. The mock-up is the look; this text is the rule where they differ (§9).
+Timon's workspace under `busmon-maquette/merge/`. The mock-up is the look; this text is the rule where they differ (§9).
 It changes what `m` opens (`merge_keys.go`, `merge_y.go`). What a yes is, who checks it and what master does with it do not change.
 
 ## 1. The short version

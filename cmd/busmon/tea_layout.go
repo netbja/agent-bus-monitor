@@ -49,7 +49,8 @@ type shellLayout struct {
 	// Banner is the row under the header for a stopped project reached by a
 	// switch (project-switch-ux item 1); zero otherwise.
 	Banner Rect
-	// Drain is a holder drain's rows under it, while there are any (drain.go).
+	// Drain is the row of the agents' update under it, when an alert more urgent
+	// has the Banner (drain_row.go); zero otherwise.
 	Drain Rect
 }
 
