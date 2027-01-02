@@ -81,12 +81,15 @@ What `take part` may write, from what the CLI really sends **[measured]**. Anyth
 
 | Record | Allowed when |
 |---|---|
-| `cmd`, `status`, `report`, `notify` (append) | the author (`from` or `agent`) is this agent; no `human`, no `typed`. `needs` only to an agent that has declared itself here, never to the person: that is an ask |
+| `cmd`, `status`, `report`, `notify` (append) | the author (`from` or `agent`) is this agent; no `human`, no `typed`. `needs` only to an agent that has declared itself here, never to the person, nor to nobody: that is an ask |
 | `agents`, `handoff` | its own field |
 | its reader in `cmd`, `receiver:<it>` | its own |
-| `board` | a new request from it, with no priority, whose id is that of the message sent in the same change; or one addressed to it, whose author, target, priority and merge stay as they were |
-| `asks` | its own ask; an answer is refused, unless it is carried to the same question (header, words, labels) of the ask that replaces it, and so is an ask to install a program |
+| `board` | a new request from it, with no priority, whose id is that of the message sent in the same change; or one addressed to it, of which it changes only what accepting, reviewing, blocking and finishing change |
+| `asks` | its own ask; an answer is refused, unless it is carried from its open ask to the same question (title and context included) of the ask that replaces it. No question to install, to promote or to check a plan's task |
 | `ideas` | a new idea of its own; no decision on one |
+
+For every record: a field is written in the one form `broker.Join` gives, and any other is refused, since the broker would write the same field
+under a form that a rule does not know. A value is of the kind its reader expects, and a field that is not listed is refused.
 
 - **Never, whatever the right:** a record of `bus.PersonOnly`, a verdict or a gate, `plan`, `mergequeue`, `missionops`, a service's record; `save`, `restore`,
   `export`, `create`, `delete`, and a hello for no project.

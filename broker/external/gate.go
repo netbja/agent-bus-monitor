@@ -103,8 +103,13 @@ func (g *gate) change(c broker.Change) (broker.Change, error) {
 		return c, err
 	}
 	c.Guards = slices.Clone(c.Guards)
-	for i, w := range c.Writes {
-		guards, err := g.write(c, i, w)
+	for _, w := range c.Writes {
+		if !sound(w) {
+			return c, g.no("a write of %s in a form agentbus never uses", w.Key)
+		}
+	}
+	for _, w := range c.Writes {
+		guards, err := g.write(c, w)
 		if err != nil {
 			return c, err
 		}
@@ -113,7 +118,34 @@ func (g *gate) change(c broker.Change) (broker.Change, error) {
 	return c, nil
 }
 
-func (g *gate) write(c broker.Change, i int, w broker.Write) ([]broker.Guard, error) {
+// sound is whether w is written in the one form that broker.Join gives. A field has others,
+// with an empty part, say, which the broker writes all the same: one rule below would know it
+// and the next would not. A part holds nothing that its kind does not use.
+func sound(w broker.Write) bool {
+	texts := []broker.Text{w.Field, w.Value}
+	for _, p := range w.Entry {
+		texts = append(texts, p.Value)
+	}
+	for _, t := range texts {
+		for _, p := range t {
+			only := broker.Part{Kind: p.Kind}
+			switch p.Kind {
+			case broker.PartText:
+				only.Text = p.Text
+			case broker.PartNow:
+				only.Add = p.Add
+			case broker.PartRef:
+				only.Ref = p.Ref
+			}
+			if p != only {
+				return false
+			}
+		}
+	}
+	return slices.Equal(w.Field, broker.Join(w.Field))
+}
+
+func (g *gate) write(c broker.Change, w broker.Write) ([]broker.Guard, error) {
 	self := g.a.Name
 	field, named := plain(w.Field)
 	switch w.Key {
@@ -142,12 +174,7 @@ func (g *gate) write(c broker.Change, i int, w broker.Write) ([]broker.Guard, er
 			return nil, g.no("its state: %v", err)
 		}
 		// A process named here would be taken for the agent: the person's own shell, say.
-		for name := range o {
-			if !slices.Contains([]string{"state", "message", "ts", "auto", "decl_ts", "session", "client", "provider", "model", "client_fp", "claude_config_dir", "tier"}, name) {
-				return nil, g.no("it cannot declare %q", name)
-			}
-		}
-		return nil, nil
+		return nil, g.holds("its state", o, ownState)
 	case "handoff":
 		if w.Kind == broker.WriteRemove && field == self {
 			return nil, nil
@@ -169,7 +196,7 @@ func (g *gate) write(c broker.Change, i int, w broker.Write) ([]broker.Guard, er
 		}
 		return g.request(c, field, w)
 	case "asks":
-		return g.ask(c, i, w)
+		return g.ask(c, w)
 	case "ideas":
 		return nil, g.idea(c, w)
 	}
@@ -194,7 +221,9 @@ func (g *gate) entry(w broker.Write, author, self string, names ...string) error
 		v, ok := plain(p.Value)
 		said[p.Name] = v
 		switch {
-		case p.Name == author && (!ok || v != self):
+		case !ok && p.Name != "ref" && p.Name != "expires_at":
+			return g.no("an entry of %s whose %q is known only later", w.Key, p.Name)
+		case p.Name == author && v != self:
 			return g.no("it writes in its own name only, not as %q", v)
 		case p.Name == "type" && !slices.Contains([]string{"directive", "reply", "blocked", "ask"}, v):
 			return g.no("a message of type %q", v)
@@ -204,21 +233,22 @@ func (g *gate) entry(w broker.Write, author, self string, names ...string) error
 			return g.no("a task named %q", v)
 		}
 	}
-	if seen["needs"] {
-		return g.fromAgents(said["to"] + "," + said["target"])
-	}
 	if !seen[author] {
 		return g.no("an entry of %s that does not say who wrote it", w.Key)
+	}
+	if seen["needs"] {
+		return g.fromAgents(said["to"] + "," + said["target"])
 	}
 	return nil
 }
 
 // fromAgents refuses a need put to anyone but an agent that has declared itself here. The
-// person is none: what an external agent wants of them is an ask.
+// person is none, and a report to nobody is for them: what an external agent wants of them
+// is an ask.
 func (g *gate) fromAgents(names string) error {
 	to := strings.FieldsFunc(names, func(r rune) bool { return r == ',' })
 	if len(to) == 0 {
-		return nil
+		return g.no("what it needs of the person, it asks with agentbus ask")
 	}
 	got, err := g.b.Get(g.ctx, broker.Fields("agents", to...))
 	if err != nil {
@@ -235,9 +265,113 @@ func (g *gate) fromAgents(names string) error {
 // taskName is bus.ValidName's rule.
 var taskName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 
-// kept are the fields of a request that say who asked what, or that others set.
-var kept = []string{"id", "thread", "from", "target", "created_at", "expires_at", "provenance", "reason", "retro_of", "paths", "prefixes",
-	"priority", "priority_by", "priority_at", "merged", "merged_steps", "closed_on_merge", "delivered", "reopened", "parallel", "abandoned_steps"}
+// kind is what a field of a record may hold. bus reads each record into a struct: a value
+// of another kind would make the record unreadable, and stop what reads them all.
+type kind int
+
+const (
+	text  kind = iota
+	whole      // a number an int64 holds
+	yesNo
+	texts
+	entryID
+	steps // OpenStep
+)
+
+var (
+	wholeRE = regexp.MustCompile(`^(0|[1-9][0-9]{0,17})$`)
+	idRE    = regexp.MustCompile(`^[0-9]{1,18}-[0-9]{1,18}$`)
+)
+
+func (k kind) holds(v any) bool {
+	s, isText := v.(string)
+	all := func(one func(any) bool) bool {
+		l, is := v.([]any)
+		return is && !slices.ContainsFunc(l, func(v any) bool { return !one(v) })
+	}
+	switch k {
+	case text:
+		return isText
+	case whole:
+		n, is := v.(json.Number)
+		return is && wholeRE.MatchString(n.String())
+	case yesNo:
+		_, is := v.(bool)
+		return is
+	case texts:
+		return all(text.holds)
+	case entryID:
+		return isText && idRE.MatchString(s)
+	case steps:
+		return all(func(v any) bool {
+			o, _ := v.(map[string]any)
+			for name, v := range o {
+				if name != "branch" && name != "commit" || !text.holds(v) {
+					return false
+				}
+			}
+			return o["branch"] != nil
+		})
+	}
+	return false
+}
+
+// holds refuses o when it has a field that may does not name, or that holds another kind.
+func (g *gate) holds(what string, o map[string]any, may map[string]kind) error {
+	for name, v := range o {
+		k, there := may[name]
+		if !there {
+			return g.no("%s with %q", what, name)
+		}
+		if !k.holds(v) {
+			return g.no("%s whose %q cannot be read", what, name)
+		}
+	}
+	return nil
+}
+
+// What an external agent writes in each record, and nothing else.
+var (
+	ownState = map[string]kind{"state": text, "message": text, "ts": whole, "auto": text, "decl_ts": whole, "session": text, "client": text,
+		"provider": text, "model": text, "client_fp": text, "claude_config_dir": text, "tier": text}
+	newEntry   = map[string]kind{"owner": text, "state": text, "updated": whole}
+	newRequest = map[string]kind{"id": text, "thread": text, "from": text, "target": text, "created_at": whole, "expires_at": whole, "delivery": text,
+		"provenance": text, "reason": text, "paths": texts, "prefixes": texts}
+	movedEntry   = map[string]kind{"state": text, "updated": whole}
+	movedRequest = map[string]kind{"accepted_at": whole, "blocked_reason": text, "response_id": entryID, "responded_at": whole, "commit": text,
+		"branch": text, "work_branch": text, "review_note": text, "review_base": text, "review_more": yesNo, "review_n": whole, "open_steps": steps,
+		"closed_unaccepted": text, "reported_at": whole, "report_id": entryID}
+	newAsk      = map[string]kind{"from": text, "title": text, "task": text}
+	newQuestion = map[string]kind{"id": text, "header": text, "question": text, "context": text}
+	newOption   = map[string]kind{"label": text, "description": text, "recommended": yesNo}
+	withdrawal  = map[string]kind{"withdrawn": yesNo, "by": text, "text": text, "at": whole}
+	newIdea     = map[string]kind{"title": text, "text": text, "by": text, "at": whole, "source": text}
+)
+
+// without is o less the field name.
+func without(o map[string]any, name string) map[string]any {
+	o = maps.Clone(o)
+	delete(o, name)
+	return o
+}
+
+// changed is the fields of next that are not as in old; gone, the name of one that next has
+// lost though may does not name it.
+func changed(old, next map[string]any, may map[string]kind) (diff map[string]any, gone string) {
+	diff = map[string]any{}
+	for name, v := range next {
+		if was, there := old[name]; !there || !reflect.DeepEqual(was, v) {
+			diff[name] = v
+		}
+	}
+	for name := range old {
+		_, there := next[name]
+		if _, free := may[name]; !there && !free {
+			gone = name
+		}
+	}
+	return diff, gone
+}
 
 // request checks an entry of the board: a new request of this agent, or one from it or to
 // it, which stays what it was.
@@ -256,11 +390,8 @@ func (g *gate) request(c broker.Change, task string, w broker.Write) ([]broker.G
 	}
 	was, there := got.Found[0].Fields[task]
 	guard := []broker.Guard{broker.FieldWas("board", task, got.Found[0].Fields)}
-	if p, ok := req["accepted_by"].(map[string]any); ok && !(p["pid"] == nil || p["pid"] == json.Number("0")) {
-		return nil, g.no("it cannot name a process of this machine")
-	}
 	if !there {
-		return guard, g.newRequest(c, task, w, next, req)
+		return guard, g.sent(c, task, w, next, req)
 	}
 	old, err := object(broker.T(was), nil)
 	if err != nil {
@@ -270,50 +401,48 @@ func (g *gate) request(c broker.Change, task string, w broker.Write) ([]broker.G
 	if oldReq == nil || oldReq["target"] != g.a.Name {
 		return nil, g.no("%s is not a request to it", task)
 	}
-	if !reflect.DeepEqual(old["owner"], next["owner"]) {
-		return nil, g.no("it cannot give %s to another", task)
+	// A process named here would be taken for the agent: the one there stays, or goes.
+	by, had := oldReq["accepted_by"]
+	if now, there := req["accepted_by"]; there && !(had && reflect.DeepEqual(by, now)) {
+		return nil, g.no("it cannot name a process of this machine")
 	}
-	for _, name := range kept {
-		if !reflect.DeepEqual(oldReq[name], req[name]) {
-			return nil, g.no("it cannot change %q of %s", name, task)
+	for _, part := range []struct {
+		old, next map[string]any
+		may       map[string]kind
+	}{{without(old, "request"), without(next, "request"), movedEntry}, {without(oldReq, "accepted_by"), without(req, "accepted_by"), movedRequest}} {
+		diff, gone := changed(part.old, part.next, part.may)
+		if gone != "" {
+			return nil, g.no("it cannot remove %q of %s", gone, task)
+		}
+		if err := g.holds("a change of "+task, diff, part.may); err != nil {
+			return nil, err
+		}
+	}
+	if was, now := old["state"], next["state"]; was != now {
+		if was == "done" || was == "superseded" {
+			return nil, g.no("%s is over", task)
+		}
+		if s, _ := now.(string); !slices.Contains([]string{"accepted", "blocked", "review", "done"}, s) {
+			return nil, g.no("a request made %q", now)
 		}
 	}
 	return guard, nil
 }
 
-// newFields are those of a request that is only sent.
-var newFields = []string{"id", "thread", "from", "target", "created_at", "expires_at", "delivery", "provenance", "reason", "paths", "prefixes"}
-
-// newRequest checks a request that this change makes: its message goes with it, and its id
+// sent checks a request that this change makes: its message goes with it, and its id
 // is that message's. One whose message is not there would stop every read of the board.
-func (g *gate) newRequest(c broker.Change, task string, w broker.Write, next, req map[string]any) error {
+func (g *gate) sent(c broker.Change, task string, w broker.Write, next, req map[string]any) error {
 	if !taskName.MatchString(task) {
 		return g.no("a task named %q", task)
 	}
 	if req["from"] != g.a.Name {
 		return g.no("it sends a request in its own name only")
 	}
-	for name := range next {
-		if !slices.Contains([]string{"owner", "state", "updated", "request"}, name) {
-			return g.no("a new request with %q", name)
-		}
+	if err := g.holds("a new request", without(next, "request"), newEntry); err != nil {
+		return err
 	}
-	for name, v := range req {
-		if !slices.Contains(newFields, name) {
-			return g.no("a new request with %q", name)
-		}
-		ok := false
-		switch v := v.(type) {
-		case string:
-			ok = !slices.Contains([]string{"created_at", "expires_at", "paths", "prefixes"}, name)
-		case json.Number:
-			ok = name == "created_at" || name == "expires_at"
-		case []any:
-			ok = (name == "paths" || name == "prefixes") && !slices.ContainsFunc(v, func(p any) bool { _, is := p.(string); return !is })
-		}
-		if !ok {
-			return g.no("a new request whose %q cannot be read", name)
-		}
+	if err := g.holds("a new request", req, newRequest); err != nil {
+		return err
 	}
 	if next["state"] != "requested" || next["owner"] != req["target"] || req["delivery"] != "queued" {
 		return g.no("a new request is for its target to accept")
@@ -354,7 +483,7 @@ func refersTo(v broker.Text, writes []broker.Write, i int) bool {
 
 // ask checks a field of the asks: of an ask of this agent, never with an answer the person
 // did not give.
-func (g *gate) ask(c broker.Change, i int, w broker.Write) ([]broker.Guard, error) {
+func (g *gate) ask(c broker.Change, w broker.Write) ([]broker.Guard, error) {
 	if g.asks == nil {
 		got, err := g.b.Get(g.ctx, broker.All("asks"))
 		if err != nil {
@@ -370,38 +499,44 @@ func (g *gate) ask(c broker.Change, i int, w broker.Write) ([]broker.Guard, erro
 	switch {
 	case w.Kind == broker.WriteRemove && field == slot:
 		return guard, nil
-	case w.Kind == broker.WriteRemove: // one that is over, which agentbus clears as it goes
+	case w.Kind == broker.WriteRemove && named: // one that is over, which agentbus clears as it goes
 		if at, err := strconv.ParseInt(rows[id+"|e"], 10, 64); err == nil && at < g.asksAt.UnixMilli() {
 			return guard, nil
 		}
 		return nil, g.no("it cannot remove an ask that is not over")
 	case w.Kind != broker.WritePut:
 	case named && field == slot:
-		return guard, nil
+		// The answers of the ask in this slot are those a new one may carry: it is never an old one.
+		_, err := g.asked(c, w.Value)
+		return guard, err
 	case named && authorOf(rows[id]) == g.a.Name:
 		v, ok := plain(w.Value)
 		q, answer := strings.CutPrefix(part, "a|")
 		switch {
 		case part == "s" && ok && (v == "replaced" || v == "withdrawn" || v == "answered" && g.answered(rows, id)):
 			return guard, nil
-		case part == "e" || part == "r" || part == "c":
+		case part == "e" && keptFor7Days(w.Value):
 			return guard, nil
-		case answer && rows[field] == "":
+		case part == "r" && rows[id+"|s"] == "open" && rows[field] == "":
+			_, err := g.asked(c, w.Value)
+			return guard, err
+		case part == "c" && ok && g.sameIn(c, rows, id, v):
+			return guard, nil
+		case part == "c":
+			return nil, g.no("an answer to one question would go to another: give the questions of the new ask new ids")
+		case answer && rows[field] == "" && rows[id+"|s"] == "open":
 			o, err := object(w.Value, c.Writes)
-			if err == nil && o["withdrawn"] == true && o["by"] == g.a.Name && o["choice"] == nil {
+			if err == nil && o["withdrawn"] == true && o["by"] == g.a.Name && g.holds("", o, withdrawal) == nil {
 				return guard, nil
 			}
 			return nil, g.no("only the person answers %s", q)
 		}
-	case !named && len(w.Field) <= 2 && w.Field[0].Kind == broker.PartRef: // a new ask, under the id of its message
-		if m := c.Writes[w.Field[0].Ref]; m.Key != "cmd" || m.Kind != broker.WriteAppend {
-			return nil, g.no("an ask without its message")
+	case !named && w.Field[0].Kind == broker.PartRef: // a new ask, under the id of its message
+		part, ok := plain(w.Field[1:])
+		if !ok {
+			break
 		}
-		part := ""
-		if len(w.Field) == 2 {
-			part = w.Field[1].Text
-		}
-		asked, err := g.asked(c, w.Field[0].Ref)
+		asked, err := g.asked(c, w.Field[:1])
 		if err != nil {
 			return nil, err
 		}
@@ -419,43 +554,108 @@ func (g *gate) ask(c broker.Change, i int, w broker.Write) ([]broker.Guard, erro
 				return guard, nil
 			}
 			return nil, g.no("its ask waits for the person")
-		case part == "|e":
+		case part == "|e" && keptFor7Days(w.Value):
 			return guard, nil
-		case answer: // carried from the ask it replaces
+		case answer: // carried from the open ask it replaces
 			was := rows[slot]
-			if had, is := rows[was+"|a|"+q]; ok && is && had == v && authorOf(rows[was]) == g.a.Name {
-				if old, err := object(broker.T(rows[was]), nil); err == nil {
-					if same := questions(old)[q]; same != "" && same == asked[q] {
-						return guard, nil
-					}
+			if had, is := rows[was+"|a|"+q]; ok && is && had == v && rows[was+"|s"] == "open" && authorOf(rows[was]) == g.a.Name {
+				if same := questionsOf(rows[was])[q]; same != "" && same == asked[q] {
+					return guard, nil
 				}
 			}
-			return nil, g.no("only the person answers %s", q)
+			return nil, g.no("only the person answers %s: an answer stays with its question, title and context included", q)
 		}
 	}
 	return nil, g.no("it asks its own questions, nothing else in the asks")
 }
 
-// asked is the new ask that this change puts under the id of write ref: each of its
-// questions, in the words the person reads (questions).
-func (g *gate) asked(c broker.Change, ref int) (map[string]string, error) {
+// keptFor7Days is bus's askRetention: when an ask that is over goes.
+func keptFor7Days(v broker.Text) bool { return slices.Equal(v, broker.Later(7*24*time.Hour)) }
+
+// sameIn is whether each question of the list ids is the same in ask id and in the new one
+// that this change puts in its place: the person's answer to the first goes to the second.
+func (g *gate) sameIn(c broker.Change, rows map[string]string, id, ids string) bool {
+	i := slices.IndexFunc(c.Writes, func(w broker.Write) bool {
+		f, named := plain(w.Field)
+		return w.Key == "asks" && w.Kind == broker.WritePut && named && f == id+"|r"
+	})
+	if i < 0 {
+		return false
+	}
+	next, err := g.asked(c, c.Writes[i].Value)
+	if err != nil {
+		return false
+	}
+	old := questionsOf(rows[id])
+	for _, q := range strings.FieldsFunc(ids, func(r rune) bool { return r == ',' }) {
+		if old[q] == "" || old[q] != next[q] {
+			return false
+		}
+	}
+	return true
+}
+
+// proven starts the ids of the questions whose answer agentbus acts on by itself: an
+// installation, a promotion, a check of the plan.
+var proven = []string{"codeintel-", "promote-", "check-"}
+
+// asked is the new ask that this change puts under id, the reference to its message: each
+// of its questions, as questionsOf gives them.
+func (g *gate) asked(c broker.Change, id broker.Text) (map[string]string, error) {
+	if len(id) != 1 || id[0].Kind != broker.PartRef {
+		return nil, g.no("an ask that this change does not make")
+	}
+	m, said := c.Writes[id[0].Ref], map[string]string{}
+	for _, p := range m.Entry {
+		said[p.Name], _ = plain(p.Value)
+	}
+	if m.Key != "cmd" || m.Kind != broker.WriteAppend || said["type"] != "ask" || said["target"] != "people" {
+		return nil, g.no("an ask without its message")
+	}
 	var def map[string]any
 	for _, w := range c.Writes {
-		if w.Key != "asks" || w.Kind != broker.WritePut || len(w.Field) != 1 || w.Field[0].Kind != broker.PartRef || w.Field[0].Ref != ref {
+		if w.Key != "asks" || w.Kind != broker.WritePut || !slices.Equal(w.Field, id) {
 			continue
 		}
-		o, err := object(w.Value, c.Writes)
+		raw, ok := plain(w.Value)
+		o, err := object(broker.T(raw), nil)
 		switch {
 		case def != nil:
 			return nil, g.no("an ask put twice")
-		case err != nil || o["from"] != g.a.Name:
+		case !ok || err != nil || o["from"] != g.a.Name:
 			return nil, g.no("it asks in its own name only")
 		}
 		def = o
 	}
 	qs, _ := def["questions"].([]any)
-	if slices.ContainsFunc(qs, func(q any) bool { m, _ := q.(map[string]any); return m["install"] != nil }) {
-		return nil, g.no("it cannot ask to install a program")
+	if err := g.holds("an ask", without(def, "questions"), newAsk); err != nil {
+		return nil, err
+	}
+	for _, q := range qs {
+		q, _ := q.(map[string]any)
+		if q["install"] != nil {
+			return nil, g.no("it cannot ask to install a program")
+		}
+		if err := g.holds("a question", without(q, "options"), newQuestion); err != nil {
+			return nil, err
+		}
+		id, _ := q["id"].(string)
+		if !taskName.MatchString(id) || slices.ContainsFunc(proven, func(p string) bool { return strings.HasPrefix(id, p) }) {
+			return nil, g.no("a question named %q", id)
+		}
+		options, _ := q["options"].([]any)
+		for _, o := range options {
+			o, _ := o.(map[string]any)
+			if err := g.holds("an option", o, newOption); err != nil {
+				return nil, err
+			}
+			if o["label"] == nil {
+				return nil, g.no("an option without a label")
+			}
+		}
+		if q["header"] == nil || q["question"] == nil || len(options) == 0 {
+			return nil, g.no("a question that does not say what it asks")
+		}
 	}
 	asked := questions(def)
 	if len(qs) == 0 || len(asked) != len(qs) {
@@ -464,27 +664,28 @@ func (g *gate) asked(c broker.Change, ref int) (map[string]string, error) {
 	return asked, nil
 }
 
-// questions are those of an ask, by id: what bus.SameQuestion compares, the header, the
-// question and the labels, as one text. One that cannot be read is not there.
+// questions are those of an ask, by id, each with all that the person reads with it. bus
+// carries an answer when the header, the question and the labels are the same
+// (bus.SameQuestion); "May I?" under another title or context is another question.
 func questions(def map[string]any) map[string]string {
 	out := map[string]string{}
 	qs, _ := def["questions"].([]any)
 	for _, q := range qs {
 		m, _ := q.(map[string]any)
-		id, _ := m["id"].(string)
-		options, _ := m["options"].([]any)
-		words := []any{m["header"], m["question"]}
-		for _, o := range options {
-			m, _ := o.(map[string]any)
-			words = append(words, m["label"])
+		if id, _ := m["id"].(string); id != "" {
+			words, _ := json.Marshal([]any{def["title"], m})
+			out[id] = string(words)
 		}
-		if id == "" || slices.ContainsFunc(words, func(w any) bool { _, is := w.(string); return !is }) {
-			continue
-		}
-		text, _ := json.Marshal(words)
-		out[id] = string(text)
 	}
 	return out
+}
+
+func questionsOf(raw string) map[string]string {
+	def, err := object(broker.T(raw), nil)
+	if err != nil {
+		return nil
+	}
+	return questions(def)
 }
 
 func sameIDs(list string, asked map[string]string) bool {
@@ -534,21 +735,40 @@ func (g *gate) idea(c broker.Change, w broker.Write) error {
 	case w.Kind == broker.WriteAdd && field == "seq" && w.N == 1:
 		return nil
 	case (w.Kind == broker.WriteRemove || w.Kind == broker.WritePut) && named && strings.HasPrefix(field, "req|"):
-		return nil // the mark of an add, so that a second try makes no second idea
-	case w.Kind == broker.WritePut && !named && (len(w.Field) == 2 || len(w.Field) == 3 && w.Field[2].Text == "|s") &&
-		w.Field[0].Text == "i" && w.Field[1].Kind == broker.PartRef && c.Writes[w.Field[1].Ref].Key == "ideas":
-		if len(w.Field) == 3 {
-			if v, ok := plain(w.Value); ok && v == "to discuss" {
-				return nil
-			}
-			return g.no("only the person decides on an idea")
+		// The mark of an add, so that a second try makes no second idea: a new one for the idea
+		// added here, or one whose day has passed.
+		if w.Kind == broker.WritePut && !(len(w.Value) == 4 && g.added(c, w.Value[:2]) && slices.Equal(w.Value[2:], broker.Join(broker.T("|"), broker.Now()))) {
+			break
 		}
-		if o, err := object(w.Value, c.Writes); err == nil && o["by"] == g.a.Name {
+		got, err := g.b.Get(g.ctx, broker.Fields("ideas", field))
+		if err != nil {
+			return err
+		}
+		mark, there := got.Found[0].Fields[field]
+		_, ms, _ := strings.Cut(mark, "|")
+		if at, err := strconv.ParseInt(ms, 10, 64); there && err == nil && at >= got.Time.Add(-24*time.Hour).UnixMilli() {
+			return g.no("the mark of another's idea")
+		}
+		return nil
+	case w.Kind == broker.WritePut && len(w.Field) == 2 && g.added(c, w.Field):
+		o, err := object(w.Value, c.Writes)
+		if err != nil || o["by"] != g.a.Name {
+			return g.no("it adds an idea in its own name only")
+		}
+		return g.holds("an idea", o, newIdea)
+	case w.Kind == broker.WritePut && len(w.Field) == 3 && g.added(c, w.Field[:2]) && w.Field[2] == broker.Part{Text: "|s"}:
+		if v, ok := plain(w.Value); ok && v == "to discuss" {
 			return nil
 		}
-		return g.no("it adds an idea in its own name only")
+		return g.no("only the person decides on an idea")
 	}
 	return g.no("it adds ideas, and changes none")
+}
+
+// added is whether id is that of an idea whose number this change takes.
+func (g *gate) added(c broker.Change, id broker.Text) bool {
+	return len(id) == 2 && id[0] == broker.Part{Text: "i"} && id[1].Kind == broker.PartRef &&
+		c.Writes[id[1].Ref].Key == "ideas" && c.Writes[id[1].Ref].Kind == broker.WriteAdd
 }
 
 // plain is t's text, false when a part of it is known only at the write.

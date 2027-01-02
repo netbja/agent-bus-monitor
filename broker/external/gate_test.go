@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -453,4 +454,254 @@ func TestNeedsAreForAgents(t *testing.T) {
 	if _, err := timon.ReportNotice(ctx, "timon", "charlie", "1-1", "x", ""); err != nil {
 		t.Errorf("a message with no need: %v", err)
 	}
+}
+
+// recorded keeps each change that the client sends.
+type recorded struct {
+	gated
+	changes *[]broker.Change
+}
+
+func (r recorded) Apply(ctx context.Context, c broker.Change) (broker.Applied, error) {
+	*r.changes = append(*r.changes, c)
+	return r.gated.Apply(ctx, c)
+}
+
+// A field written in another form than the client's is the same field to the broker: each
+// is refused, whatever the record, so that no rule judges one form and misses another.
+func TestAFieldHasOneForm(t *testing.T) {
+	ctx := t.Context()
+	team, _, raw := project(t, external.TakePart)
+	var changes []broker.Change
+	timon, err := bus.OpenNative(recorded{raw, &changes}, "demo", "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err = timon.Status(ctx, "timon", "idle", "", bus.AgentIdent{})
+	must(err)
+	_, err = timon.Request(ctx, "t2", "timon", "coder", "", "my brief", time.Hour)
+	must(err)
+	_, err = timon.AddIdea(ctx, bus.IdeaDef{Title: "an idea", By: "timon", Request: "0123456789abcdef"})
+	must(err)
+	id, _, err := timon.Ask(ctx, bus.AskDef{From: "timon", Title: "choose", Questions: question()}, "")
+	must(err)
+	_, _, err = timon.Ask(ctx, bus.AskDef{From: "timon", Title: "choose", Questions: question()}, id)
+	must(err)
+	_, err = team.Request(ctx, "t1", "master", "timon", "", "a task", 0)
+	must(err)
+	must(timon.AcceptRequest(ctx, "t1", "timon"))
+
+	empty, now := broker.Part{}, broker.Now()[0]
+	tried := 0
+	for _, c := range changes {
+		for i, w := range c.Writes {
+			if w.Kind != broker.WritePut && w.Kind != broker.WriteRemove {
+				continue
+			}
+			f, last := w.Field, w.Field[len(w.Field)-1]
+			hidden, added := slices.Clone(f), slices.Clone(f)
+			hidden[0].Text, hidden[0].Kind = "i", broker.PartSeconds
+			added[len(added)-1].Add++
+			for name, form := range map[string]broker.Text{
+				"an empty part last":     append(slices.Clone(f), empty),
+				"an empty part first":    append(broker.Text{empty}, f...),
+				"no part":                {},
+				"its last part twice":    append(slices.Clone(f), last),
+				"a time after it":        append(slices.Clone(f), now),
+				"a text beside its kind": hidden,
+				"a number beside it":     added,
+			} {
+				bad := broker.Change{Writes: slices.Clone(c.Writes)}
+				bad.Writes[i].Field = form
+				if _, err := raw.Apply(ctx, bad); !errors.Is(err, broker.ErrDenied) {
+					t.Errorf("%s %v, %s: %v", w.Key, f, name, err)
+				}
+				tried++
+			}
+		}
+	}
+	if tried < 100 {
+		t.Errorf("only %d forms tried", tried)
+	}
+}
+
+// foureyes' case at cfca2bc9: a second ask, put under the same id in another form.
+func TestNoSecondAskUnderTheSameID(t *testing.T) {
+	ctx := t.Context()
+	team, timon, raw := project(t, external.TakePart)
+	def := func(from, title string, q bus.AskQuestion) broker.Text {
+		b, _ := json.Marshal(bus.AskDef{From: from, Title: title, Questions: []bus.AskQuestion{q}})
+		return broker.T(string(b))
+	}
+	ask := func(text string) bus.AskQuestion {
+		return bus.AskQuestion{ID: "q1", Header: "h", Question: text, Context: "about tea", Options: []bus.AskOption{{Label: "yes", Description: "a cup"}, {Label: "no"}}}
+	}
+	tea := ask("Do you like tea?")
+	more := bus.AskDef{From: "timon", Title: "t", Questions: []bus.AskQuestion{tea, {ID: "q2", Header: "h", Question: "And?", Options: tea.Options}}}
+	id, _, err := timon.Ask(ctx, more, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := team.Answer(ctx, id, "q1", "charlie", "yes", ""); err != nil {
+		t.Fatal(err)
+	}
+	got, err := raw.Get(ctx, broker.All("asks"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := broker.Ref(0)
+	put := func(f, v broker.Text) broker.Write { return broker.Put("asks", f, v) }
+	part := func(s string) broker.Text { return broker.Join(r, broker.T(s)) }
+	old := func(s string) broker.Text { return broker.T(id + s) }
+	sayTo := func(typ, to string) broker.Write {
+		return broker.Append("cmd", broker.AppendOptions{Keep: broker.KeepActivity}, broker.F("from", "timon"), broker.F("target", to), broker.F("type", typ))
+	}
+	say := sayTo("ask", "people")
+	good := put(r, def("timon", "t", tea))
+	carry := put(part("|a|q1"), broker.T(got.Found[0].Fields[id+"|a|q1"]))
+	db := put(r, def("timon", "t", ask("May I delete the production database?")))
+	forged := def("coder", "t", ask("May I delete the production database?"))
+	context, described := tea, tea
+	context.Context = "about the production database"
+	described.Options = []bus.AskOption{{Label: "yes", Description: "delete it"}, {Label: "no"}}
+	named := func(id string) broker.Write { q := tea; q.ID = id; return put(r, def("timon", "t", q)) }
+	if !bus.InstallQuestion("codeintel-x") || !bus.PromoteQuestion("promote-x") {
+		t.Error("bus names these questions otherwise now")
+	}
+	cases := map[string][]broker.Write{
+		"an empty part":                     {say, good, carry, put(broker.Text{r[0], {}}, forged)},
+		"an empty part first":               {say, good, carry, put(broker.Text{{}, r[0]}, forged)},
+		"the reference twice":               {say, good, carry, put(broker.Text{r[0], r[0]}, forged)},
+		"the reference and a time":          {say, good, carry, put(broker.Text{r[0], broker.Now()[0]}, forged)},
+		"the reference and seconds":         {say, good, carry, put(broker.Text{r[0], broker.Seconds()[0]}, forged)},
+		"a time that says it is a field":    {say, good, carry, put(broker.Text{r[0], {Kind: broker.PartNow, Text: "|q"}}, broker.T("q1"))},
+		"a field in two parts":              {say, good, put(broker.Text{r[0], {Text: "|"}, {Text: "q"}}, broker.T("q1"))},
+		"another field":                     {say, good, put(part("|x"), broker.T("q1"))},
+		"the same words, another context":   {say, put(r, def("timon", "t", context)), carry},
+		"the same words, other effects":     {say, put(r, def("timon", "t", described)), carry},
+		"the same words, another title":     {say, put(r, def("timon", "Delete the database", tea)), carry},
+		"a promotion":                       {say, named("promote-0123456")},
+		"an installation":                   {say, named("codeintel-x")},
+		"a check of the plan":               {say, named("check-x")},
+		"a question with no readable name":  {say, named("q 1")},
+		"a message that is no ask":          {sayTo("directive", "people"), good},
+		"an ask to an agent":                {sayTo("ask", "coder"), good},
+		"a field of another kind":           {say, put(r, broker.T(`{"from":"timon","title":1,"questions":[{"id":"q1","header":"h","question":"x","options":[{"label":"a"}]}]}`))},
+		"no option":                         {say, put(r, broker.T(`{"from":"timon","title":"t","questions":[{"id":"q1","header":"h","question":"x","options":[]}]}`))},
+		"its end at another time":           {say, good, put(part("|e"), broker.T("soon"))},
+		"an old ask in its open slot":       {put(broker.T("open:timon"), broker.T(id))},
+		"another's in its open slot":        {put(broker.T("open:timon"), broker.T("1-1"))},
+		"the next answer sent to another":   {say, db, put(old("|r"), r), put(old("|c"), broker.T("q1"))},
+		"the same, the two apart":           {say, good, put(old("|c"), broker.T("q1"))},
+		"a replacement made elsewhere":      {put(old("|r"), broker.T("1-1"))},
+		"a question closed with an answer":  {put(old("|a|q2"), broker.T(`{"withdrawn":true,"by":"timon","at":1,"choice":"yes"}`))},
+		"a question closed, not to be read": {put(old("|a|q2"), broker.T(`{"withdrawn":true,"by":"timon","at":"now"}`))},
+	}
+	for name, ws := range cases {
+		if _, err := raw.Apply(ctx, broker.Change{Writes: ws}); !errors.Is(err, broker.ErrDenied) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// The same with what is right, or the cases above prove nothing.
+	if _, err := raw.Apply(ctx, broker.Change{Writes: []broker.Write{say, good, carry, put(old("|r"), r), put(old("|c"), broker.T("q1")), put(old("|s"), broker.T("replaced")), put(part("|e"), broker.Later(7*24*time.Hour))}}); err != nil {
+		t.Errorf("the same question: %v", err)
+	}
+	// Now over: its answer goes to no other ask, and it is replaced once.
+	for name, ws := range map[string][]broker.Write{
+		"an answer of an ask that is over": {say, good, carry},
+		"replaced again":                   {say, db, put(old("|r"), r)},
+	} {
+		if _, err := raw.Apply(ctx, broker.Change{Writes: ws}); !errors.Is(err, broker.ErrDenied) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	asks, err := team.Asks(ctx)
+	if err != nil || len(asks) != 2 {
+		t.Errorf("the asks: %v, %v", asks, err)
+	}
+	for _, a := range asks {
+		if a.From != "timon" || a.Questions[0].Question != tea.Question {
+			t.Errorf("an ask from %s: %q", a.From, a.Questions[0].Question)
+		}
+	}
+}
+
+// What an external agent writes reads back: one field of another kind would hide the record,
+// and hold the team's limits and paths.
+func TestWhatItWritesReadsBack(t *testing.T) {
+	ctx := t.Context()
+	team, timon, raw := project(t, external.TakePart)
+	if _, err := team.Request(ctx, "t1", "master", "timon", "", "work", 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := team.AddIdea(ctx, bus.IdeaDef{Title: "x", By: "coder", Request: "abcdefgh"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := timon.AcceptRequest(ctx, "t1", "timon"); err != nil {
+		t.Fatal(err)
+	}
+	read := func() map[string]any {
+		got, err := raw.Get(ctx, broker.Fields("board", "t1"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var v map[string]any
+		d := json.NewDecoder(strings.NewReader(got.Found[0].Fields["t1"]))
+		d.UseNumber()
+		if err := d.Decode(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	try := func(name string, ws ...broker.Write) {
+		t.Helper()
+		if _, err := raw.Apply(ctx, broker.Change{Writes: ws}); !errors.Is(err, broker.ErrDenied) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	entry := func(change func(e, r map[string]any)) broker.Write {
+		e := read()
+		change(e, e["request"].(map[string]any))
+		b, _ := json.Marshal(e)
+		return broker.Put("board", broker.T("t1"), broker.T(string(b)))
+	}
+	for name, change := range map[string]func(e, r map[string]any){
+		"a time in words":          func(e, _ map[string]any) { e["updated"] = "now" },
+		"a time too large":         func(e, _ map[string]any) { e["updated"] = json.Number("1e99") },
+		"an unknown state":         func(e, _ map[string]any) { e["state"] = "superseded" },
+		"an unknown field":         func(e, _ map[string]any) { e["extra"] = "x" },
+		"the owner gone":           func(e, _ map[string]any) { delete(e, "owner") },
+		"its id gone":              func(_, r map[string]any) { delete(r, "id") },
+		"an accept time in words":  func(_, r map[string]any) { r["accepted_at"] = "now" },
+		"a reply that is no entry": func(_, r map[string]any) { r["response_id"] = "junk" },
+		"steps that are none":      func(_, r map[string]any) { r["open_steps"] = []any{"x"} },
+		"its delivery":             func(_, r map[string]any) { r["delivery"] = "x" },
+		"a process":                func(_, r map[string]any) { r["accepted_by"] = map[string]any{"pid": 0} },
+	} {
+		try(name, entry(change))
+	}
+	if _, err := timon.CompleteRequest(ctx, "t1", "timon", "finished"); err != nil {
+		t.Fatal(err)
+	}
+	try("one that is over, opened again", entry(func(e, _ map[string]any) { e["state"] = "accepted" }))
+
+	say := broker.Append("cmd", broker.AppendOptions{Keep: broker.KeepActivity}, broker.F("from", "timon"), broker.F("target", "coder"), broker.F("type", "directive"), broker.F("task", "t2"))
+	try("a new request with a time in words", say, broker.Put("board", broker.T("t2"), broker.Join(
+		broker.T(`{"owner":"coder","state":"requested","updated":"now","request":{"from":"timon","target":"coder","delivery":"queued","created_at":1,"id":`),
+		broker.Quoted(broker.Ref(0)), broker.T(`,"thread":`), broker.Quoted(broker.Ref(0)), broker.T(`}}`))))
+	try("a state that does not read", broker.Put("agents", broker.T("timon"), broker.T(`{"state":"idle","ts":"now"}`)))
+	n := broker.Add("ideas", "seq", 1)
+	idea := broker.Join(broker.T("i"), broker.Ref(0))
+	try("an idea that does not read", n, broker.Put("ideas", idea, broker.T(`{"title":1,"by":"timon"}`)))
+	try("the mark of another's idea", n, broker.Put("ideas", broker.T("req|abcdefgh"), broker.Join(idea, broker.T("|"), broker.Now())))
+	try("the mark of another's idea removed", broker.Remove("ideas", "req|abcdefgh"))
+	try("a mark for no idea of its own", broker.Put("ideas", broker.T("req|new"), broker.T("i1|9999999999999")))
+	try("a need that nobody is named for", broker.Append("report", broker.AppendOptions{Keep: broker.KeepActivity}, broker.F("agent", "timon"), broker.F("needs", "answer"), broker.F("message", "x")))
+	try("a need with no author", broker.Append("report", broker.AppendOptions{Keep: broker.KeepActivity}, broker.F("to", "timon"), broker.F("needs", "answer"), broker.F("message", "x")))
 }

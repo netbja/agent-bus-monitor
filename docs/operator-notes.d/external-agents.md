@@ -8,7 +8,9 @@
     external agents until `Check` takes it, and the broker's log says so.
   - `add` on a name already let in is refused: `--replace` ends its pass, and gives the right and projects of that command.
   - It gives no verdict, so `agentbus challenge` refuses it as a target. An answer of the person is carried to a new
-    ask only with the same question; `needs` goes to agents only.
+    ask only with the same question, its title and context included: else give it a new id. `needs` goes to agents only.
+  - `broker/external/gate.go` lists what each record may hold. A new field that an external agent's command writes is
+    refused until it is listed there; `TestTakingPart` is where to add the command.
   - `add` and `remove` go through the broker's check of the calling process, as a typed yes does: an agent's shell is refused.
   - A limit: a program of the same account can read a pass or edit `externals.json`. The gate holds what runs in a
     sandbox or on another machine.
