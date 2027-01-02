@@ -13,6 +13,7 @@ memory. Check the note's scope, status, verification date and evidence before us
 
 ## Decisions
 
+- [Service modes: simple, secure; not built (active)](decisions/2027-01-02-service-modes.md)
 - [Dispatcher relaunches a parked agent on work (active)](decisions/2026-12-25-wake-on-demand.md)
 - [Review depth by paths: risky needs 2 with foureyes, else 1 (active)](decisions/2026-12-18-review-depth-by-paths.md)
 - [PRs to dev, master promotes with consent (active)](decisions/2026-11-16-dev-branch-flow.md)
@@ -22,7 +23,6 @@ memory. Check the note's scope, status, verification date and evidence before us
 - [Dispatcher relaunch and login services (active)](decisions/2026-11-09-self-repair-pane-writer.md)
 - [Only master and docs deliver and push, on 4-eyes of that head (active)](decisions/2026-11-02-forge-delivery.md)
 - [agent-bus is developed as an agent-bus project, on its installed release (active)](decisions/2026-10-20-dogfood-team.md)
-- [agent-bus as a herdr plugin (superseded by the herdr exit)](decisions/2026-10-19-herdr-plugin.md)
 - [One dispatcher per host, conductor stays per project; decided, not built (active)](decisions/2026-10-26-host-dispatcher.md)
 - [After a hand-off the dispatcher may type /clear; reload is sentinel's job (active)](decisions/2026-10-28-agent-lifecycle.md)
 - [For you shows only gates that concern the person; a verdict closes the reviewer's gate (active)](decisions/2026-10-27-foryou-gates.md)

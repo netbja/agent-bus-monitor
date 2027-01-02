@@ -1,6 +1,6 @@
 # Three modes: classic, simple, secure
 
-- Status: r4, waits for the person's approval. Nothing is built, and nothing is built before §9's three conditions.
+- Status: **r4, approved by the person on 2027-01-02**, its three questions answered yes (§11). Nothing is built, and nothing is built before §9's three conditions.
 - **Agreed by the person on 2027-01-02:** three modes, classic (default), simple and secure, secure proposed first on a server; the same rights for every person at first, each named in the audit; the order of systems (§5);
   S0 at once.
 - r4 answers the person's review, points A to G: **§12 is the grid**, one line for each point: covered, to fix now, later, or advised against. New: §6's door in place of `sudo`, §13 trust, §14 secrets, §15 failures, §16 change of mode, §17 Health.
@@ -73,7 +73,8 @@ Not taken:
   an agent's client, or when `sshd` itself asks (a tunnel). It reads that from the command line, which another account can read **[probe]** but which a program can
   rewrite. So this part is best effort, and the rule to give people is: *in a service mode, agents run in the team, or with a pass.* busmon and agentbus also check their own variables, as today.
 - **Inside the team nothing changes**: one agent can still speak as another to the same degree as today. Reviews keep their current value.
-- Each record of a person's act gains `by`, the login name that the broker read from the uid. Additive. With one person it changes nothing; with several the audit tells who.
+- Each record that is a person's alone gains **`person`**, the login that the broker took from the uid. It stands beside the value, the map or the entry in what the broker answers, never inside what the client wrote, whose own `by` stays what it is: a word of the client's.
+  Additive. With one person it changes nothing; with several the audit tells who.
 - **The list of people is a file of root's**, `/etc/agentbus/people`: one line each, uid and login, written by `server people add`. r3 took the members of a group. That would have failed in a company: a static Go binary reads `/etc/group` only,
   not LDAP or SSSD, and a group taken from the process itself stays true until its owner signs out. The groups only open the sockets; the file says who is a person. It is read again when it changes, and taking somebody out counts at their
   next request, connection open or not. `server check` names a uid that no longer has the login written beside it.
@@ -96,9 +97,9 @@ The paths are the same in simple and secure. In simple, the *account* `agentbus`
 | | Linux | Owner, mode |
 |---|---|---|
 | binaries | `/usr/local/bin/agentbus`, `busmon` | root 0755: an agent cannot replace what the broker runs |
-| settings of the installation | `/etc/agentbus/config.toml` | root 0644, no secret in it. It names the mode, the socket, and the uids of the keeper and of the team |
+| settings of the installation | `/etc/agentbus/config.toml` | root 0644, no secret in it. A `[server]` table: `mode`, `socket`, `keeper_uid`, `team_uid`. Its presence is what makes an installation |
 | who is a person | `/etc/agentbus/people` | root 0644 |
-| projects, `externals.json` | `/var/lib/agentbus/` | `agentbus` 0700 |
+| projects (`broker/<p>.db`), `externals.json` | `/var/lib/agentbus/` | `agentbus` 0700 |
 | the bus's socket | `/run/agentbus/broker.sock` | directory `agentbus:agentbus` 0750, socket 0660. Apart from the data: today both share one directory |
 | the team's door | `/run/agentbus-team/door.sock` | directory `agentbus-team:agentbus-people` 2750, socket 0660 |
 | the team's home: clients' sign-ins, settings, clones, worktrees, logs | `/var/lib/agentbus-team/` | `agentbus-team` 0700, but for what §6 opens. Its copies of settings and history are there too |
@@ -254,9 +255,9 @@ Every command refuses inside an agent. In busmon: §17. No setting turns the mod
 
 | Step | What | Done when |
 |---|---|---|
-| S0 | the two lists: **done**. Left: the acceptance tests, once r4 is agreed, since they name what it proposes | the person has approved r4 |
+| S0 | the two lists, and S1's acceptance tests (below): **done** | the person has approved r4: done |
 | S1a | the repairs that serve classic too: waiting for the broker costs no try (§15) | a team started 10 min before its broker works, in classic |
-| S1b | the broker serves another account: §3's rule and `may()`, the two directories, the keeper's uid at the client, `by` | with real accounts in a container, in simple and in secure: a person's yes passes, the team's is refused, a stranger does not connect |
+| S1b | the broker serves another account: §3's rule and `may()`, the two directories, the keeper's uid at the client, `person` | with real accounts in a container, in simple and in secure: a person's yes passes, the team's is refused, a stranger does not connect |
 | S2a | `server install`, `check`, `people`, `remove` on systemd; the keeper's own backups; the door, with start, stop, restart, facts | Debian, Ubuntu, and Fedora with SELinux enforcing run a project after a reboot, nobody signed in |
 | S2b | change of mode, and back (§16) | each of its steps cut by force, and the installation works in one mode or the other |
 | S3a | settings in two, the person's and the team's, in classic where both are one file | classic's suite, unchanged |
@@ -267,23 +268,40 @@ Every command refuses inside an agent. In busmon: §17. No setting turns the mod
 | stop | | |
 | later | macOS, after a trial; roles; one account per project; a yes confirmed by a security key | the person asks |
 
-**Tests that decide** (S1, requests written by hand, not through the CLI)
+### Acceptance tests
+
+S1's are written: `tests/acceptance/servermode`. They need root on Linux, and touch nothing of the machine: each runs in mounts and processes of its own, with seven accounts, and speaks to the broker byte for byte, without the command line's own refusals.
+A step's tests run when `cmd/agentbus/testdata/servermode-landed` names it, `smWait` for S1a or `smBroker` for S1b, or with `AGENTBUS_ACCEPTANCE=smWait,smBroker`. They were tried on a build made for that and thrown away, and on the wrong builds listed in
+[their operator note](../../operator-notes.d/servermode-acceptance.md).
 
 | Case | Wanted |
 |---|---|
 | each `PersonOnly` record, as a person, the team, root, the keeper | taken from the person alone, in an `apply`, an `ack`'s change, a `create` and a restore |
-| the team opens `/var/lib/agentbus/*.db`, `externals.json`, the SSH key | secure: refused by the system. Simple: it can, and `server check` says so |
+| the team opens the project's file | secure: refused by the system. Simple: it can |
+| a person removed from the list, connection open | the next request is refused |
+| a person's yes under `claude`; through `ssh -L`; with `hidepid=2` | refused, each with its reason |
+| people known by LDAP or SSSD only | recognised, with the static binary |
+| a restore, a deletion, by the team | refused, and nothing is lost |
+| somebody in the groups and not in the list; the team or the keeper written in the list by mistake | told that they are not in the list; no yes |
+| a person's record, read by the team | names the person, whatever the client wrote in it |
+| a socket served by another account than the keeper's | agentbus says whose it is, and sends it nothing |
+| a project of the same name in the person's own folder | refused, both places named |
+| classic | one account served, a yes judged by what runs it, modes as today |
+| a service started before its broker, and killed six times (S1a) | it waits, says so, and works once the broker is there |
+
+**Those of S2 to S6 are written at the start of each step**, before its code. They drive screens and commands that do not exist, on real machines that start and restart; written now, they would be guesses nobody can run. What they must show is fixed here:
+
+| Case | Wanted |
+|---|---|
 | the team runs `sudo`, in any form | refused: no rule names it |
 | each act of the door, as a person, the team, a stranger, root; an unknown act; an argument that is a path, an option, a line break | taken from a person alone, and only when well formed |
 | an archive changed by the team, then restored by a person | refused, or taken as root with its approvals marked unchecked |
 | a program named in each file that the team can write (git's configuration, `config.toml`, a link) | never runs under a person's uid |
-| a person removed from the list, connection open | the next request is refused |
-| a person's yes under `claude`; through `ssh -L`; with `hidepid=2` | refused, each with its reason |
 | a yes through the door | refused: no such act |
-| people known by LDAP or SSSD only | recognised, with the static binary |
 | simple, then `--secure`, then `--simple`, with a project at work; a hard link to the project's file left in the team's home; a process of the old account still alive | no message lost, the clients still signed in, each file's owner as §4 says; the link opens nothing; the process is ended first or the change is refused |
 | the rows of §15 | as §15 says |
 | classic, the whole suite | not one difference |
+| `server check` on `externals.json`, the links' SSH key, each secret | in simple it says that the agents can read them |
 
 ## 10. What was tried, 2027-01-02
 
@@ -325,13 +343,13 @@ LDAP or SSSD, OpenRC, runit, macOS, WSL. How OpenRC and runit are recognised is 
 
 Read: Apple developer forums 856568 (role accounts), Microsoft Learn "Use systemd with WSL", `supervise-daemon(8)`.
 
-## 11. For the person to decide
+## 11. Decided by the person
 
-Agreed: see the head of this page. Approving r4 settles everything below but these three, each with what is proposed:
+Nothing is open. With r4 the person answered yes to these three, on 2027-01-02:
 
-1. **After a planned reboot, the team comes back by itself** in the two service modes, except a project put to sleep or stopped. Today a planned reboot waits for a person in classic, and that stays. Proposed: yes, a server has nobody at its screen.
-2. **The forge.** An agent that holds a token able to merge can merge on GitHub without asking anybody (§13). Proposed: `server check` warns, this page says how to close it, and agentbus imposes nothing.
-3. **The person's memory with several people.** It is one for the installation, and the agents read it. Proposed: keep one, and say so to whoever adds a second person.
+1. **After a planned reboot, the team comes back by itself** in the two service modes, except a project put to sleep or stopped. A planned reboot still waits for a person in classic.
+2. **The forge.** An agent that holds a token able to merge can merge on GitHub without asking anybody (§13). `server check` warns, this page says how to close it, and agentbus imposes nothing.
+3. **The person's memory with several people.** It stays one for the installation, and the agents read it. `server people add` says so when it adds a second person.
 
 ## 12. The review, point by point
 
@@ -424,7 +442,7 @@ Read in the broker's code and design at `43ded4dd`; "tried" is this page's §10.
 
 | What happens | What is there already | What changes |
 |---|---|---|
-| **the team starts, no broker yet** | each service tries 5 times, about a minute in all, then **gives up for good** (tried) | **S1a**: waiting for the broker costs no try, as waiting for the repository already. It waits with a growing pause, says so in Health, and starts when the broker answers |
+| **the team starts, no broker yet** | each service tries 5 times, about a minute in all, then **gives up for good** (tried) | **S1a**: waiting for the broker costs no try, as waiting for the repository already. It waits with a pause that grows to 30 s at most, writes *waiting for the broker*, says so in Health, and starts when the broker answers |
 | the broker restarts | it finishes what it holds and says `closing`. A client looks for it for 5 s; reads are sent again. The dispatcher tries again after 1 to 30 s. The team does not stop (tried) | nothing |
 | the answer to a write is lost | never sent again blindly: `ErrUnknown`, and the caller looks before it retries | nothing |
 | a message taken and not acknowledged | delivered again, `attempt` 2. At least once; the reader recognises the id | nothing |
