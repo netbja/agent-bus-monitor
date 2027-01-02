@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/netbja/agent-bus-monitor/bus"
-	"github.com/netbja/agent-bus-monitor/config"
 	"github.com/netbja/agent-bus-monitor/dispatch"
 	"github.com/netbja/agent-bus-monitor/internal/dispatchsvc"
 )
@@ -40,7 +39,7 @@ var dispatchBaseConfig = func() dispatch.Config {
 // connects as the default user, so any agent could fill a reviewer's
 // outbox and the relay would stamp it with the reviewer's name.
 func reviewerRelay(getenv func(string) string) dispatch.RelayConfig {
-	if config.Machine(getenv).String("broker.acl") != "on" {
+	if !bus.ACLOn(getenv) {
 		return dispatch.RelayConfig{}
 	}
 	roles, _ := bus.Reviewers(getenv, launcherObservers(), launcherDeliverers())

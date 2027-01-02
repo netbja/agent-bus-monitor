@@ -212,7 +212,10 @@ func TestDeleteANativeProjectFromThePage(t *testing.T) {
 	if err := r.HSet(ctx, p+":board", "t1", "{}").Err(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { r.Del(ctx, p+":board") })
+	if err := r.Set(ctx, p+":project-id", strings.Repeat("a", 32), 0).Err(); err != nil { // a move keeps it
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { r.Del(ctx, p+":board", p+":project-id") })
 	paths := bustest.NativeHome(t, p, broker.Set("dispatch", broker.T("tok"), 0), broker.Put("board", broker.T("t1"), broker.T("{}")),
 		broker.Set("project-id", broker.T(strings.Repeat("a", 32)), 0))
 	c, err := bus.Connect("")

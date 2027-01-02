@@ -361,6 +361,9 @@ func projectEnv(project string, getenv func(string) string) (map[string]string, 
 // a password nor a URL.
 func connectionFacts(getenv func(string) string) []string {
 	var out []string
+	if bus.RedisOff(getenv) {
+		return []string{"the native broker of this machine (broker.redis is off)"}
+	}
 	if getenv("REDIS_URL") != "" {
 		out = append(out, "REDIS_URL set (env)")
 	} else {

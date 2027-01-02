@@ -30,6 +30,9 @@ func (b *Bus) RedisInfo(ctx context.Context) (RedisInfo, error) { return b.conn.
 
 // RedisInfo reads the broker's own facts.
 func (c *Conn) RedisInfo(ctx context.Context) (RedisInfo, error) {
+	if c.off {
+		return RedisInfo{}, ErrRedisOff
+	}
 	raw, err := c.r.Info(ctx, "server", "memory").Result()
 	if err != nil {
 		return RedisInfo{}, err

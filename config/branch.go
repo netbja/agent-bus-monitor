@@ -37,6 +37,9 @@ func IsBrokerRuntime(s string) bool { return s == "docker" || s == "podman" }
 // IsBrokerKind: the brokers that broker.new_projects accepts.
 func IsBrokerKind(s string) bool { return s == "native" || s == "redis" }
 
+// IsBrokerRedis is a broker.redis value: on, or off for a machine without Redis.
+func IsBrokerRedis(s string) bool { return s == "on" || s == "off" }
+
 // IsBrokerACL is a broker.acl value: off (the default user, as before) or on
 // (one user per role, broker-hardening step 4b).
 func IsBrokerACL(s string) bool { return s == "off" || s == "on" }

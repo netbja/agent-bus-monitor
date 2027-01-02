@@ -20,6 +20,7 @@ import (
 //
 // And it gives the test an empty data home in place of the account's, whose native
 // broker no test may use (internal/livebroker): its projects are then on Redis.
+// broker.redis is on for it too: a host without Redis still tests on this one.
 func Configure(t testing.TB) {
 	t.Helper()
 	endpoint := os.Getenv("AGENTBUS_TEST_REDIS_URL")
@@ -31,4 +32,5 @@ func Configure(t testing.TB) {
 	if livebroker.Home(os.Getenv) {
 		t.Setenv("XDG_DATA_HOME", t.TempDir())
 	}
+	t.Setenv(config.EnvName("broker.redis"), "on")
 }

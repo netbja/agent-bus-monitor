@@ -26,11 +26,21 @@ type Conn struct {
 	mu      sync.Mutex
 	// native says where this host's native projects are; nil: every project is on Redis.
 	native *nativeHost
+	// off: this host has no Redis (RedisOff), and r reaches nothing.
+	off bool
 }
 
 // OnRedis is a Conn over a client made elsewhere: setup's, which logs in as another
 // user, and the tests'.
 func OnRedis(r *redis.Client) *Conn { return &Conn{r: r} }
+
+// withoutRedis is a Conn to the native broker alone: no password is read and nothing
+// of Redis is dialed.
+func withoutRedis(getenv func(string) string) *Conn {
+	r := redis.NewClient(&redis.Options{Addr: "off", MaxRetries: -1,
+		Dialer: func(context.Context, string, string) (net.Conn, error) { return nil, ErrRedisOff }})
+	return &Conn{r: r, native: nativeHostOf(getenv, ""), off: true}
+}
 
 // Redis is the client itself, for what is about Redis and not about a project (a
 // snapshot of the broker), and for the tests. TestWhoHoldsTheRedisClient has the
@@ -51,6 +61,9 @@ const askIn = 5 * time.Second
 // Down is why Redis does not answer, nil once it has. Connect asks it, but on a host
 // that has native projects: there it is asked for a project of Redis's.
 func (c *Conn) Down() error {
+	if c.off {
+		return ErrRedisOff
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.unasked {
@@ -70,12 +83,20 @@ func (c *Conn) Username() string { return c.r.Options().Username }
 
 // Broker names the broker the connection really reaches: network, address,
 // database, and tls when it is used; never a username or a password.
-func (c *Conn) Broker() string { return brokerName(c.r.Options()) }
+func (c *Conn) Broker() string {
+	if c.off {
+		return "unix " + c.native.socket()
+	}
+	return brokerName(c.r.Options())
+}
 
 // BrokerOf is the name (Conn.Broker) of the broker that Connect would reach from
 // getenv and host (ConnectOptions), without a connection; an error for a URL that
 // is none.
 func BrokerOf(getenv func(string) string, host string) (string, error) {
+	if host == "" && RedisOff(getenv) {
+		return withoutRedis(getenv).Broker(), nil
+	}
 	o, err := ConnectOptions(getenv, host)
 	if err != nil {
 		return "", err

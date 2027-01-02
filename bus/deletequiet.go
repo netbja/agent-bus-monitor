@@ -131,7 +131,10 @@ func ProjectQuiet(ctx context.Context, c *Conn, project string) error {
 }
 
 func (b *Bus) quietOnBoth(ctx context.Context) error {
-	if _, err := b.quiet(ctx); err != nil || !b.native {
+	if _, err := b.quiet(ctx); err != nil || b.OldCopy() == nil {
+		return err
+	}
+	if err := b.hides(ctx); err != nil {
 		return err
 	}
 	_, err := b.OldCopy().quiet(ctx)
@@ -163,6 +166,9 @@ func DeleteProjectIfQuiet(ctx context.Context, c *Conn, project string) (int64, 
 // deleteBothIfQuiet is DeleteProjectIfQuiet on a native project.
 func (b *Bus) deleteBothIfQuiet(ctx context.Context) (int64, []string, error) {
 	if _, err := b.quiet(ctx); err != nil {
+		return 0, nil, err
+	}
+	if err := b.hides(ctx); err != nil {
 		return 0, nil, err
 	}
 	dropped, err := b.dropOldIfQuiet(ctx)

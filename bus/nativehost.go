@@ -141,10 +141,10 @@ func (n *nativeHost) close() {
 }
 
 // OldCopy is what Redis still has of a native project from before it moved, nil for a
-// project that was on Redis when b was opened. Only a deletion looks there: nobody else
+// project that was on Redis when b was opened, and without Redis. Only a deletion looks there: nobody else
 // must read or write it.
 func (b *Bus) OldCopy() *Bus {
-	if !b.native {
+	if !b.native || b.conn.off {
 		return nil
 	}
 	return &Bus{conn: b.conn, r: b.conn.r, project: b.project, k: redisbroker.New(b.conn.r, b.project)}
@@ -153,6 +153,9 @@ func (b *Bus) OldCopy() *Bus {
 // dropOld deletes what Redis still has of project, a native one, whatever uses it. It
 // comes before the file: without it, that would be the project again.
 func (c *Conn) dropOld(ctx context.Context, project string) error {
+	if c.off {
+		return nil
+	}
 	keys, err := redisKeys(ctx, c, project)
 	if err == nil && len(keys) > 0 {
 		err = c.r.Del(ctx, keys...).Err()
@@ -171,6 +174,9 @@ func ofOldCopy(err error) error {
 // dropOldIfQuiet is dropOld for deleteBothIfQuiet: with the check that a lease or a
 // running service refuses, in the same change. dropped is whether there was anything.
 func (b *Bus) dropOldIfQuiet(ctx context.Context) (dropped bool, err error) {
+	if b.conn.off {
+		return false, nil
+	}
 	n, left, err := b.OldCopy().deleteIfQuiet(ctx)
 	var rescan *RescanError
 	switch {

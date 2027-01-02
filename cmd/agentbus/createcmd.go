@@ -45,8 +45,10 @@ func realCreateDeps(stdout, stderr io.Writer) createDeps {
 			if err != nil {
 				return "", "", fmt.Errorf("the broker does not answer: %w; nothing done", err)
 			}
-			if before, err = b.ProjectID(ctx); err != nil {
-				return "", "", fmt.Errorf("the broker cannot say whether %s has an id: %w; nothing done", project, err)
+			if !b.Unmade() { // one that is has no id, and its broker may not run yet
+				if before, err = b.ProjectID(ctx); err != nil {
+					return "", "", fmt.Errorf("the broker cannot say whether %s has an id: %w; nothing done", project, err)
+				}
 			}
 			if b, _, err = toCreate(ctx, c, b, os.Getenv, dry, nativeAnswers); err != nil {
 				return before, "", err

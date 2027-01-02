@@ -7,6 +7,7 @@ package bus
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"sort"
@@ -82,6 +83,9 @@ func ProjectNames(ctx context.Context, c *Conn) ([]string, error) {
 func projectNames(ctx context.Context, c *Conn) (onRedis, native []string, err error) {
 	if native, err = c.native.projects(); err != nil {
 		return nil, nil, err
+	}
+	if c.off {
+		return nil, native, nil
 	}
 	if onRedis, err = scanProjects(ctx, c); err != nil {
 		return nil, nil, err
@@ -207,12 +211,18 @@ func DeleteProject(ctx context.Context, c *Conn, project string) (int64, error) 
 	if b.native {
 		keys, err := b.Keys(ctx)
 		if err == nil {
+			err = b.hides(ctx)
+		}
+		if err == nil {
 			err = c.dropOld(ctx, project)
 		}
 		if err == nil {
 			a := c.native.admin()
 			defer a.Close()
 			err = a.Delete(ctx, project)
+		}
+		if b.create != nil && errors.Is(err, broker.ErrNoProject) { // there was none
+			err = nil
 		}
 		return int64(len(keys)), err
 	}

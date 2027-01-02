@@ -16,6 +16,7 @@
                   │     Small: files at most             5
                   │     Never small (globs added)        none
                   │     One approval of the author's …   off
+                  │     Redis on this machine            ‹ on ›
                   │     Code intelligence                ○ off
                   │     Code intelligence roles          coder, coder2, foureyes, re…
                   │

@@ -13,9 +13,18 @@ import (
 // toCreate is where the person's creation of b's project is done: on the native broker
 // for a name that no broker has (native-broker §9), else on b. It stays on Redis with
 // broker.new_projects on redis, with broker.acl on, whose rules the native broker does
-// not have, and when Redis is another machine's. running makes the native broker answer; dry does without it, and writes
-// nothing.
+// not have, and when Redis is another machine's; with broker.redis off, never. running
+// makes the native broker answer; dry does without it, and writes nothing.
 func toCreate(ctx context.Context, c *bus.Conn, b *bus.Bus, getenv func(string) string, dry bool, running func() error) (nb *bus.Bus, native bool, err error) {
+	if b.Unmade() && dry {
+		return b, true, nil // without Redis, no file is no project
+	}
+	if b.Unmade() {
+		if err := running(); err != nil {
+			return nil, true, fmt.Errorf("a new project is made on the native broker, which does not run: %w; nothing done", err)
+		}
+		return b, true, lifeWould(ctx, b)
+	}
 	if b.Native() {
 		return b, true, nil
 	}

@@ -75,6 +75,10 @@ func run(ctx context.Context, args []string, out, errw io.Writer) int {
 			return 2
 		}
 	}
+	if *host == "" && bus.RedisOff(os.Getenv) {
+		fmt.Fprintln(errw, "broker.redis is off: this reads Redis, set it back to on first")
+		return 1
+	}
 	r, err := bus.ConnectContext(ctx, *host)
 	if err != nil {
 		fmt.Fprintf(errw, "Redis: %v\n", err)

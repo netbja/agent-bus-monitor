@@ -860,6 +860,15 @@ var Keys = append([]*Key{
 			}
 			return nil, envSkip
 		}},
+	// Whether this machine has a Redis (native-broker §9): off, no project is looked for
+	// there, every one is on the native broker, and no container is started.
+	{Name: "broker.redis", Env: "AGENT_BUS_BROKER_REDIS", Kind: String, Default: "on", ReadBy: "agentbus (the services included), busmon, ./setup.sh", MachineOnly: true, Guarded: true, Options: values("on", "off"),
+		env: func(raw string) (any, envResult) {
+			if IsBrokerRedis(raw) {
+				return raw, envUse
+			}
+			return nil, envSkip
+		}},
 	// The broker's users (broker-hardening step 4b): off, every process logs
 	// in as the default user (requirepass), as before; on, each logs in as its
 	// role's ACL user (bus.ACLUserFor) with its own password file. The person

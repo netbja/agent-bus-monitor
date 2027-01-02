@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/netbja/agent-bus-monitor/bus"
-	"github.com/netbja/agent-bus-monitor/config"
 )
 
 // acl check and the reviewer additions (acl-sync §5, §6; PR 1): one check
@@ -55,7 +54,7 @@ func (in *Installer) ACLCheck(ctx context.Context, dial UsersDialer) (CheckResul
 // openCheck is the check's preconditions and its admin connection; live is
 // nil when the answer is already known (off, elsewhere).
 func (in *Installer) openCheck(ctx context.Context, dial UsersDialer) (CheckResult, ACLUsers, string, func(), error) {
-	if config.Machine(in.Getenv).String("broker.acl") != "on" {
+	if !bus.ACLOn(in.Getenv) {
 		return CheckResult{State: CheckOff, Note: "broker ACL off: nothing to sync", Summary: "broker ACL off: nothing to sync"}, nil, "", nil, nil
 	}
 	ow, err := in.BrokerOwner(ctx)
