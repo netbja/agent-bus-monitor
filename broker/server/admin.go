@@ -20,7 +20,6 @@ import (
 // projects themselves.
 type admin struct {
 	s        *Server
-	who      caller
 	received *os.File  // the parts of a file, for a restore
 	told     time.Time // of the last changes
 }
@@ -29,7 +28,7 @@ type admin struct {
 // changes meanwhile is told once.
 const changesEvery = time.Second
 
-func (s *Server) newAdmin(who caller) *admin { return &admin{s: s, who: who} }
+func (s *Server) newAdmin() *admin { return &admin{s: s} }
 
 func (a *admin) end() {
 	if a.received != nil {
@@ -61,9 +60,6 @@ func (a *admin) do(here context.Context, r wire.Request) (out wire.Answer, err e
 			return out, invalid("an empty create")
 		}
 		if err = named(r.Create.Project); err == nil {
-			err = a.s.personal(here, a.who, r.Create.First)
-		}
-		if err == nil {
 			err = a.s.create(r.Create)
 		}
 	case wire.OpDelete:
@@ -80,10 +76,7 @@ func (a *admin) do(here context.Context, r wire.Request) (out wire.Answer, err e
 		if r.Restore == nil || a.received == nil {
 			return out, invalid("a restore with no file before it")
 		}
-		if err = named(r.Restore.Project); err == nil { // it may hold any record
-			err = a.s.person(here, a.who, "a whole project")
-		}
-		if err == nil {
+		if err = named(r.Restore.Project); err == nil {
 			err = a.s.restore(here, r.Restore, a.received)
 		}
 	case wire.OpInspect:
@@ -99,7 +92,7 @@ func (a *admin) do(here context.Context, r wire.Request) (out wire.Answer, err e
 		if r.Externals == nil {
 			return out, invalid("an empty externals")
 		}
-		out.Externals, err = a.s.externals(here, a.who, *r.Externals)
+		out.Externals, err = a.s.externals(*r.Externals)
 	default:
 		err = invalid("%q needs a hello that names a project", r.Op)
 	}

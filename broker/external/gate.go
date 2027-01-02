@@ -51,22 +51,36 @@ func Check(ctx context.Context, b broker.Broker, a Agent, r wire.Request) (wire.
 	default:
 		return r, g.no("%q is not for an external agent", r.Op)
 	}
+	// The broker does what Op names. Anything else in the request would be judged in its place.
+	carried := 0
+	for _, there := range []bool{r.Take != nil, r.Ack != nil, r.Apply != nil} {
+		if there {
+			carried++
+		}
+	}
+	if carried != 1 {
+		return r, g.no("a request that is not one thing")
+	}
 	switch {
-	case r.Take != nil && (r.Take.Journal != "cmd" || r.Take.Reader != a.Name):
-		return r, g.no("it takes only its own messages")
-	case r.Ack != nil && (r.Ack.Journal != "cmd" || r.Ack.Reader != a.Name):
-		return r, g.no("it confirms only its own messages")
-	case r.Ack != nil:
+	case r.Op == wire.OpTake && r.Take != nil:
+		if r.Take.Journal != "cmd" || r.Take.Reader != a.Name {
+			return r, g.no("it takes only its own messages")
+		}
+		return r, nil
+	case r.Op == wire.OpAck && r.Ack != nil:
+		if r.Ack.Journal != "cmd" || r.Ack.Reader != a.Name {
+			return r, g.no("it confirms only its own messages")
+		}
 		ack := *r.Ack
 		c, err := g.change(ack.Change)
 		ack.Change, r.Ack = c, &ack
 		return r, err
-	case r.Apply != nil:
+	case r.Op == wire.OpApply && r.Apply != nil:
 		c, err := g.change(*r.Apply)
 		r.Apply = &c
 		return r, err
 	}
-	return r, nil
+	return r, g.no("%q without what it asks", r.Op)
 }
 
 type gate struct {

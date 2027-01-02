@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/broker/server"
 	"github.com/netbja/agent-bus-monitor/broker/wire"
 	"github.com/netbja/agent-bus-monitor/bus"
+	"github.com/netbja/agent-bus-monitor/internal/agentcaller"
 	"github.com/netbja/agent-bus-monitor/internal/bothbrokers"
 	"github.com/netbja/agent-bus-monitor/internal/testredis"
 	"github.com/netbja/agent-bus-monitor/service"
@@ -57,7 +59,16 @@ func onRedis(t *testing.T, r *redis.Client) bothbrokers.Project {
 func serving(t *testing.T, paths service.Paths) {
 	t.Helper()
 	s, err := server.Listen(server.Config{Dir: paths.BrokerDir(), Build: "test", ValidProject: bus.ValidName,
-		ProcStart: func(int) (uint64, error) { return 1, nil }, Log: t.Logf})
+		ProcStart: func(int) (uint64, error) { return 1, nil }, Log: t.Logf,
+		// The real broker's rule looks at who runs the program too, and an agent may run
+		// this test: here the program alone is judged, by the same function.
+		Person: &server.Person{Only: bus.PersonOnly, Check: func(_ context.Context, pid int, _ uint64, _ func(func(string, broker.Broker) error) error) error {
+			exe, err := os.Executable()
+			if err == nil && (pid != os.Getpid() || !agentcaller.Ours(exe)) {
+				err = fmt.Errorf("%s is not ours", exe)
+			}
+			return err
+		}}})
 	must(t, err)
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan error, 1)

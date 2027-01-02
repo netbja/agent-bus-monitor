@@ -165,6 +165,7 @@ func (s BackgroundState) String() string {
 type Judgement struct {
 	State    BackgroundState
 	running  []string
+	work     []Work        // what running says, by group (Work)
 	procs    int           // the process source's active non-helper descendants
 	oldest   time.Duration // the oldest of them's age (0: none, or no start known)
 	source   string        // the first source that said running
@@ -239,6 +240,53 @@ func (j Judgement) OldestAge() time.Duration { return j.oldest }
 // What lists what runs: `subagent ×2, process 'pytest' 4m`.
 func (j Judgement) What() string { return strings.Join(j.running, ", ") }
 
+// The groups of Work. WorkOthers is a reader's: the names it leaves out.
+const (
+	WorkSubagent = "subagent"
+	WorkTask     = "task"
+	WorkBroker   = "broker"
+	WorkProgram  = "program"
+	WorkOthers   = "others"
+)
+
+// ValidWork: what is a group of Work.
+func ValidWork(what string) bool {
+	return slices.Contains([]string{WorkSubagent, WorkTask, WorkBroker, WorkProgram, WorkOthers}, what)
+}
+
+// Work is N running things of one kind, by name for a broker and a program.
+type Work struct {
+	What string `json:"what"`
+	Name string `json:"name,omitempty"`
+	N    int    `json:"n"`
+}
+
+// Work is what runs, by group: the subagents, the tasks, then the brokers and
+// the programs by name, the most frequent first. What is known to run but not
+// counted (a client's word, its screen, the agent's own declaration) is one
+// task when nothing else says one.
+func (j Judgement) Work() []Work {
+	var out []Work
+	for _, w := range j.work {
+		i := slices.IndexFunc(out, func(o Work) bool { return o.What == w.What && o.Name == w.Name })
+		switch {
+		case i < 0:
+			out = append(out, w)
+		case w.What == WorkBroker || w.What == WorkProgram:
+			out[i].N += w.N
+		}
+	}
+	order := []string{WorkSubagent, WorkTask, WorkBroker, WorkProgram}
+	slices.SortStableFunc(out, func(a, b Work) int {
+		kind := slices.Index(order, a.What) - slices.Index(order, b.What)
+		if a.Name == "" || b.Name == "" {
+			return kind
+		}
+		return cmp.Or(b.N-a.N, cmp.Compare(a.Name, b.Name), kind)
+	})
+	return out
+}
+
 // Blocks: running or unknown, so /clear, relaunch, swap, suspend, pop-retire
 // and drain skip the agent (4.3b); a wake is still allowed.
 func (j Judgement) Blocks() bool { return j.State != BackgroundNone }
@@ -249,13 +297,15 @@ func (j Judgement) Blocks() bool { return j.State != BackgroundNone }
 func (b Background) Judge(f Facts, now time.Time) Judgement {
 	var j Judgement
 	read := map[string]bool{}
-	say := func(src, what string) {
+	say := func(src, what string, w ...Work) {
+		j.work = append(j.work, w...)
 		if len(j.running) == 0 {
 			j.source = src
 		}
 		j.running = append(j.running, what)
 	}
 	var procWhat []string // the process source's, said after the hooks'
+	var procWork []Work   // theirs
 	if p := f.Process; p != nil {
 		read[SourceProcess] = true
 		j.procRead = true
@@ -269,10 +319,11 @@ func (b Background) Judge(f Facts, now time.Time) Judgement {
 			if b.helper(pr.Name, f.ExtraHelpers) && float64(pr.CPUGrowth) <= HelperCPU*float64(p.Window) {
 				continue
 			}
-			what := "process '" + clean(pr.Name, 40) + "'"
+			what, kind := "process '"+clean(pr.Name, 40)+"'", WorkProgram
 			if pr.Listen != "" { // a broker it started: still its work, named (holder-drain-ux)
-				what = clean(pr.Name, 40) + " on " + clean(pr.Listen, 120)
+				what, kind = clean(pr.Name, 40)+" on "+clean(pr.Listen, 120), WorkBroker
 			}
+			procWork = append(procWork, Work{What: kind, Name: cmp.Or(clean(pr.Name, 40), "?"), N: 1})
 			j.procs++
 			if !pr.Start.IsZero() {
 				what += " " + age(now.Sub(pr.Start))
@@ -289,26 +340,26 @@ func (b Background) Judge(f Facts, now time.Time) Judgement {
 	if h := f.Hooks; h != nil {
 		read[SourceHooks] = true
 		if h.Subagents > 0 {
-			say(SourceHooks, fmt.Sprintf("subagent ×%d", h.Subagents))
+			say(SourceHooks, fmt.Sprintf("subagent ×%d", h.Subagents), Work{What: WorkSubagent, N: h.Subagents})
 		}
 		tasks := h.Tasks
 		if f.Process != nil && j.procs == 0 { // the tree read, none under the client: its process tasks are gone (dispatch-bg-tasks)
 			tasks -= min(h.ProcTasks, tasks)
 		}
 		if tasks > 0 {
-			say(SourceHooks, fmt.Sprintf("background task ×%d", tasks))
+			say(SourceHooks, fmt.Sprintf("background task ×%d", tasks), Work{What: WorkTask, N: tasks})
 		}
 		if h.FullyIdle != nil && !*h.FullyIdle {
-			say(SourceHooks, "background tasks")
+			say(SourceHooks, "background tasks", Work{What: WorkTask, N: 1})
 		}
 	}
-	for _, w := range procWhat {
-		say(SourceProcess, w)
+	for i, w := range procWhat {
+		say(SourceProcess, w, procWork[i])
 	}
 	if f.Screen != nil { // parseProfile refuses an authoritative screen with no pattern
 		read[SourceScreen] = true
 		if anyMatch(b.Screen, Strip(*f.Screen)) {
-			say(SourceScreen, "background work on screen")
+			say(SourceScreen, "background work on screen", Work{What: WorkTask, N: 1})
 		}
 	}
 	switch {
@@ -329,7 +380,7 @@ func (b Background) Judge(f Facts, now time.Time) Judgement {
 	}
 	if d := f.Declared; d != nil { // the agent's own words: running while they last (§4b)
 		base := j
-		say(SourceDeclared, "declared: "+clean(*d, 60))
+		say(SourceDeclared, "declared: "+clean(*d, 60), Work{What: WorkTask, N: 1})
 		j.State, j.base = BackgroundRunning, &base
 	}
 	return j

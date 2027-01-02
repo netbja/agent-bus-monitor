@@ -268,18 +268,13 @@ func (s *Server) checked(here context.Context, b broker.Broker, who caller, proj
 	return out, err
 }
 
-// externals makes the change, if any, and says who is let in.
-func (s *Server) externals(here context.Context, who caller, c wire.ExternalsChange) (*wire.Externals, error) {
+// externals makes the change, if any, and says who is let in. Who asks was checked (personal).
+func (s *Server) externals(c wire.ExternalsChange) (*wire.Externals, error) {
 	invalid := func(format string, a ...any) error {
 		return &broker.Error{Kind: broker.ErrInvalid, Text: "broker: " + fmt.Sprintf(format, a...)}
 	}
 	if c.Allow != nil && c.Remove != "" {
 		return nil, invalid("one change at a time")
-	}
-	if c.Allow != nil || c.Remove != "" {
-		if err := s.person(here, who, "the list of external agents"); err != nil {
-			return nil, err
-		}
 	}
 	if a := c.Allow; a != nil {
 		if !s.cfg.ValidProject(a.Name) { // an agent's name follows the same rule

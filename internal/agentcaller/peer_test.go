@@ -137,8 +137,8 @@ func TestOnlyThePersonSaysYes(t *testing.T) {
 		what, prog, set, want string
 		before                func(pid int)
 	}{
-		{"an agent without its variable", busmon, "AGENT_BUS_AGENT=coder", `is an agent's (AGENT_BUS_AGENT="coder")`, nil},
-		{"a terminal's", busmon, "AGENTBUS_TERM_ID=p1", `is an agent's (AGENTBUS_TERM_ID="p1")`, nil},
+		{"an agent without its variable", busmon, "AGENT_BUS_AGENT=coder", `runs under an agent's process (AGENT_BUS_AGENT="coder")`, nil},
+		{"a terminal's", busmon, "AGENTBUS_TERM_ID=p1", `runs under an agent's process (AGENTBUS_TERM_ID="p1")`, nil},
 		{"an agent that nobody here started", busmon, "CLAUDECODE=1", "CLAUDECODE", nil},
 		{"under a holder", busmon, "X=1", "under the holder", func(pid int) { above = pid }},
 		{"a tunnel", relay, "X=1", "neither busmon nor agentbus", nil},
@@ -190,6 +190,22 @@ func TestNotPerson(t *testing.T) {
 		{p: process{exe: "/usr/bin/node", args: []string{"node", "/usr/lib/node_modules/@openai/codex/bin/codex.js", "exec"}}, above: true, want: "runs under codex"},
 		{p: process{exe: busmon, env: []string{"CLAUDECODE=1"}}, want: "CLAUDECODE"},
 		{p: process{exe: "/usr/bin/less", args: []string{"less", "codex"}}, above: true},
+		// The system hides what has a capability that the broker has not.
+		{p: process{hidden: true, stronger: true, args: []string{"busmon", "-p", "x"}}},
+		{p: process{hidden: true, stronger: true, args: []string{"-zsh"}}, above: true},
+		{p: process{hidden: true, stronger: true, args: []string{"claude"}}, above: true, want: "runs under claude"},
+		{p: process{hidden: true, stronger: true, args: []string{"socat"}}, want: "neither"},
+		{p: process{hidden: true, stronger: true}, want: "neither"},
+		{p: process{hidden: true, stronger: true, args: []string{"busmon"}, cgroup: scope + "agentbus.slice/x.scope"}, want: "agentbus.slice"},
+		// Nothing says why: only what is known to be hidden passes, and never who asks.
+		{p: process{hidden: true, args: []string{"busmon"}}, want: "hides what it is"},
+		{p: process{hidden: true, args: []string{"zsh"}}, above: true, want: "hides what it is"},
+		{p: process{hidden: true}, above: true, want: "hides what it is"},
+		{p: process{hidden: true, args: []string{"claude"}}, above: true, want: "runs under claude"},
+		{p: process{hidden: true, args: []string{"sshd: charlie@pts/0"}}, above: true},
+		{p: process{hidden: true, args: []string{"/usr/lib/openssh/sshd-session: charlie@pts/0"}}, above: true},
+		{p: process{hidden: true, args: []string{"sshd"}}, want: "hides what it is"},
+		{p: process{exe: "/tmp/go-build1/b001/exe/redis-to-sqlite"}},
 		{p: process{exe: "/usr/bin/vi", args: []string{"vi", "service", "run", "missions"}}, above: true},
 	} {
 		got := tt.p.notPerson(!tt.above)
@@ -235,6 +251,17 @@ func TestPersonFailsClosed(t *testing.T) {
 				return process{exe: "busmon"}, nil
 			}
 		},
+		"above it, hidden": func(c *check, _ *func(func(string, broker.Broker) error) error) {
+			c.look = func(pid int) (process, error) { return process{exe: "busmon", hidden: pid == 1}, nil }
+		},
+		"above it, always gone": func(c *check, _ *func(func(string, broker.Broker) error) error) {
+			c.look = func(pid int) (process, error) {
+				if pid == 1 {
+					return process{}, dispatch.ErrNoProcess
+				}
+				return process{exe: "busmon"}, nil
+			}
+		},
 		"holders": func(c *check, _ *func(func(string, broker.Broker) error) error) {
 			c.above = func([]int) (int, error) { return 0, broken }
 		},
@@ -247,6 +274,20 @@ func TestPersonFailsClosed(t *testing.T) {
 		if err := c.person(t.Context(), who, each); err == nil {
 			t.Errorf("%s: the person", name)
 		}
+	}
+
+	// One above it ends while it is looked at: another is its parent, and is judged.
+	gone, c := 0, good
+	c.chain = func(int) ([]dispatch.ProcID, error) { return []dispatch.ProcID{who, {PID: 7 + gone, Start: 1}}, nil }
+	c.look = func(pid int) (process, error) {
+		if pid == 7 {
+			gone++
+			return process{}, fmt.Errorf("pid 7: %w", dispatch.ErrNoProcess)
+		}
+		return process{exe: "busmon", args: []string{map[int]string{5: "busmon", 8: "claude"}[pid]}}, nil
+	}
+	if err := c.person(t.Context(), who, none); err == nil || !strings.Contains(err.Error(), "claude") || gone != 1 {
+		t.Errorf("%v, %d", err, gone)
 	}
 }
 

@@ -2,12 +2,14 @@ package holderdrain
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
 	"maps"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -21,12 +23,14 @@ import (
 
 // The states of a Line. An agent's last one is where it stands.
 const (
+	StateStarted  = "started" // of no agent: the run's first line, with its pid
 	StateWaiting  = "waiting"
 	StateMoving   = "moving"
 	StateClosing  = "closing" // its old terminal is about to close: with no moved after it, the agent may be stopped
 	StateMoved    = "moved"
 	StateLeft     = "left"
 	StateFailed   = "failed"
+	StateGone     = "gone"   // it left the old build by another way than this run's move
 	StateAsking   = "asking" // of no agent: the question is on the screen the drain runs in
 	StateAnswered = "answered"
 	StateEnded    = "ended"
@@ -40,7 +44,11 @@ type Line struct {
 	At    int64  `json:"at"` // ms
 	Role  string `json:"role,omitempty"`
 	State string `json:"state"`
-	Text  string `json:"text,omitempty"`
+	// Kind is why it waits, is left or was stopped (Kind…), or how the run ended
+	// (End…). It and PID, the run's own, are for display.
+	Kind string `json:"kind,omitempty"`
+	PID  int    `json:"pid,omitempty"`
+	Text string `json:"text,omitempty"`
 	// Profile and Session are how its new terminal starts (StateClosing), or how
 	// one that ended before any move starts again (StateFailed).
 	Profile string `json:"profile,omitempty"`
@@ -59,8 +67,9 @@ const maxRecord = 1 << 20
 
 // Record is the run's own record; a nil one keeps nothing.
 type Record struct {
-	f   *os.File
-	now func() time.Time
+	f    *os.File
+	now  func() time.Time
+	work string // its NowFile
 }
 
 // RecordFile and LockFile are the drain's files in the project's state
@@ -70,8 +79,9 @@ const (
 	LockFile   = "drain.lock"
 )
 
-// openRecord starts a new record, 0600, with the lines carried over from the
-// last run's, which it takes the place of at path only once they are in it.
+// openRecord starts a new record, 0600, with this process's line and those
+// carried over from the last run's, which it takes the place of at path only
+// once they are in it. A killed run's NowFile goes with it.
 func openRecord(path string, now func() time.Time, carried []Line) (*Record, error) {
 	next := path + ".new"
 	if err := os.Remove(next); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -81,8 +91,8 @@ func openRecord(path string, now func() time.Time, carried []Line) (*Record, err
 	if err != nil {
 		return nil, err
 	}
-	r := &Record{f: f, now: now}
-	for _, l := range carried {
+	r := &Record{f: f, now: now, work: filepath.Join(filepath.Dir(path), NowFile)}
+	for _, l := range append([]Line{{State: StateStarted, PID: os.Getpid()}}, carried...) {
 		if err = r.write(l); err != nil {
 			break
 		}
@@ -95,6 +105,7 @@ func openRecord(path string, now func() time.Time, carried []Line) (*Record, err
 		os.Remove(next)
 		return nil, err
 	}
+	os.Remove(r.work)
 	return r, nil
 }
 
@@ -116,19 +127,29 @@ func (r *Record) add(l Line) {
 
 // Failed writes that r's agent ended before any move, with what brings it back.
 func (r *Record) Failed(res Result) {
-	r.add(Line{Role: res.Agent, State: StateFailed, Text: Plain("failed: " + res.Reason), Profile: res.Profile, Session: res.Session})
+	r.add(Line{Role: res.Agent, State: StateFailed, Kind: KindTerminalEnded, Text: Plain("failed: " + res.Reason), Profile: res.Profile, Session: res.Session})
 }
 
-// End writes the run's last line and closes the record.
+// End writes the run's last line and closes the record; nothing runs now.
 func (r *Record) End(rep Report) {
-	r.add(Line{State: StateEnded, Text: Plain(rep.Summary)})
+	kind := EndFailed
+	switch {
+	case rep.Exit == 0:
+		kind = EndDrained
+	case rep.stopped:
+		kind = EndStopped
+	case rep.Exit == Skipped:
+		kind = EndLeft
+	}
+	r.add(Line{State: StateEnded, Kind: kind, Text: Plain(rep.Summary)})
 	if r != nil {
+		os.Remove(r.work)
 		r.f.Close()
 	}
 }
 
 // states are what a Line may say; a line with another is no line of a drain's.
-var states = []string{StateWaiting, StateMoving, StateClosing, StateMoved, StateLeft, StateFailed, StateAsking, StateAnswered, StateEnded}
+var states = []string{StateStarted, StateWaiting, StateMoving, StateClosing, StateMoved, StateLeft, StateFailed, StateGone, StateAsking, StateAnswered, StateEnded}
 
 // recordLines is the record at path, in order, nil when it cannot be read. A
 // line whose role, profile, session, terminal or state is not one is dropped.
@@ -171,14 +192,15 @@ func recordLines(path string) []Line {
 	return out
 }
 
-// stoppedBy is each agent that the run recorded at path may have left with no
-// terminal, by name: its closing with no moved after it.
-func stoppedBy(path string) []Line {
+// stoppedBy is each agent that the run recorded in lines may have left with no
+// terminal, by name: its closing, or its terminal's own end before any move, with
+// no moved after it. Another failure stopped nobody: it may come before the close.
+func stoppedBy(lines []Line) []Line {
 	closing := map[string]Line{}
-	for _, l := range recordLines(path) {
+	for _, l := range lines {
 		switch {
 		case l.Role == "":
-		case l.State == StateClosing:
+		case l.State == StateClosing, l.State == StateFailed && l.Kind == KindTerminalEnded:
 			closing[l.Role] = l
 		case l.State == StateMoved:
 			delete(closing, l.Role)
@@ -195,25 +217,40 @@ func stoppedBy(path string) []Line {
 // dev-review D.9). Like the record, it is not trusted: its names and ids are
 // well formed and its texts are one plain line each, and that is all.
 type Progress struct {
-	Agents  []Line // where each agent stands, in the order they came
-	Asking  bool   // the question is on the screen the drain runs in
+	PID     int     // the run's process, 0 when it is not said
+	Agents  []Agent // where each agent stands, in the order they came; none that is gone
+	Asking  bool    // the question is on the screen the drain runs in
 	Ended   bool
+	EndKind string // how (End…), "" when it is not said
 	Summary string // its last line, once ended
 	At      int64  // when it ended, ms
+}
+
+// Agent is where an agent stands in a drain: its last line.
+type Agent struct {
+	Line
+	Since   int64 // its first line in this run, ms
+	MovedAt int64 // ms, 0 when it did not move
+	// MayBeStopped: it may have no terminal (stoppedBy). One that moves now may
+	// too, until its move is done.
+	MayBeStopped bool
 }
 
 // ReadProgress reads the record at path; a missing or unreadable one is no run.
 func ReadProgress(path string) Progress {
 	var r Progress
 	at := map[string]int{}
-	for _, l := range recordLines(path) {
-		l.Text = Plain(l.Text)
+	lines := recordLines(path)
+	for _, l := range lines {
+		l.Text, l.Kind = Plain(l.Text), Plain(l.Kind)
 		if l.Role == "" {
 			switch l.State {
+			case StateStarted:
+				r.PID = cmp.Or(r.PID, l.PID)
 			case StateAsking, StateAnswered:
 				r.Asking = l.State == StateAsking
 			case StateEnded:
-				r.Ended, r.Summary, r.At = true, l.Text, l.At
+				r.Ended, r.EndKind, r.Summary, r.At = true, l.Kind, l.Text, l.At
 			}
 			continue
 		}
@@ -222,14 +259,33 @@ func ReadProgress(path string) Progress {
 			if known {
 				continue
 			}
-			l.Text = "stopped by a drain that was cut in its move"
+			switch l.Kind {
+			case KindStoppedBefore:
+				l.Text = "stopped by an earlier drain"
+			case KindPerhapsStopped:
+				l.Text = "perhaps stopped by an earlier drain"
+			default: // an older agentbus wrote it
+				l.Text = "stopped by a drain that was cut in its move"
+			}
 		}
 		if !known {
 			i = len(r.Agents)
 			at[l.Role] = i
-			r.Agents = append(r.Agents, l)
+			r.Agents = append(r.Agents, Agent{Since: l.At})
 		}
-		r.Agents[i] = l
+		r.Agents[i].Line = l
+		switch l.State {
+		case StateMoved:
+			r.Agents[i].MovedAt = l.At
+		case StateGone:
+			delete(at, l.Role) // back, it is another wait
+		}
+	}
+	r.Agents = slices.DeleteFunc(r.Agents, func(g Agent) bool { return g.State == StateGone })
+	for _, s := range stoppedBy(lines) {
+		if i := slices.IndexFunc(r.Agents, func(g Agent) bool { return g.Role == s.Role }); i >= 0 {
+			r.Agents[i].MayBeStopped = true
+		}
 	}
 	return r
 }
@@ -240,7 +296,7 @@ func (r Progress) NeedYes() []Line {
 	var out []Line
 	for _, l := range r.Agents {
 		if l.State == StateLeft && l.Term != "" && (l.UnknownBackground || l.NewConversation) {
-			out = append(out, l)
+			out = append(out, l.Line)
 		}
 	}
 	return out

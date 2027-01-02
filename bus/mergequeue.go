@@ -29,6 +29,7 @@ type MergeItem struct {
 	Number     int             `json:"number,omitempty"` // the PR or MR; 0 under the git fallback
 	Title      string          `json:"title,omitempty"`
 	URL        string          `json:"url,omitempty"`
+	FilesURL   string          `json:"files_url,omitempty"` // its "Files changed" page, where the forge's reader knows one (busmon-chat-simple §4.7)
 	Branch     string          `json:"branch"`
 	Head       string          `json:"head"`
 	Subjects   []string        `json:"subjects"`

@@ -221,7 +221,7 @@ func TestMergeYAGuardrailKeepsItsWord(t *testing.T) {
 	w, s, _ := mergeYScreen(t, "drF2", "tests/acceptance/x_test.go")
 	for _, word := range []string{"y", "yes"} {
 		s.Press("m")
-		s.WaitText(5*time.Second, "Type guardrail")
+		s.WaitText(5*time.Second, asksWord(t))
 		if strings.Contains(s.Text(), "[ Merge ]") {
 			t.Errorf("a guardrail PR has a button to merge\n%s", s.Text())
 		}

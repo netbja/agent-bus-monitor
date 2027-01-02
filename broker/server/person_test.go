@@ -58,6 +58,22 @@ func TestThePersonsRecords(t *testing.T) {
 	if !slices.Equal(saw, []string{"demo", "second"}) {
 		t.Error(saw)
 	}
+	// What is confirmed in the same change as a write is no way round.
+	if err := apply(Set("lease", T("me"), 1e12), OpenReader("j", "me", "0-0"), Append("j", AppendOptions{Keep: KeepAll}, F("a", "b"))); err != nil {
+		t.Fatal(err)
+	}
+	got, err := k.Take(ctx, TakeRequest{Journal: "j", Reader: "me", Consumer: "c", Lease: ValueIs("lease", "me")})
+	if err != nil || got == nil {
+		t.Fatalf("%+v %v", got, err)
+	}
+	ack := func(ws ...Write) error {
+		return k.Ack(ctx, AckRequest{Journal: "j", Reader: "me", ID: got.Entry.ID, Change: Change{Writes: ws}})
+	}
+	denied("a yes in an ack", ack(other, yes), 1)
+	if all, err := k.List(ctx, "yes:"); err != nil || len(all) != 0 {
+		t.Errorf("%v %v", all, err)
+	}
+	denied("an ack", ack(other), 0)
 	var file bytes.Buffer
 	if err := k.SaveTo(ctx, &file); err != nil {
 		t.Fatal(err)

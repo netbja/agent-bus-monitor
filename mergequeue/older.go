@@ -94,7 +94,7 @@ func SupersededDrop(d bus.MergeDrop) bool {
 // ApprovalRewritten, or ApprovalOlder with why); checksRead as Derive's.
 func OlderApprovalRow(o OlderApproval, state, why string, checksRead bool) bus.MergeItem {
 	pr := o.PR
-	it := bus.MergeItem{Number: pr.Number, Title: pr.Title, URL: pr.URL, Branch: pr.Branch, Head: pr.Head, CIRed: ciRed(pr),
+	it := bus.MergeItem{Number: pr.Number, Title: pr.Title, URL: pr.URL, FilesURL: pr.FilesURL, Branch: pr.Branch, Head: pr.Head, CIRed: ciRed(pr),
 		Subjects: []string{o.Subject}, Approvers: o.Approvers, ApprovedAt: o.At, Approval: state, ApprovedHead: o.Head, ApprovalWhy: why}
 	it.CI, it.CIWhy = ciState(pr, checksRead)
 	return it

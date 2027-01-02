@@ -394,3 +394,45 @@ func TestJudgeHookProcessTasksNeedTheTree(t *testing.T) {
 		}
 	}
 }
+
+// drain-line §3.2: what a judgement says runs, by group. Each thing that makes it
+// say running is in one, and a helper in none.
+func TestBackgroundWork(t *testing.T) {
+	b := Background{Helpers: compileAll(t, `^node$`), Screen: compileAll(t, `Background terminals`)}
+	procs := func(names ...string) *ProcessFacts {
+		p := &ProcessFacts{Window: time.Second}
+		for _, n := range names {
+			name, listen, _ := strings.Cut(n, "@")
+			p.Procs = append(p.Procs, Proc{Name: name, Listen: listen})
+		}
+		return p
+	}
+	task := Work{What: WorkTask, N: 1}
+	for name, c := range map[string]struct {
+		f    Facts
+		want []Work
+	}{
+		"nothing": {Facts{Hooks: &HookFacts{}, Process: procs("node")}, nil},
+		"each": {Facts{Hooks: &HookFacts{Subagents: 2, Tasks: 3}, Process: procs("go", "sleep", "bash", "sleep", "redis-server@:1", "redis-server@:2", "redis-server@:3")},
+			[]Work{{WorkSubagent, "", 2}, {WorkTask, "", 3}, {WorkBroker, "redis-server", 3}, {WorkProgram, "sleep", 2}, {WorkProgram, "bash", 1}, {WorkProgram, "go", 1}}},
+		"a redis-server that says no address": {Facts{Process: procs("redis-server", "redis-server@:1")}, []Work{{WorkBroker, "redis-server", 1}, {WorkProgram, "redis-server", 1}}},
+		"the tasks of a tree with none":       {Facts{Hooks: &HookFacts{Tasks: 2, ProcTasks: 1}, Process: procs()}, []Work{task}},
+		"the client's word alone":             {Facts{Hooks: &HookFacts{FullyIdle: boolp(false)}}, []Work{task}},
+		"its word, and its count":             {Facts{Hooks: &HookFacts{Tasks: 4, FullyIdle: boolp(false)}}, []Work{{WorkTask, "", 4}}},
+		"the screen":                          {Facts{Screen: strp("2 Background terminals")}, []Work{task}},
+		"declared":                            {Facts{Declared: strp("a long build")}, []Work{task}},
+		"a name that is none":                 {Facts{Process: procs("\x1b[2J")}, []Work{{WorkProgram, "?", 1}}},
+	} {
+		if got := b.Judge(c.f, time.Time{}).Work(); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %+v, want %+v", name, got, c.want)
+		}
+	}
+	for _, w := range []string{WorkSubagent, WorkTask, WorkBroker, WorkProgram, WorkOthers} {
+		if !ValidWork(w) {
+			t.Errorf("%s is no work", w)
+		}
+	}
+	if ValidWork("") || ValidWork("virus") {
+		t.Error("any word is work")
+	}
+}

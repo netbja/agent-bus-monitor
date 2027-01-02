@@ -85,6 +85,7 @@ type shellConfig struct {
 	// the machine's tools); attachDir is where a pasted image is saved ("" =
 	// pasting says so and saves nothing).
 	clip      clipTools
+	opener    urlOpener // the browser of Details on a merge's card (zero = none)
 	attachDir string
 	// The settings page (C): the environment its config.toml is found and
 	// resolved through (nil = none: a test reads no file), busmon's flags
@@ -247,6 +248,7 @@ type uiState struct {
 	// Enter; the key being read: a held one's repeat, or come as a paste (chat_card.go).
 	cardDone             time.Time
 	keyRepeat, keyPasted bool
+	cardLink             cardLink // the PR's page that Details opened last
 }
 
 // projectBadgeFor is how long the project's name stays a badge at launch.
@@ -666,6 +668,10 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		cmd := m.gotCardTick(msg.seq)
 		m.refresh()
 		return cmd
+	case cardLinkMsg:
+		m.gotCardLink(msg)
+		m.refresh()
+		return nil
 	case mergeYTick:
 		cmd := m.gotMergeYTick(msg.seq)
 		m.refresh()

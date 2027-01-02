@@ -278,6 +278,23 @@ func TestNeverAnother(t *testing.T) {
 		_, err := external.Check(ctx, raw.Broker, raw.a, wire.Request{Op: op})
 		refused(string(op), err)
 	}
+
+	// One thing is judged, another would be done.
+	bad := broker.Change{Writes: []broker.Write{broker.Drop("plan")}}
+	good := broker.AckRequest{Journal: "cmd", Reader: "timon", ID: "1-1"}
+	take := broker.TakeRequest{Journal: "cmd", Reader: "timon", Consumer: "x"}
+	for name, r := range map[string]wire.Request{
+		"a write behind a confirmation": {Op: wire.OpApply, Apply: &bad, Ack: &good},
+		"a write behind a take":         {Op: wire.OpApply, Apply: &bad, Take: &take},
+		"a confirmation behind a write": {Op: wire.OpAck, Ack: &broker.AckRequest{Journal: "cmd", Reader: "coder", ID: "1-1"}, Apply: &broker.Change{}},
+		"a write called a confirmation": {Op: wire.OpAck, Apply: &bad},
+		"a confirmation called a write": {Op: wire.OpApply, Ack: &good},
+		"a write with nothing to write": {Op: wire.OpApply},
+		"a take called a confirmation":  {Op: wire.OpAck, Take: &take},
+	} {
+		_, err := external.Check(ctx, raw.Broker, raw.a, r)
+		refused(name, err)
+	}
 }
 
 // A request that changes between the check and the write is not written over.

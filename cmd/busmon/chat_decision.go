@@ -17,7 +17,7 @@ var chatDecisionBindings = []binding{
 	{Keys: GlyphArrowL + " " + GlyphArrowR, Hint: "choose", Help: "the button before or after; they stop at the ends (on a question's options up and down too)", Act: ActUp, match: keyIs(keyUp, keyLeft)},
 	{Keys: GlyphDownArrow, Act: ActDown, match: keyIs(keyDown, keyRight)},
 	{Keys: "1-9", Help: "select the option of that number; it is never sent before Enter", Act: ActAskPick, match: runeIs('1', '2', '3', '4', '5', '6', '7', '8', '9')},
-	{Keys: "enter", Hint: "press", Help: "press the selected button: one press alone, on a card that has been there half a second. Merge is your yes to that PR at the head shown, a guardrail change asks for a typed word. Later sends nothing and shows the next thing", Act: ActOpen, match: keyIs(keyEnter)},
+	{Keys: "enter", Hint: "press", Help: "press the selected button: one press alone, on a card that has been there half a second. Merge is your yes to that PR at the head shown, a guardrail change asks for a typed word. Details opens the PR in your browser and shows its link, which the button then copies. Later sends nothing and shows the next thing", Act: ActOpen, match: keyIs(keyEnter)},
 	{Keys: "esc", Hint: "write", Help: "back to the input, the card kept; esc there folds it (a letter goes back too, and is typed)", Act: ActClose, match: keyIs(keyEscape)},
 	escEscBinding,
 	{Keys: "tab", Help: "the input; shift-tab the messages; nothing sent", Act: ActChatNext, match: keyIs(keyTab)},

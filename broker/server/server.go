@@ -243,7 +243,7 @@ func (s *Server) talk(c net.Conn, who caller) {
 					break
 				}
 				if r.Hello.Project == "" {
-					admin = s.newAdmin(who)
+					admin = s.newAdmin()
 					defer admin.end()
 				} else if p, err = s.use(r.Hello.Project); err != nil {
 					break
@@ -255,14 +255,16 @@ func (s *Server) talk(c net.Conn, who caller) {
 			}
 			a = wire.Answer{Hello: &broker.Hello{Protocol: broker.Protocol, Project: name, Time: time.Now(), Caller: who.String(), PersonOnly: s.cfg.Person != nil, Agent: who.agent()}, Build: s.cfg.Build}
 		case admin != nil:
+			if err = s.personal(here, who, r); err != nil {
+				admin.end()
+				break
+			}
 			a, err = admin.do(here, r)
 		case p == nil:
 			err = &broker.Error{Kind: broker.ErrInvalid, Text: "broker: hello comes first"}
 		default:
-			if r.Op == wire.OpApply && r.Apply != nil {
-				if err = s.personal(here, who, r.Apply.Writes); err != nil {
-					break
-				}
+			if err = s.personal(here, who, r); err != nil {
+				break
 			}
 			a, err = s.ask(here, c, who, name, p, r)
 		}
@@ -344,13 +346,20 @@ func (c caller) String() string {
 	return fmt.Sprintf("pid:%d:%d", c.pid, c.start)
 }
 
-// personal refuses writes to a record that is the person's alone, unless who is
-// the person's own process.
-func (s *Server) personal(here context.Context, who caller, writes []broker.Write) error {
+// personal refuses r when it writes a record that is the person's alone, or puts a
+// whole project, which may hold one, unless who is the person's own process. Every
+// request goes through it.
+func (s *Server) personal(here context.Context, who caller, r wire.Request) error {
 	if s.cfg.Person == nil {
 		return nil
 	}
-	for _, w := range writes {
+	if r.Op == wire.OpRestore {
+		return s.person(here, who, "a whole project")
+	}
+	if x := r.Externals; x != nil && (x.Allow != nil || x.Remove != "") {
+		return s.person(here, who, "the list of external agents")
+	}
+	for _, w := range r.Writes() {
 		if s.cfg.Person.Only(w.Key) {
 			return s.person(here, who, string(w.Key))
 		}
@@ -362,9 +371,6 @@ func (s *Server) personal(here context.Context, who caller, writes []broker.Writ
 func (s *Server) person(here context.Context, who caller, what string) error {
 	if who.external != nil {
 		return &broker.Error{Kind: broker.ErrDenied, Text: fmt.Sprintf("broker: only the person writes %s, and %s is an external agent", what, who.name)}
-	}
-	if s.cfg.Person == nil {
-		return nil
 	}
 	err := who.err
 	if err == nil {

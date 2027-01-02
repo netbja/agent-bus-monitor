@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/netbja/agent-bus-monitor/broker/server"
@@ -25,10 +26,14 @@ type process struct {
 	args   []string
 	env    []string
 	cgroup string // "" where there is none
+	// hidden: the system gives neither exe nor env, though the process is this
+	// account's. stronger says why: it has a capability that the broker has not, as
+	// what a desktop session starts does (pam_systemd gives it CAP_WAKE_ALARM).
+	hidden, stronger bool
 }
 
-// errNotOurs: the process is another account's, or hides what it is.
-var errNotOurs = errors.New("this account may not look at the process")
+// errNotOurs: the process is another account's, for sure.
+var errNotOurs = errors.New("the process is another account's")
 
 // Person is the native broker's rule for the records that the person alone writes
 // (bus.PersonOnly). The writer is the process that the kernel names, and neither
@@ -40,6 +45,10 @@ var errNotOurs = errors.New("this account may not look at the process")
 // service runs, such as a mission's tests, except the updater, which keeps the
 // person's yes; one left alone by the agent that started it, by its cgroup; and a
 // program that is not ours, which may speak for anybody, as sshd does for a tunnel.
+//
+// What is not known refuses: an ancestry with a hole, or a process of this account that
+// hides what it is. One that hides it for a reason the system gives is judged on its
+// command line, its cgroup and who is above it.
 //
 // A program of the same account that sets out to deceive is not stopped: it could
 // write the file itself.
@@ -61,27 +70,20 @@ type check struct {
 
 // person is nil when who is the person's own process.
 func (c check) person(ctx context.Context, who dispatch.ProcID, each func(func(string, broker.Broker) error) error) error {
-	chain, err := c.chain(who.PID)
-	if err != nil {
-		return fmt.Errorf("the process that asks (pid %d) cannot be looked at: %w", who.PID, err)
-	}
-	if chain[0] != who {
-		return fmt.Errorf("the process that asks (pid %d) is gone", who.PID)
+	var chain []dispatch.ProcID
+	for try := 1; ; try++ {
+		var err error
+		if chain, err = c.own(who); err == nil {
+			break
+		}
+		if try == 5 || !errors.Is(err, dispatch.ErrNoProcess) || ctx.Err() != nil {
+			return err
+		}
+		time.Sleep(time.Millisecond) // one above it just ended: another is its parent now
 	}
 	var pids []int
-	for i, p := range chain {
+	for _, p := range chain {
 		pids = append(pids, p.PID)
-		switch is, err := c.look(p.PID); {
-		case i > 0 && (errors.Is(err, errNotOurs) || errors.Is(err, dispatch.ErrNoProcess)):
-			// another account's, such as init, is no agent; one that just ended no
-			// longer says what it was
-		case err != nil:
-			return fmt.Errorf("the process that asks (pid %d) cannot be looked at: %w", who.PID, err)
-		default:
-			if why := is.notPerson(i == 0); why != "" {
-				return fmt.Errorf("the process that asks (pid %d) %s", who.PID, why)
-			}
-		}
 	}
 	switch pid, err := c.above(pids); {
 	case err != nil:
@@ -89,7 +91,7 @@ func (c check) person(ctx context.Context, who dispatch.ProcID, each func(func(s
 	case pid != 0:
 		return fmt.Errorf("the process that asks (pid %d) runs in an agent's terminal, under the holder (pid %d)", who.PID, pid)
 	}
-	err = each(func(project string, b broker.Broker) error {
+	err := each(func(project string, b broker.Broker) error {
 		agents, err := bus.AgentsOf(ctx, b)
 		if err != nil {
 			return err
@@ -111,6 +113,31 @@ func (c check) person(ctx context.Context, who dispatch.ProcID, each func(func(s
 	return nil
 }
 
+// own is who and its ancestors, when nothing that they say of themselves is an
+// agent's.
+func (c check) own(who dispatch.ProcID) ([]dispatch.ProcID, error) {
+	chain, err := c.chain(who.PID)
+	if err != nil {
+		return nil, fmt.Errorf("what runs the process that asks (pid %d) cannot be told: %w", who.PID, err)
+	}
+	if chain[0] != who {
+		return nil, fmt.Errorf("the process that asks (pid %d) is gone", who.PID)
+	}
+	for i, p := range chain {
+		is, err := c.look(p.PID)
+		if i > 0 && errors.Is(err, errNotOurs) { // such as init: no agent
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("the process that asks (pid %d) cannot be trusted: looking at pid %d: %w", who.PID, p.PID, err)
+		}
+		if why := is.notPerson(i == 0); why != "" {
+			return nil, fmt.Errorf("the process that asks (pid %d) %s", who.PID, why)
+		}
+	}
+	return chain, nil
+}
+
 type anAgent string
 
 func (a anAgent) Error() string { return string(a) }
@@ -120,6 +147,9 @@ func (a anAgent) Error() string { return string(a) }
 func (p process) notPerson(asks bool) string {
 	for _, kv := range p.env {
 		if k, v, _ := strings.Cut(kv, "="); v != "" && (k == "AGENT_BUS_AGENT" || k == "AGENTBUS_TERM_ID" || k == "CLAUDECODE") {
+			if !asks {
+				return fmt.Sprintf("runs under an agent's process (%s=%q)", k, v)
+			}
 			return fmt.Sprintf("is an agent's (%s=%q)", k, v)
 		}
 	}
@@ -129,11 +159,18 @@ func (p process) notPerson(asks bool) string {
 	if kind := p.service(); kind != "" && kind != service.Updater {
 		return "runs under the service " + kind
 	}
+	if p.hidden && !p.stronger && (asks || !p.hides()) {
+		return fmt.Sprintf("is or runs under %q, which hides what it is", p.started())
+	}
 	if !asks {
 		return ""
 	}
-	if name := strings.TrimSuffix(filepath.Base(p.exe), " (deleted)"); !strings.HasPrefix(name, "busmon") && !strings.HasPrefix(name, "agentbus") {
-		return fmt.Sprintf("is %s, neither busmon nor agentbus", p.exe)
+	exe := p.exe
+	if p.hidden {
+		exe = p.started()
+	}
+	if !Ours(exe) {
+		return fmt.Sprintf("is %s, neither busmon nor agentbus", exe)
 	}
 	for el := range strings.SplitSeq(strings.Trim(p.cgroup, "/"), "/") {
 		unit := strings.HasPrefix(el, "agentbus-") && (strings.HasSuffix(el, ".scope") || strings.HasSuffix(el, ".service"))
@@ -144,14 +181,34 @@ func (p process) notPerson(asks bool) string {
 	return ""
 }
 
+// Ours is whether exe, a program's path, is one of agentbus's: busmon, agentbus, or
+// the script that moves a project.
+func Ours(exe string) bool {
+	name := strings.TrimSuffix(filepath.Base(exe), " (deleted)")
+	return slices.ContainsFunc([]string{"busmon", "agentbus", "redis-to-sqlite"}, func(ours string) bool { return strings.HasPrefix(name, ours) })
+}
+
+// started is what the process was started as, "" when it does not say.
+func (p process) started() string {
+	if len(p.args) == 0 {
+		return ""
+	}
+	return p.args[0]
+}
+
+// hides is whether the process is one that the system hides by itself, with no
+// capability to show for it, since it changed its account or its group: what serves an
+// ssh session ("sshd-session: charlie@pts/0"), or screen.
+func (p process) hides() bool {
+	name, _, _ := strings.Cut(p.started(), ":")
+	return slices.Contains([]string{"sshd", "sshd-session", "screen", "SCREEN"}, filepath.Base(name))
+}
+
 // client is the agent's client that the process is, "" for none: by its executable,
 // or the name or the script it was started as. An agent that agentbus did not start
 // has no other mark.
 func (p process) client() string {
-	names := []string{p.exe}
-	if len(p.args) > 0 {
-		names = append(names, p.args[0])
-	}
+	names := []string{p.exe, p.started()}
 	if len(p.args) > 1 && strings.Contains(p.args[1], "/") { // what node runs
 		names = append(names, p.args[1])
 	}

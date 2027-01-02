@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/agentstate"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/relaunch"
 	"github.com/netbja/agent-bus-monitor/termhost"
@@ -48,6 +49,7 @@ type sight struct {
 	// work cannot be read ("" when it can), and no conversation to resume.
 	unread string
 	lost   bool
+	work   []agentstate.Work // what runs, when that is what it waits for
 }
 
 // needsYes: its unread background work, or its lost conversation, has no yes
@@ -61,6 +63,17 @@ func (s sight) needsYes(d Deps) (background, conversation bool) {
 func (s sight) free(d Deps) bool {
 	background, conversation := s.needsYes(d)
 	return s.skip.why == "" && !background && !conversation
+}
+
+// kind is why it is not moved: the skip's, else what a yes must cover.
+func (s sight) kind() string {
+	switch {
+	case s.skip.why != "":
+		return s.skip.kind
+	case s.unread != "":
+		return KindBackgroundUnknown
+	}
+	return KindConversation
 }
 
 // obstacles says, as the question does, what a yes must cover.
@@ -88,7 +101,7 @@ func (a *Action) look(ctx context.Context, t termhost.Term) (sight, error) {
 	} else if err != nil {
 		return s, err
 	}
-	if s.skip, s.unread = skipWhy(ctx, a.Deps, t, snap); s.skip.why != "" {
+	if s.skip, s.unread, s.work = skipWhy(ctx, a.Deps, t, snap); s.skip.why != "" {
 		return s, nil
 	}
 	if !a.Once { // a single pass waits for it in the move
