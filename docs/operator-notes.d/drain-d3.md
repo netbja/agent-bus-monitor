@@ -7,8 +7,8 @@
   - **It asks nothing when it cannot know:** a holder that gives no answer, a build it cannot read, a drain already
     running, a terminal too small to show every agent. It says which. With no holder on this machine it shows the
     command to run where the agents run.
-  - **The drain is drawn under the alert line whoever started it**, one row per agent, its last line for a minute. A
-    drain started in a shell is answered in that shell.
+  - **The drain is drawn on one row whoever started it** (drain-line step dl2, its own note). A drain started in a shell
+    is answered in that shell.
   - **The last question** (background work that cannot be read, a conversation that cannot be resumed) comes only after
     a drain that this busmon started. Its lines are exactly the pairs the yes passes. `/drain` asks again after a no.
   - **`drain.ndjson` is not trusted:** every agent can write it. A malformed name or id drops its line, every text is
