@@ -99,3 +99,41 @@ func TestChatInputSendsNoMark(t *testing.T) {
 		t.Fatal("Esc in the input started the card's mark")
 	}
 }
+
+// The footer's "Enter press" is a button (foureyes): no key comes before its click, and it
+// presses the button selected, once, on a merge as on a question. An Enter that comes
+// within its short wait makes it no press, as for a key.
+func TestChatCardFooterPressIsAPress(t *testing.T) {
+	click := func(t *testing.T, m Model) (Model, tea.Cmd) {
+		t.Helper()
+		for y, row := range strings.Split(screen(m), "\n") {
+			if i := strings.Index(row, "Enter press"); i >= 0 {
+				return clickCmd(t, m, Width(row[:i])+1, y)
+			}
+		}
+		t.Fatalf("no such hint:\n%s", screen(m))
+		return m, nil
+	}
+	m, f, wait := mergeCard(t, nil)
+	m = tap(t, m, kDown)
+	wait(time.Second)
+	m, cmd := click(t, m)
+	wantCardYes(t, fireAnswer(t, m, []tea.Cmd{cmd}), f, "a click on the hint")
+
+	fw := &fakeWriter{}
+	q := tap(t, decisionChat(t, fw, ""), kDown, '2')
+	passes(t, time.Second)
+	q, cmd = click(t, q)
+	if q = fireAnswer(t, q, []tea.Cmd{cmd}); len(answersOf(fw)) != 1 || !strings.Contains(answersOf(fw)[0], "All 253") {
+		t.Fatalf("a click on the hint, on a question: answered %q, flash %q", answersOf(fw), q.ui.flash)
+	}
+
+	m, f, wait = mergeCard(t, nil)
+	m = tap(t, m, kDown)
+	wait(time.Second)
+	m, cmd = click(t, m)
+	m, marks := pasteKeys(t, m, wait, kEnter)
+	if fireAnswer(t, m, append([]tea.Cmd{cmd}, marks...)); len(f.calls) != 0 {
+		t.Fatalf("a click and an Enter behind it: sent %v", f.calls)
+	}
+}

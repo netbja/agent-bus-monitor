@@ -877,6 +877,7 @@ func (m *Model) cardEnter(c *composeState) tea.Cmd {
 		m.ui.flash, m.ui.flashErr = why, false
 		return nil
 	}
+	ch.behind = true // a click on the footer's hint is no key: it has no mark yet
 	mark := m.cardMark()
 	ch.wait = ch.mark
 	return mark
