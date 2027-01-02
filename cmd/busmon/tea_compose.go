@@ -1147,8 +1147,8 @@ func deleteKind(t *textArea) string {
 }
 
 // pasteCompose cuts a paste to what the limit leaves and gives it to the
-// text, or to the agent selector's filter while it is open (its first line
-// only). A paste is one step of the history, whatever its length
+// text, which takes the keyboard, or to the agent selector's filter while it is
+// open (its first line only). A paste is one step of the history, whatever its length
 // (compose-undo).
 func (m *Model) pasteCompose(s string) {
 	s = pasteBreaks(s)
@@ -1158,6 +1158,7 @@ func (m *Model) pasteCompose(s string) {
 		m.chatPickPaste(c, s)
 		return
 	}
+	m.chatToInput(c)
 	n := 0
 	c.area.edit("", func() { n = c.area.insertPaste(s) })
 	if n > 0 {

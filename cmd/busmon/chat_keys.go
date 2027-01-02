@@ -25,6 +25,9 @@ const (
 )
 
 var (
+	// chatPasteBinding is Ctrl+V out of the input. Esc then Ctrl+V in one write is the Esc.
+	chatPasteBinding = binding{Keys: "Ctrl+V", Help: "back to the input, the clipboard pasted there, as any paste", Act: ActPasteImage, match: func(k Key) bool { return !k.Alt && keyIs(keyCtrlV)(k) }}
+
 	// escEscBinding is chatEsc's, for the hints and Help: no key press is it, a
 	// click on its hint is.
 	escEscBinding = binding{Keys: "Esc Esc", Hint: "close", Help: "close the chat, the draft kept: two Esc within half a second, the first acting at once (one that closes a list, or clears a selection does not count)", Act: ActChat, match: never}
@@ -34,6 +37,7 @@ var (
 		{Keys: GlyphDownArrow, Act: ActDown, match: keyIs(keyDown)},
 		{Keys: "enter", Hint: "open", Help: "a long message unfolds or folds (unfolding a report that asks nothing reads it), a report opens its page (it marks it read), a question still open gives its card the keyboard", Act: ActOpen, match: keyIs(keyEnter)},
 		{Keys: "y", Hint: "copy", Help: "copy the message, as it was written", Act: ActCopy, match: runeIs('y')},
+		chatPasteBinding,
 		{Keys: "R", Hint: "reply", Help: "the reply, prefilled, into the composer when it is empty; a draft is kept", Act: ActChatReply, match: runeIs('R')},
 		{Keys: "m", Help: "mark a report read (unfolding one that asks nothing does; so does a key or a click in the chat once its end was shown 2 s, unless it needs something from you)", Act: ActChatRead, match: runeIs('m')},
 		{Keys: "esc", Hint: "back to compose", Help: "back to the composer, its draft as it was", Act: ActClose, match: keyIs(keyEscape)},
@@ -74,6 +78,10 @@ func (m *Model) chatStateKey(act Action, k Key) tea.Cmd {
 	if act == ActChat { // a click on Esc Esc's hint
 		m.closeChat()
 		return nil
+	}
+	if act == ActPasteImage { // the keyboard at once: an Enter may come before the clipboard is read
+		m.chatToInput(c)
+		return m.modeKey(k)
 	}
 	if c.focus == chatHistory {
 		switch act {
@@ -267,6 +275,15 @@ func (m *Model) chatClickRow(c *composeState, y int) (tea.Cmd, bool) {
 		m.chatToggle(c, key)
 	}
 	return nil, true
+}
+
+// chatToInput gives the input the keyboard from the card or a selected message, as a
+// typed letter does: what is pasted is the message's, and so is the Enter after it.
+func (m *Model) chatToInput(c *composeState) {
+	if c.focus == chatHistory || c.focus == chatDecision {
+		m.chatLeaveStates(c)
+		m.chatLayout(c)
+	}
 }
 
 // chatLeaveStates ends what History or Decision held as the chat
