@@ -43,6 +43,14 @@ func TestIsPRPage(t *testing.T) {
 			t.Errorf("%s: taken", name)
 		}
 	}
+	// An origin that is not one owner and one repository matches nothing, its own text included.
+	for _, f := range []forge.Forge{{Kind: forge.GitHub, Host: "github.com", Owner: "o/..", Repo: "r"}, {Kind: forge.GitHub, Host: "github.com", Owner: "o", Repo: ".."},
+		{Kind: forge.GitHub, Host: "github.com", Owner: ".", Repo: "r"}, {Kind: forge.GitHub, Host: "github.com", Owner: "o", Repo: "r?a="},
+		{Kind: forge.GitHub, Host: "github.com", Owner: "%2e%2e", Repo: "r"}, {Kind: forge.GitHub, Host: "u@github.com", Owner: "o", Repo: "r"}} {
+		if l := "https://" + f.Host + "/" + f.Owner + "/" + f.Repo + "/pull/309"; isPRPage(f, 309, l) {
+			t.Errorf("%q is taken", l)
+		}
+	}
 	if isPRPage(ghOR, 0, "https://github.com/o/r/pull/0") {
 		t.Error("a row with no PR number is taken")
 	}
@@ -205,6 +213,22 @@ func TestChatCardDetailsNoRoom(t *testing.T) {
 	p := m.rd.top()
 	if p == nil || p.kind != ovMerge || p.plain != long || len(*got) != 0 || len(f.calls) != 0 || m.ui.flash != linkNotTheir {
 		t.Fatalf("no merge page with the link: open %v, opened %q, calls %v, flash %q", m.rd.open(), *got, f.calls, m.ui.flash)
+	}
+}
+
+// A link with nothing to draw opens the merge's page, and the card still works after it.
+func TestChatCardDetailsInvisibleLink(t *testing.T) {
+	m, f, got := linkCard(t, nil, func(q *bus.MergeQueueRecord) {
+		for i := range q.Items {
+			q.Items[i].FilesURL = "\u200e"
+		}
+	})
+	m = tap(t, cardPick(t, m, "Details"), kEnter)
+	if p := m.rd.top(); p == nil || p.kind != ovMerge || len(*got) != 0 || len(f.calls) != 0 {
+		t.Fatalf("no merge page, opened %q, calls %v", *got, f.calls)
+	}
+	if m = keys(t, m, kEsc); !strings.Contains(strings.Join(chatCardText(m), "\n"), "Merge PR #309") {
+		t.Fatalf("no card after the page:\n%s", screen(m))
 	}
 }
 

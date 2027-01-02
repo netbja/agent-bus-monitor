@@ -102,7 +102,7 @@ func mergeLink(it bus.MergeItem) string { return cmp.Or(it.FilesURL, it.URL) }
 // The row comes from the broker, where agents write: any other page would be read in place
 // of the one merged. GitHub's shape, the one forge with a reader.
 func isPRPage(f forge.Forge, number int, link string) bool {
-	if f.Kind != forge.GitHub || f.Host == "" || f.Owner == "" || f.Repo == "" || number <= 0 {
+	if f.Kind != forge.GitHub || !urlName(f.Host) || !urlName(f.Owner) || !urlName(f.Repo) || number <= 0 {
 		return false
 	}
 	if strings.ContainsFunc(link, func(r rune) bool { return r <= ' ' || r >= 0x7f }) { // EqualFold takes ſ for s
@@ -110,6 +110,14 @@ func isPRPage(f forge.Forge, number int, link string) bool {
 	}
 	page := fmt.Sprintf("https://%s/%s/%s/pull/%d", f.Host, f.Owner, f.Repo, number)
 	return strings.EqualFold(link, page) || strings.EqualFold(link, page+"/files")
+}
+
+// urlName: s is one host, owner or repository as GitHub names them. An origin may hold
+// more, a path with .. in it, which a link must not match.
+func urlName(s string) bool {
+	return s != "" && s != "." && s != ".." && !strings.ContainsFunc(s, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' || r == '.')
+	})
 }
 
 // cardLink is the link Details showed last: on which card (chatCard.id), and how its
@@ -198,11 +206,11 @@ func (m *Model) cardLinkDrawn(c *composeState) bool {
 // under it. The place of those words is kept before they are known: the card does not
 // grow when they come.
 func cardLinkRows(d chatCard, w int) []Line {
-	if d.link == "" || len(d.link) > linkMax {
+	rest := Preview(d.link)
+	if rest == "" || len(d.link) > linkMax { // nothing to draw of it, or too much
 		return nil
 	}
 	var out []Line
-	rest := Preview(d.link)
 	for rest != "" {
 		n := 0
 		for i, r := range rest {
