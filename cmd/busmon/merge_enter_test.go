@@ -194,28 +194,31 @@ func TestMergeArrowDuringTheWait(t *testing.T) {
 	}
 }
 
-// A guardrail row's box has no button: Enter and the arrows send nothing.
-func TestMergeGuardrailTakesNoArrow(t *testing.T) {
+// On a guardrail row Enter on the empty field sends nothing, and the arrows choose
+// another button, which Enter presses.
+func TestMergeGuardrailArrows(t *testing.T) {
 	wait := handClock(t)
 	m, f := yesShell(t)
 	m.cfg.st.mergeQ.Items[0].Guardrail = []string{"roles.toml"}
 	m = keys(t, onMergePage(t, yesPoll(t, m, shellNow), mrGreen), 'm')
-	for _, k := range []tea.Key{kEnter, kRight, kEnter, kLeft, kEnter} {
+	for _, k := range []tea.Key{kEnter, kLeft, kEnter, kRight, kLeft, kEnter, kRight} {
 		wait(time.Second)
 		m = sayKey(t, m, k)
 		wantNoYes(t, m, f, true, "")
 	}
+	wait(time.Second)
+	wantNoYes(t, sayKey(t, m, kEnter), f, false, "")
 }
 
-// The box says its keys, where it has the room.
+// The last row says the keys, where it has the room.
 func TestMergeBoxHint(t *testing.T) {
 	m, _, _ := mergeBox(t)
-	if g := m.grid().plain(); !strings.Contains(g, "← → enter · y merge · n esc cancel") {
-		t.Errorf("the hint:\n%s", g)
+	if g := m.grid().plain(); !strings.Contains(g, " Enter merge   ← → choose   Esc cancel") {
+		t.Errorf("the keys:\n%s", g)
 	}
-	m = step(t, m, tea.WindowSizeMsg{Width: 46, Height: 40})
-	if g := m.grid().plain(); !strings.Contains(g, "y merge · n esc cancel") || strings.Contains(g, "← →") {
-		t.Errorf("the short hint:\n%s", g)
+	m = step(t, m, tea.WindowSizeMsg{Width: 36, Height: 40})
+	if g := m.grid().plain(); !strings.Contains(g, " Enter merge   Esc cancel") {
+		t.Errorf("the short keys:\n%s", g)
 	}
 }
 
@@ -251,8 +254,9 @@ func TestMergeKeysQueuedBehindADrawing(t *testing.T) {
 		m = sayKey(t, m, k)
 		wantNoYes(t, m, f, true, "")
 		wait(time.Second)
-		m, _ = slowKey(t, m, kTab, wait)
+		m, mark := slowKey(t, m, kTab, wait)
 		wait(50 * time.Millisecond)
+		m, _ = endTick(m, mark)              // nothing waited behind it
 		if _ = m.View(); len(f.calls) != 0 { // a redraw no key asked for starts no wait
 			t.Fatalf("%s: %v", name, f.calls)
 		}
@@ -260,21 +264,39 @@ func TestMergeKeysQueuedBehindADrawing(t *testing.T) {
 	}
 }
 
-// No paste holds an arrow: Enter right after one the person pressed is a press.
-// Behind the m that opened the box, the arrows and Enter are one burst with it.
-func TestMergeEnterRightAfterAnArrow(t *testing.T) {
-	m, f, _ := mergeBox(t)
-	wantNoYes(t, sayKey(t, sayKey(t, m, kRight), kEnter), f, false, "")
-	m, f, _ = mergeBox(t)
-	wantYes(t, sayKey(t, sayKey(t, sayKey(t, m, kRight), kLeft), kEnter), f)
-
-	wait := handClock(t)
-	m, f = yesShell(t)
-	m = onMergePage(t, m, mrGreen)
-	for _, k := range []tea.Key{{Code: 'm', Text: "m"}, kRight, kLeft} {
-		m, _ = slowKey(t, m, k, wait)
+// An arrow is a key as any other: an Enter that was waiting behind it is no press,
+// whatever the button it left selected, and the time between the two does not change that.
+// A fresh Enter after it is one.
+func TestMergeEnterBehindAnArrow(t *testing.T) {
+	for name, arrows := range map[string][]tea.Key{"left": {kLeft}, "right": {kRight}, "right, left": {kRight, kLeft}} {
+		wait := handClock(t)
+		m, f := yesShell(t)
+		m = keys(t, onMergePage(t, m, mrGreen), 'm')
+		wait(time.Second)
+		var marks []tea.Cmd
+		for _, k := range append(slices.Clone(arrows), kEnter) {
+			var cmd tea.Cmd
+			m, cmd = slowKey(t, m, k, wait)
+			marks = append(marks, cmd)
+		}
+		for _, c := range marks {
+			m = run(t, m, c)
+		}
+		wantNoYes(t, m, f, true, "")
+		if lastRow(m) != mergePasteNote {
+			t.Errorf("%s: it is not explained: %q", name, lastRow(m))
+		}
+		wait(50 * time.Millisecond)
+		if m.ui.merge.sel == btnMerge {
+			wantYes(t, sayKey(t, m, kEnter), f)
+		} else {
+			wantNoYes(t, sayKey(t, m, kEnter), f, false, "")
+		}
 	}
-	wantNoYes(t, sayKey(t, m, kEnter), f, true, "")
+	m, f, wait := mergeBox(t)
+	m = sayKey(t, sayKey(t, m, kRight), kLeft)
+	wait(50 * time.Millisecond)
+	wantYes(t, sayKey(t, m, kEnter), f)
 }
 
 // pillCells are the cells drawn as a pill in the rows of r.
@@ -312,7 +334,7 @@ func TestASelectedButtonLightsItselfAlone(t *testing.T) {
 				g = newGrid(w, 45)
 				m.drawMergeDialog(g)
 			}
-			if got := pillCells(g, inside(m.mergeDialogRect())); !slices.Equal(got, []string{buttonText(c.word)}) {
+			if got := pillCells(g, inside(m.mergeLayoutOf().box)); !slices.Equal(got, []string{buttonText(c.word)}) {
 				t.Errorf("merge, %d columns: lit %q, want %s alone", w, got, c.word)
 			}
 		}

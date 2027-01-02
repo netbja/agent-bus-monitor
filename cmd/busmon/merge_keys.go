@@ -4,10 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"strconv"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -24,23 +21,41 @@ import (
 // kind, then opens the compose window to whom it concerns.
 //
 // A guardrail row (claude-bp §2.3, Q4 = A: it changes a guardrail path, or its
-// paths were not classified) lists the paths and asks the person to type the
-// word guardrail instead: busmon then writes the guardrail proof beside
-// the merge yes (bus.TypedGuardrailMergeApproval), without which master's
-// agentbus merge approved refuses the merge.
+// paths were not classified) asks the person to type the word guardrail instead:
+// busmon then writes the guardrail proof beside the merge yes
+// (bus.TypedGuardrailMergeApproval), without which master's agentbus merge approved
+// refuses the merge. What the window says is merge_box.go's.
 
 // mergeDialog is m's confirm or p's picker, over the screen.
 type mergeDialog struct {
-	it      bus.MergeItem
-	problem bool      // p's picker; else m's confirm
-	sel     int       // the picker's kind (mergeProblemKinds)
-	typed   string    // a guardrail confirm's field
-	note    string    // the confirm's last word: how to answer, a refusal
+	it      bus.MergeItem // the confirm's is the live row (syncMergeBox)
+	problem bool          // p's picker; else m's confirm
+	kind    int           // the picker's kind (mergeProblemKinds)
+
+	sel    mergeBtn // the confirm's button that Enter presses
+	word   bool     // it asks for the typed word, from its opening or since the row became a guardrail change
+	typed  string   // the word's field
+	card   string   // the Board's card it was opened on, "" from elsewhere
+	onPage bool     // it is over the merge page it is about: no Read the code
+
+	note    string    // how to answer, a refusal: in the last row until the next key
 	last    time.Time // the last input, by inputClock, m's own press first; once it is drawn, when that ended (mergeDrew)
 	undrawn bool      // the last input is not drawn yet
-	cancel  bool      // an ordinary PR's confirm: Cancel is selected, not Merge
-	wait    int       // a y or an Enter in its short wait (its tick), 0 none
-	waitNo  bool      // the one waiting is Enter on Cancel
+	behind  bool      // the last input's mark is still to be sent (mergeMark)
+	mark    int       // that mark's tick, 0 once it came back: nothing waited behind the input
+	wait    int       // a yes or an Enter in its short wait (its tick), 0 none
+	waitBtn mergeBtn  // the button it pressed
+
+	warns     []string  // the warnings laid out last
+	warnedAt  time.Time // when one came or changed while it was open, zero never; once drawn, when that ended
+	warnUndrn bool      // that one is not drawn yet
+}
+
+// mergeAgain is what a merge page opened by Read the code comes back to: the question
+// of PR n at the page's head, on the Board's card it was opened on.
+type mergeAgain struct {
+	n    int
+	card string
 }
 
 // mergeProblemKinds are p's kinds (Q2), in the picker's order.
@@ -101,6 +116,13 @@ func (m *Model) mergeRefusal() string {
 // and nothing opens; refused, the flash says why; else the confirm.
 func (m *Model) openMergeYes(head string) tea.Cmd {
 	it, ok := m.mergeItemOf(head)
+	m.openMergeQuestion(it, ok, "")
+	return nil
+}
+
+// openMergeQuestion asks about it, on the Board's card keyed card. Merge is selected, or
+// the word's field; Cancel when there is nothing to merge.
+func (m *Model) openMergeQuestion(it bus.MergeItem, ok bool, card string) {
 	switch {
 	case !ok:
 		m.ui.flash, m.ui.flashErr = "m: this PR is no longer in the merge queue", true
@@ -109,12 +131,48 @@ func (m *Model) openMergeYes(head string) tea.Cmd {
 	default:
 		if why := cmp.Or(m.yesRefusal(it), m.mergeRefusal()); why != "" {
 			m.ui.flash, m.ui.flashErr = why, true
-			return nil
+			return
 		}
 		m.ui.reminder = nil
-		m.ui.merge = &mergeDialog{it: it, last: inputClock(), undrawn: true}
+		p := m.rd.top()
+		d := &mergeDialog{it: it, word: it.GuardrailChange(), card: card, onPage: p != nil && p.kind == ovMerge && p.key == it.Head,
+			last: inputClock(), undrawn: true, behind: true, warns: m.mergeWarnings(it)}
+		if it.AddsNothing {
+			d.sel = btnCancel
+		}
+		m.ui.merge = d
 	}
-	return nil
+}
+
+// mergeRead is Read the code: the merge page, whose esc comes back to the question.
+func (m *Model) mergeRead() tea.Cmd {
+	d := m.ui.merge
+	m.ui.merge = nil
+	m.chatSuspend(awayPage)
+	return m.push(page{kind: ovMerge, key: d.it.Head, again: &mergeAgain{d.it.Number, d.card}})
+}
+
+// mergeAskAgain is esc on that page: the question, opened anew.
+func (m *Model) mergeAskAgain(p *page) {
+	a, head := p.again, p.key
+	m.pop()
+	it, ok := m.mergeLive(bus.MergeItem{Number: a.n, Head: head})
+	m.openMergeQuestion(it, ok, a.card)
+}
+
+// syncMergeAgain: another view over the merge page makes its esc its own again; so does
+// another page (push), and a yes (sendMergeYes).
+func (m *Model) syncMergeAgain() {
+	if p := m.rd.top(); p != nil && p.again != nil && m.ui.merge == nil && (m.overScreen() || m.ui.line != lineNone) {
+		p.again = nil
+	}
+}
+
+// forgetMergeAgain: no page comes back to a question.
+func (m *Model) forgetMergeAgain() {
+	for i := range m.rd.pages {
+		m.rd.pages[i].again = nil
+	}
 }
 
 func firstReason(it bus.MergeItem) string {
@@ -139,68 +197,42 @@ func (m *Model) openMergeProblem(head string) tea.Cmd {
 	return nil
 }
 
-// mergeDialogKey: the picker's arrows choose and Enter opens the compose
-// window; an ordinary PR's confirm takes y and Enter (merge_y.go), a guardrail one the
-// typed word and Enter; Esc closes them all. A key with Alt is an Esc too: a
+// mergeDialogKey: the picker's arrows choose and Enter opens the compose window; the
+// confirm's keys are merge_y.go's; Esc closes them both. A key with Alt is an Esc too: a
 // terminal that delivers Esc and the next key together is read as Alt and that
 // key, and Esc is the no. repeat: the terminal says the key is held.
 func (m *Model) mergeDialogKey(k Key, repeat bool) tea.Cmd {
 	d := m.ui.merge
-	if k.Alt {
+	if k.Alt || k.Code == keyEscape {
 		m.ui.merge = nil
 		return nil
 	}
-	if d.asksY() {
-		return m.mergeYKey(k, repeat)
-	}
-	if k.Code == keyEscape {
-		m.ui.merge = nil
-		return nil
-	}
-	if d.problem {
-		switch {
-		case k.Code == keyUp || k.Code == keyLeft || k.Code == keyBacktab || k.Code == keyRune && k.Rune == 'k':
-			d.sel = (d.sel + len(mergeProblemKinds) - 1) % len(mergeProblemKinds)
-		case k.Code == keyDown || k.Code == keyRight || k.Code == keyTab || k.Code == keyRune && k.Rune == 'j':
-			d.sel = (d.sel + 1) % len(mergeProblemKinds)
-		case k.Code == keyEnter:
-			m.ui.merge = nil
-			m.mergeProblemCompose(d.it, mergeProblemKinds[d.sel])
-		}
-		return nil
+	if !d.problem {
+		return m.mergeQuestionKey(k, repeat)
 	}
 	switch {
-	case k.Code == keyBackspace:
-		if d.typed != "" {
-			_, n := utf8.DecodeLastRuneInString(d.typed)
-			d.typed = d.typed[:len(d.typed)-n]
-		}
-		d.note = ""
-	case k.Code == keyRune && utf8.RuneCountInString(d.typed) < mergeTypedMax:
-		d.typed += string(k.Rune)
-		d.note = ""
+	case k.Code == keyUp || k.Code == keyLeft || k.Code == keyBacktab || k.Code == keyRune && k.Rune == 'k':
+		d.kind = (d.kind + len(mergeProblemKinds) - 1) % len(mergeProblemKinds)
+	case k.Code == keyDown || k.Code == keyRight || k.Code == keyTab || k.Code == keyRune && k.Rune == 'j':
+		d.kind = (d.kind + 1) % len(mergeProblemKinds)
 	case k.Code == keyEnter:
-		return m.mergeWordSent()
+		m.ui.merge = nil
+		m.mergeProblemCompose(d.it, mergeProblemKinds[d.kind])
 	}
 	return nil
-}
-
-// mergeWordSent is Enter on a guardrail row's confirm: anything but the word
-// sends nothing.
-func (m *Model) mergeWordSent() tea.Cmd {
-	d := m.ui.merge
-	if strings.TrimSpace(d.typed) != guardrailWord {
-		d.note = "type guardrail to merge (yes is not enough), esc to cancel"
-		return nil
-	}
-	return m.sendMergeYes(d.it)
 }
 
 // sendMergeYes writes the person's yes to it, from the dialog or the chat's card, after
 // what refuses it is checked again: the question may have been open a while, the PR may
 // have moved, and another busmon may have sent one. The dialog closes and the card moves
-// as it sends.
+// as it sends. nil: nothing was sent.
 func (m *Model) sendMergeYes(it bus.MergeItem) tea.Cmd {
+	return m.sendMergeWord(it, mergeWord(it) == guardrailWord)
+}
+
+// sendMergeWord is sendMergeYes; word: the person typed the word, so the guardrail proof
+// goes with it, whatever the row says now.
+func (m *Model) sendMergeWord(it bus.MergeItem, word bool) tea.Cmd {
 	if why := cmp.Or(m.yesRefusal(it), m.mergeRefusal(), m.mergeStale(it)); why != "" {
 		m.ui.merge = nil
 		m.ui.flash, m.ui.flashErr = why, true
@@ -213,10 +245,11 @@ func (m *Model) sendMergeYes(it bus.MergeItem) tea.Cmd {
 		return nil
 	}
 	m.ui.merge = nil
+	m.forgetMergeAgain()
 	m.rememberYes(it)
 	ctx, person, n, head := cmp.Or(m.cfg.ctx, context.Background()), m.cfg.self, it.Number, it.Head
 	write := w.TypedMergeApproval
-	if mergeWord(it) == guardrailWord {
+	if word {
 		write = w.TypedGuardrailMergeApproval
 	}
 	return func() tea.Msg {
@@ -241,6 +274,16 @@ func (m *Model) gotMergeYes(msg mergeYesMsg) {
 		return
 	}
 	m.ui.flash, m.ui.flashErr = fmt.Sprintf("your yes to merge PR %d went to master, who checks it then merges", msg.n), false
+	if n := m.mergeWaiting(); n > 0 {
+		more := "more wait"
+		if n == 1 {
+			more = "more waits"
+		}
+		m.ui.flash = fmt.Sprintf("your yes for PR #%d is with master: %d %s", msg.n, n, more)
+		if m.ui.focus == PanelNow && !m.rd.open() && !m.overScreen() && m.mergeCardWaits(m.lists.now.Selected()) {
+			m.ui.flash += ", m opens the next"
+		}
+	}
 }
 
 // mergeProblemCompose opens the compose window for a problem of kind on it:
@@ -275,72 +318,30 @@ func (m *Model) mergeProblemCompose(it bus.MergeItem, kind string) {
 	m.layoutCompose()
 }
 
-// mergeDialogRect is the dialog's place: centred.
-func (m *Model) mergeDialogRect() Rect {
-	w, h := min(72, m.width-2), 7
-	if m.ui.merge != nil && m.ui.merge.problem {
-		h = len(mergeProblemKinds) + 4
-	} else if m.ui.merge != nil {
-		h += len(guardrailLines(m.ui.merge.it))
-	}
-	h = min(h, m.height)
-	return Rect{(m.width - w) / 2, max(0, (m.height-h)/2), w, h}
-}
-
-// mergeAbove are the confirm's lines above its question: why the CI was not
-// read (Q1), what a guardrail row changes.
-func mergeAbove(it bus.MergeItem) []Line {
-	var lines []Line
-	if !it.Ready && len(it.Reasons) == 1 && strings.HasPrefix(it.Reasons[0], "CI not read") {
-		why := strings.TrimSpace(strings.TrimPrefix(it.Reasons[0], "CI not read"))
-		why = strings.TrimSpace(strings.TrimPrefix(why, ":"))
-		lines = append(lines, Line{S(RoleAttention, "CI not read: "+cmp.Or(why, cmp.Or(it.CIWhy, "unknown"))+".")})
-	}
-	return append(lines, guardrailLines(it)...)
-}
-
+// drawMergeDialog draws the question (merge_box.go), or p's picker in the middle.
 func (m Model) drawMergeDialog(g *grid) {
-	d, r := m.ui.merge, m.mergeDialogRect()
+	d := m.ui.merge
+	if !d.problem {
+		m.drawMergeQuestion(g)
+		return
+	}
+	w, h := min(72, m.width-2), min(len(mergeProblemKinds)+4, m.height)
+	r := Rect{(m.width - w) / 2, max(0, (m.height-h)/2), w, h}
 	if r.W < 20 || r.H < 3 {
 		return
 	}
 	for y := r.Y; y < r.Y+r.H; y++ {
 		drawLine(g, r.X, y, r.W, nil, false)
 	}
-	var lines []Line
-	title, hint := fmt.Sprintf("Merge PR %d", d.it.Number), "type "+mergeWord(d.it)+" "+GlyphNone+" enter send "+GlyphNone+" esc cancel"
-	if d.problem {
-		title, hint = fmt.Sprintf("A problem with PR %d", d.it.Number), "enter write "+GlyphNone+" esc cancel"
-		lines = append(lines, nil)
-		for i, k := range mergeProblemKinds {
-			marker := S(RoleText, "  ")
-			if i == d.sel {
-				marker = S(RoleAccent, GlyphSelect+" ")
-			}
-			lines = append(lines, Line{marker, S(RoleText, k)})
+	drawFrame(g, r.X, r.Y, r.W, r.H, Frame{Title: Line{{Text: fmt.Sprintf("A problem with PR %d", d.it.Number), Role: RoleText}},
+		Label: Line{{Text: "enter write " + GlyphNone + " esc cancel", Role: RoleMuted}}, Focused: true, Hue: RoleAttention})
+	for i, k := range mergeProblemKinds {
+		marker := S(RoleText, "  ")
+		if i == d.kind {
+			marker = S(RoleAccent, GlyphSelect+" ")
 		}
-	} else {
-		lines = mergeAbove(d.it)
-		if d.asksY() {
-			hint = "y merge " + GlyphNone + " n esc cancel"
-			if keys := "← → enter " + GlyphNone + " " + hint; Width(title)+Width(keys)+9 <= r.W { // drawFrame: the corners, a cell around each and one between
-				hint = keys
-			}
-			buttons := Line{dialogButton(mergeButton, !d.cancel), S(RoleText, "  "), dialogButton(cancelButton, d.cancel)}
-			lines = append(lines, Line{{Text: mergeQuestion(d.it), Role: RoleText}}, nil, buttons)
-		} else {
-			lines = append(lines, Line{S(RoleText, mergeQuestion(d.it)+" Type "+guardrailWord)},
-				Line{S(RoleMuted, "> "), S(RoleText, d.typed), S(RoleAccent, "▏")})
-		}
-		if d.note != "" {
-			lines = append(lines, Line{S(RoleError, d.note)})
-		}
-	}
-	drawFrame(g, r.X, r.Y, r.W, r.H, Frame{Title: Line{{Text: title, Role: RoleText}},
-		Label: Line{{Text: hint, Role: RoleMuted}}, Focused: true, Hue: RoleAttention})
-	for i, l := range lines {
-		if y := r.Y + 1 + i; y < r.Y+r.H-1 {
-			drawLine(g, r.X+2, y, r.W-4, FitLine(l, r.W-4), false)
+		if y := r.Y + 2 + i; y < r.Y+r.H-1 {
+			drawLine(g, r.X+2, y, r.W-4, FitLine(Line{marker, S(RoleText, k)}, r.W-4), false)
 		}
 	}
 }
@@ -356,40 +357,6 @@ func guardrailLabel(it bus.MergeItem) string {
 		return "guardrail change"
 	}
 	return ""
-}
-
-// guardrailMax bounds the paths the confirm lists; the row keeps up to
-// guardrail.ShownMax and a "+N".
-const guardrailMax = 6
-
-// guardrailLines are the confirm's lines on a guardrail row: the label, then
-// the paths (at most guardrailMax, then how many more), or why the row is
-// treated as one; none on an ordinary row.
-func guardrailLines(it bus.MergeItem) []Line {
-	if !it.GuardrailChange() {
-		return nil
-	}
-	out := []Line{{S(RoleAttention, "guardrail change: it can weaken the project's own checks")}}
-	if !it.Classified {
-		return append(out, Line{S(RoleMuted, "  "), S(RoleText, guardrailLabel(it))})
-	}
-	paths, more := it.Guardrail, 0
-	if n := len(paths); n > 0 && strings.HasPrefix(paths[n-1], "+") { // the row's own cut: "+N"
-		if k, err := strconv.Atoi(paths[n-1][1:]); err == nil {
-			paths, more = paths[:n-1], k
-		}
-	}
-	shown := paths
-	if len(shown) > guardrailMax {
-		shown, more = shown[:guardrailMax-1], more+len(shown)-guardrailMax+1
-	}
-	if more > 0 {
-		shown = append(append([]string{}, shown...), fmt.Sprintf("… %d more", more))
-	}
-	for _, p := range shown {
-		out = append(out, Line{S(RoleMuted, "  "), S(RoleText, p)})
-	}
-	return out
 }
 
 // shortHead is a head's first 12 characters.

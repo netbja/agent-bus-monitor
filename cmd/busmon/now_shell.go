@@ -388,7 +388,7 @@ func cardNudge(c boardCard, cause string) string {
 }
 
 // nowMerge is m on a Board card (busmon-future §4.2): a card with a PR
-// ready opens the typed-yes dialog; any other card only says why not.
+// ready opens its question; any other card only says why not.
 func (m *Model) nowMerge() {
 	r, ok := m.nowRowByKey(m.lists.now.Selected())
 	if !ok {
@@ -410,5 +410,6 @@ func (m *Model) nowMerge() {
 		m.ui.flash, m.ui.flashErr = "m: this row has no PR to merge", true
 		return
 	}
-	m.openMergeYes(head)
+	it, ok := m.mergeItemOf(head)
+	m.openMergeQuestion(it, ok, r.Key)
 }

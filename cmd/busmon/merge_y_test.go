@@ -81,7 +81,7 @@ func wantNoYes(t *testing.T, m Model, f *mergeFake, open bool, flash string) {
 
 func wantYes(t *testing.T, m Model, f *mergeFake) {
 	t.Helper()
-	if len(f.calls) != 1 || f.calls[0] != "charlie "+mrGreen || m.ui.merge != nil || !strings.Contains(m.ui.flash, "PR 309 went to master") {
+	if len(f.calls) != 1 || f.calls[0] != "charlie "+mrGreen || m.ui.merge != nil || !strings.Contains(m.ui.flash, "PR 309 went to master") && !strings.Contains(m.ui.flash, "PR #309 is with master") {
 		t.Fatalf("calls %v, box open %v, flash %q", f.calls, m.ui.merge != nil, m.ui.flash)
 	}
 }
@@ -89,7 +89,7 @@ func wantYes(t *testing.T, m Model, f *mergeFake) {
 func TestMergeYSends(t *testing.T) {
 	m, f, _ := mergeBox(t)
 	g := m.grid().plain()
-	for _, want := range []string{"Merge PR 309 (" + mrGreen[:12] + ")?", "[ Merge ]", "[ Cancel ]", "y merge"} {
+	for _, want := range []string{"Merge PR #309 into dev?", "commit " + mrGreen[:12] + " ", "[ Merge ]", "[ Cancel ]", "Enter merge"} {
 		if !strings.Contains(g, want) {
 			t.Errorf("the box lacks %q:\n%s", want, g)
 		}
@@ -124,7 +124,7 @@ func TestMergeNoCloses(t *testing.T) {
 		"n":       func(m Model) Model { return keys(t, m, 'n') },
 		"esc":     func(m Model) Model { return keys(t, m, kEsc) },
 		"Cancel":  func(m Model) Model { x, y := onScreen(t, m, "[ Cancel ]"); return clickRun(t, m, x+1, y) },
-		"outside": func(m Model) Model { r := m.mergeDialogRect(); return clickRun(t, m, r.X-1, r.Y+1) },
+		"outside": func(m Model) Model { r := m.mergeLayoutOf().box; return clickRun(t, m, r.X-1, r.Y+1) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, f, _ := mergeBox(t)
@@ -132,7 +132,7 @@ func TestMergeNoCloses(t *testing.T) {
 		})
 	}
 	m, f, _ := mergeBox(t)
-	x, y := onScreen(t, m, "Merge PR 309 (")
+	x, y := onScreen(t, m, "approved by")
 	wantNoYes(t, clickRun(t, m, x, y), f, true, "")
 }
 
@@ -251,7 +251,7 @@ func TestMergeYOnlyWhatIsDrawn(t *testing.T) {
 			m, f, _ := mergeBox(t)
 			m = step(t, m, tea.WindowSizeMsg{Width: w, Height: h})
 			g := m.grid().plain()
-			drawn := strings.Contains(g, "Merge PR 309 ("+mrGreen[:12]+")?") && strings.Contains(g, "[ Merge ]") && strings.Contains(g, "[ Cancel ]")
+			drawn := strings.Contains(g, "Merge PR #309") && strings.Contains(g, "commit "+mrGreen[:12]) && strings.Contains(g, "approved by") && strings.Contains(g, "[ Merge ]") && strings.Contains(g, "[ Cancel ]")
 			seen[drawn]++
 			m = sayKey(t, m, key)
 			if drawn != (len(f.calls) == 1) {
@@ -366,21 +366,24 @@ func TestMergeBoxBecomesAGuardrail(t *testing.T) {
 			m = clickRun(t, m, x+3, y)
 		}
 		wantNoYes(t, m, f, true, "")
-		if g := m.grid().plain(); !strings.Contains(g, "Type guardrail") || !strings.Contains(g, "roles.toml") || strings.Contains(g, "[ Merge ]") {
+		if g := m.grid().plain(); !strings.Contains(g, "Type the word guardrail to merge.") || !strings.Contains(g, "own checks, in the top folder") || strings.Contains(g, "[ Merge ]") {
 			t.Fatalf("%s: the box does not ask the word:\n%s", how, g)
 		}
 		wait(time.Second)
 		for m.ui.merge.typed != "" {
 			m = keys(t, m, kBackspce)
 		}
-		m = pressRun(t, keys(t, m, wordKeys("guardrail")...), kEnter)
+		m = keys(t, m, wordKeys("guardrail")...)
+		wait(time.Second)
+		m = sayKey(t, m, kEnter)
 		if len(f.calls) != 1 || f.calls[0] != "guardrail charlie "+mrGreen {
 			t.Fatalf("%s: the word then: calls %v", how, f.calls)
 		}
 	}
 }
 
-// A guardrail row's box takes no y and no click: its word, then Enter.
+// A guardrail row's window takes no y, and a click in it sends nothing: on the field it
+// selects it, on Cancel and outside it is the no.
 func TestMergeGuardrailTakesNoYNorClick(t *testing.T) {
 	wait := handClock(t)
 	m, f := yesShell(t)
@@ -388,14 +391,32 @@ func TestMergeGuardrailTakesNoYNorClick(t *testing.T) {
 	m = keys(t, onMergePage(t, yesPoll(t, m, shellNow), mrGreen), 'm')
 	wait(time.Second)
 	m = say(t, m)
-	r := m.mergeDialogRect()
+	wait(time.Second)
+	m = sayKey(t, m, kRight)
+	fx, fy := onScreen(t, m, "> y")
+	r := m.mergeLayoutOf().box
+	cx, cy := onScreen(t, m, "[ Cancel ]")
 	for y := r.Y; y < r.Y+r.H; y++ {
 		for x := r.X; x < r.X+r.W; x++ {
+			if y == cy && x >= cx && x < cx+len("[ Cancel ]") {
+				continue
+			}
+			m.ui.merge.sel = btnCancel
 			m = clickRun(t, m, x, y)
+			wantNoYes(t, m, f, true, "")
+			if on := y == fy && x >= fx && x < fx+fieldW; (m.ui.merge.sel == btnMerge) != on {
+				t.Fatalf("a click at %d,%d: the field selected %v, want %v", x, y, !on, on)
+			}
 		}
 	}
-	m = clickRun(t, m, 0, 0) // outside: the word typed so far is not lost
-	wantNoYes(t, m, f, true, "")
+	for name, at := range map[string][2]int{"Cancel": {cx + 1, cy}, "outside": {0, 0}} {
+		saved := *m.ui.merge
+		n := clickRun(t, m, at[0], at[1])
+		if n.ui.merge != nil || len(f.calls) != 0 {
+			t.Errorf("a click on %s: open %v, calls %v", name, n.ui.merge != nil, f.calls)
+		}
+		m.ui.merge = &saved
+	}
 }
 
 // The refusals are checked again when y acts: an agent's busmon, and a yes
@@ -416,7 +437,7 @@ func TestMergeTwoPRsAtOneHead(t *testing.T) {
 	other.Number, other.Guardrail = 310, []string{"roles.toml"}
 	q.Items = append([]bus.MergeItem{other}, q.Items...)
 	m = yesPoll(t, m, shellNow.Add(time.Second))
-	if g := m.grid().plain(); !strings.Contains(g, "Merge PR 309 (") || !strings.Contains(g, "[ Merge ]") {
+	if g := m.grid().plain(); !strings.Contains(g, "Merge PR #309 ") || !strings.Contains(g, "[ Merge ]") {
 		t.Fatalf("the box took the other PR:\n%s", g)
 	}
 	wantYes(t, say(t, m), f)

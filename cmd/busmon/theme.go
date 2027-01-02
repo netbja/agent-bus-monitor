@@ -509,6 +509,7 @@ const (
 	GlyphSmallDot    = "◦" // the Plan timeline's "requested" (plan-lifecycle §B7)
 	GlyphSquare      = "■" // the Plan timeline's "merged"
 	GlyphEnDash      = "–" // a count that does not exist (the Releases list, plan-lifecycle §B5), never 0
+	GlyphMinus       = "−" // the lines a merge deletes (merge-box §4.2)
 	GlyphBarFull     = finedraw.Full
 	GlyphBarEmpty    = finedraw.Empty
 	GlyphShadeDark   = finedraw.Shade3 // the Plan's bars: merge queue (board-plan-refinements §6.1)
@@ -758,7 +759,7 @@ var UIGlyphs = []string{
 	GlyphClock, GlyphAtLeast, GlyphPause, GlyphSources, GlyphTreeMid, GlyphTreeLast, GlyphCross,
 	GlyphSmallDot, GlyphSquare, GlyphEnDash, GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions,
 	GlyphChallenge, GlyphChipCard, GlyphUnread, GlyphStale, GlyphProgFull, GlyphProgEmpty,
-	GlyphLight, GlyphDark, GlyphCardFocus, GlyphOpened, GlyphUpdate,
+	GlyphLight, GlyphDark, GlyphCardFocus, GlyphOpened, GlyphUpdate, GlyphMinus,
 }
 
 // pulseLevels are the chat pulse's LED levels, in percent, brightest first

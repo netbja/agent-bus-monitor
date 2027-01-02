@@ -1,6 +1,8 @@
 package main
 
 import (
+	"slices"
+
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -155,11 +157,11 @@ func drawConfirmDialog(g *grid, d *confirmDialog, w, h int) {
 }
 
 // drawModalBox is a modal's box over g (the confirm dialog's, About's): the
-// screen behind dimmed, the box filled solid, its frame f drawn.
-func drawModalBox(g *grid, box Rect, f Frame) {
+// screen behind dimmed but the places lit, the box filled solid, its frame f drawn.
+func drawModalBox(g *grid, box Rect, f Frame, lit ...Rect) {
 	for y := 0; y < g.h; y++ { // dim what is behind
 		for x := 0; x < g.w; x++ {
-			if !box.contains(x, y) {
+			if !box.contains(x, y) && !slices.ContainsFunc(lit, func(r Rect) bool { return r.contains(x, y) }) {
 				c := &g.cells[y*g.w+x]
 				if c.st.Fade == 0 || c.st.Fade > dimFade {
 					c.st.Fade = dimFade
