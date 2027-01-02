@@ -227,6 +227,22 @@ func TestTodayALineHeldElsewhereKeepsItsAnswer(t *testing.T) {
 	}
 }
 
+// §6: what an older agentbus asks the new one while it updates, and what the
+// scripts ask. Their verbs are in no usage line, and a refusal stops the update.
+func TestTodayWhatAnotherBuildAsksIsAnswered(t *testing.T) {
+	w := NewWorld(t, "")
+	env := []string{"ROLES_TOML=" + filepath.Join(repoRoot(t), "roles.toml")}
+	for line, says := range map[string]string{
+		"acl want --json":         `"users"`,
+		"roles skill-plan --json": "{",
+		"roles projects-dir":      "/",
+	} {
+		if r := w.Agentbus(env, strings.Fields(line)...); r.Code != 0 || !strings.Contains(r.Out, says) {
+			t.Errorf("%s: exit %d, want 0 and %q\nstdout: %s\nstderr: %s", r.Line, r.Code, says, r.Out, r.Err)
+		}
+	}
+}
+
 // §9: --ref and --subject are read wherever they stand in a challenge.
 func TestTodayAChallengesFlagsMayFollowItsText(t *testing.T) {
 	w := NewWorld(t, "")

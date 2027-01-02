@@ -125,9 +125,23 @@ The "after" run uses the same script, unchanged.
   'ExecStart\|ProgramArguments\|ShellJoin('`;
   `be4` runs it again, and looks for `exec.Command` of agentbus's own binary. At `1166ebd41` the first search adds one unit,
   `broker run --dir` (`service/broker.go`), and ssh starts `node serve`: both commands are `Internal`, so they are in the table.
-- **Other lines that an older process starts** are checked, and hold only flags this build declares: `holder drain <p> --ask` and
-  `--approved <ask> --json` (the pass of an update), `resume --yes` (a hook), and what an open busmon starts (`up`, `backup`, `attach`).
-  A flag of one of these is never taken out of `commands.go`: a test holds the list.
+- **A second word is refused only where the command refuses it today:** `be4` adds its guidance to that refusal, and never decides from the
+  usage lines of `commands.go`, which are not whole: `acl want`, `roles skill-plan` and `roles projects-dir` work and are in none. An older
+  agentbus that updates asks the new one for the first two, so refusing them would fail every such update. `be4` adds the three to
+  the usage lines, for the closest matches.
+- **Lines that another build starts, and that are checked.** They hold only flags this build declares:
+
+  | Started by | Lines |
+  |---|---|
+  | an update, in the older build, asking the new one (`update/`, `cmd/agentbus/updatedrain.go`, `servicebuild.go`, `updatecmd.go`) | `--version`, `version`; `acl want --json`, `acl check --json`, `acl sync --all --expect <digest>`; `roles skill-plan --json`; `broker restart`, `service stale`, `service restart <kind>`; `holder drain <p> --ask`, and `--approved <ask> --json`; `code-intel pins --changed` |
+  | an open busmon (`cmd/busmon`) | `version`; `up <p>`, `--resume`; `down <p>`, `suspend --yes`, `resume --yes`; `backup`, `--secrets`; `attach <agent>`; `service start`, `service restart <kind>`; `holder drain <p>` with its flags; `acl sync --all --expect <digest> --by <name> --json`; `reload <role> --fresh`, `pause --for <d>`, `self-repair reset`, `request priority`, `retro request`, `ci reset`, and the global `--project`, `--host`, `--as` |
+  | a hook, detached (`resumeall.go`) | `resume --yes` |
+  | the scripts of a checkout (`scripts/`) | `roles projects-dir`, `config get <key>`, `pane <role>`, `cmd <target> <words>` |
+
+  The installer (`setup/`) starts its own build's agentbus. `be4` makes this table again, since a list made by hand was short twice in
+  review, from three searches: the two above, and the argument lists given to a runner, `git grep -nE 'setup\.Cmd\{|Cmd\{Name:|\[\]string\{"'` over
+  `update`, `setup`, `cmd` and `scripts`. **One test holds it:** each line goes through the check and is not refused. So a flag of one of these is never taken out of
+  `commands.go`.
 - **`--help` comes before the check.** Since #1495 a `--help` word anywhere before a bare `--` asks for help, message or not
   (`helpRequest`): it is never an unknown flag.
 - **Unknown task:** the closest names among the board's, from `request`, `board` and `task`. A name that is not
@@ -226,7 +240,7 @@ format. The tests of `bus/` already run each change on both brokers (`bothbroker
   | | Who writes `gateinfo:<agent>` |
   |---|---|
   | native broker | any process of the account, as for `gate:`. Its person's rule looks only at the kinds of `aclPersonOnly` (`bus.PersonOnly`, asked by `Server.personal`), and this kind is not one: run on #1487's head, where it is as on dev, `PersonOnly("gateinfo:coder")` is false. A broker of an older build says the same, so it refuses nothing |
-  | Redis, `broker.acl` on | every user that writes `gate:`, once the users are made again: their rules come from `bus/keykinds.go`. Before that it is refused, and the note is printed |
+  | Redis, `broker.acl` on | `admin` and `busmon` at once: their rule is `~*`. `master`, `dispatcher`, `agent` and `concierge` once their users are made again (`agentbus acl sync`): their rules list the kinds of `bus/keykinds.go` (`aclWrites`). Until then theirs is refused, and the note is printed. A reviewer's own user and the observer never, as for `gate:` |
   | an external agent (#1487) | nobody: `gate:*` is closed to them, and so is this kind |
 
   It is **not** put in `aclPersonOnly`: an agent opens the challenge. So it proves nothing, and nothing is decided on it.
