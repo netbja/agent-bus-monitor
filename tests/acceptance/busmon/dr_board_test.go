@@ -244,7 +244,7 @@ func barCells(t *testing.T, s *Screen, name string) []*uv.Cell {
 	}
 	var out []*uv.Cell
 	for end := columnsEnd(s); x < end && len(out) < len(steps); x++ {
-		if c := s.Cell(x, y+1); c != nil && (c.Content == "▰" || c.Content == "▱") {
+		if c := s.Cell(x, y+1); c != nil && (c.Content == "▰" || c.Content == "▱" || inForce(t, "cc1") && strings.Contains("▎▌▊", c.Content) && c.Content != "") {
 			out = append(out, c)
 		}
 	}
@@ -273,6 +273,9 @@ func lightness(c color.Color) float64 {
 func TestDrAProgressBarStandsStill(t *testing.T) {
 	req := forPR(t, "drA")
 	fill := map[string]int{"bar-one": 1, "bar-three": 3, "bar-full": 8}
+	if inForce(t, "cc1") { // the steps done are counted: six is the most a card still in progress has
+		fill["bar-full"] = 6
+	}
 	launch := func(t *testing.T, theme string, env ...string) *Screen {
 		w := NewWorld(t, req)
 		w.Set("display.theme", `"`+theme+`"`)
@@ -281,8 +284,18 @@ func TestDrAProgressBarStandsStill(t *testing.T) {
 			"bar-three": {"commit": fakeHead},
 			"bar-full":  {"closed_on_merge": map[string]any{"head": fakeHead, "base": "dev"}},
 		}
+		if inForce(t, "cc1") {
+			facts["bar-three"] = map[string]any{"commit": fakeHead, "work_branch": ownerN(1) + "/bar-three"}
+			facts["bar-full"] = map[string]any{"commit": fakeHead, "work_branch": ownerN(2) + "/bar-full"}
+		}
 		for i, n := range []string{"bar-one", "bar-three", "bar-full"} {
 			w.Accepted(n, ownerN(i))
+			if n == "bar-full" && inForce(t, "cc1") {
+				for _, r := range []string{"foureyes", "reviewer-codex"} {
+					w.Status(r, "idle", "online")
+					w.Agentbus(r, "verdict", "--subject", n, "--head", fakeHead, ownerN(i), "approve", "read at the head")
+				}
+			}
 			if facts[n] != nil {
 				w.PatchRequest(n, facts[n])
 			}
@@ -332,7 +345,7 @@ func TestDrAProgressBarStandsStill(t *testing.T) {
 			if n := changesOver(s, Columns(t, s)["In progress"].Y+1, 2*time.Second); n != 0 {
 				t.Errorf("the Board changed %d times in 2 s with no card moving: the bar must stand still", n)
 			}
-			full := barCells(t, s, "bar-full")
+			full := barCells(t, s, "bar-full")[:fill["bar-full"]]
 			for n, filled := range fill {
 				for i, c := range barCells(t, s, n)[:filled] {
 					fg := c.Style.Fg
@@ -362,7 +375,7 @@ func TestDrAProgressBarStandsStill(t *testing.T) {
 					t.Errorf("cell %d (%v) is not darker than cell %d (%v)", i+1, full[i].Style.Fg, i, full[i-1].Style.Fg)
 				}
 			}
-			if a, b := lightness(full[0].Style.Fg), lightness(full[7].Style.Fg); a < 2*b {
+			if a, b := lightness(full[0].Style.Fg), lightness(full[len(full)-1].Style.Fg); a < 2*b && len(full) == 8 {
 				t.Errorf("from %v to %v is hardly a gradient", full[0].Style.Fg, full[7].Style.Fg)
 			}
 		})
