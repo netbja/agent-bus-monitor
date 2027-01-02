@@ -36,13 +36,20 @@ func realCreateDeps(stdout, stderr io.Writer) createDeps {
 	return createDeps{startDeps: realStartDeps(stdout, stderr), Holder: underHolder(os.Getenv),
 		Lock: func(project string) (func(), error) { return upLock(upCacheDir(os.Getenv))(project, false) },
 		Claim: func(ctx context.Context, project string, dry bool) (before, after string, err error) {
-			b, done, err := bus.OpenEnv(ctx, os.Getenv, "", project)
+			c, err := bus.ConnectContext(ctx, "")
 			if err != nil {
 				return "", "", fmt.Errorf("the broker does not answer: %w; nothing done", err)
 			}
-			defer done()
+			defer c.Close()
+			b, err := bus.Open(c, project)
+			if err != nil {
+				return "", "", fmt.Errorf("the broker does not answer: %w; nothing done", err)
+			}
 			if before, err = b.ProjectID(ctx); err != nil {
 				return "", "", fmt.Errorf("the broker cannot say whether %s has an id: %w; nothing done", project, err)
+			}
+			if b, _, err = toCreate(ctx, c, b, os.Getenv, dry, nativeAnswers); err != nil {
+				return before, "", err
 			}
 			if dry {
 				return before, before, lifeWould(ctx, b)

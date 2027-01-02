@@ -63,7 +63,7 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 	if m.afterCard(k) { // the end of an Enter on the chat's card (chat_card.go)
 		return nil
 	}
-	m.ui.keyPasted = m.cardInput(k.Code == keyUp || k.Code == keyDown || k.Code == keyLeft || k.Code == keyRight)
+	m.ui.keyPasted = m.cardInput()
 	pre := m.composeInput() // a pending Enter or Tab becomes text first (compose_enter.go)
 	cmd := m.keyOn(k, msg)
 	return tea.Batch(pre, cmd)

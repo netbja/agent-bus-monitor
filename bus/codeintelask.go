@@ -120,6 +120,8 @@ func (b *Bus) InstallProvable(ctx context.Context) error {
 	switch {
 	case err == nil:
 		return nil
+	case errors.Is(err, ErrInstallACLOff): // the native broker's own words
+		return err
 	case errors.Is(err, ErrMergeACLOff):
 		return fmt.Errorf("%w (%v)", ErrInstallACLOff, err)
 	}

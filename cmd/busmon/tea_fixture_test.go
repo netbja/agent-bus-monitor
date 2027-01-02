@@ -120,7 +120,7 @@ func fixtureShell(t testing.TB, w, h int) Model {
 func step(t testing.TB, m Model, msg tea.Msg) Model {
 	t.Helper()
 	next, _ := m.Update(msg)
-	return marked(next.(Model))
+	return cardMarkBack(marked(next.(Model)))
 }
 
 // marked is m once the mark of the last key on a merge's question came back: the tests
@@ -129,6 +129,16 @@ func step(t testing.TB, m Model, msg tea.Msg) Model {
 func marked(m Model) Model {
 	if d := m.ui.merge; d != nil && d.wait == 0 {
 		d.behind, d.mark = false, 0
+	}
+	return m
+}
+
+// cardMarkBack is m once the mark of the last key on the chat's card came back: the tests
+// that step say how far apart two keys are with the clock alone. An Enter that waits
+// keeps its own.
+func cardMarkBack(m Model) Model {
+	if c := m.ui.compose; c != nil && c.chat != nil && c.chat.wait == 0 {
+		c.chat.behind, c.chat.mark = false, 0
 	}
 	return m
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -167,5 +168,19 @@ func TestACLDrainYesIsThePersons(t *testing.T) {
 	}
 	if c, err := as(ACLBusmon).DrainApproved(ctx, id2, "v9+z", "v9"); err != nil || c != DrainYes {
 		t.Fatalf("busmon's yes, the gate: %q %v", c, err)
+	}
+}
+
+// PersonOnly says of a record what the ACL says of its key.
+func TestPersonOnly(t *testing.T) {
+	for kind := range keyKinds {
+		if got := PersonOnly(broker.Key(strings.ReplaceAll(kind, "*", "x"))); got != aclPersonOnly[kind] {
+			t.Errorf("%s: %v", kind, got)
+		}
+	}
+	for k, want := range map[broker.Key]bool{"mergeyes:pr1-00": true, "mergeyes:": true, "mergeyes:a:b": true, "mergeyes": false, "person:x": false, "personx": false, "": false} {
+		if PersonOnly(k) != want {
+			t.Errorf("%q: %v", k, !want)
+		}
 	}
 }

@@ -147,7 +147,7 @@ card, and only its button clears it. `m`, the page and Activity read one as toda
 ### 3.5 With the messages selected
 `↑ ↓` select, `Enter` unfolds a long one or opens a report's page, `y` copies, `R` replies, `Esc` goes back. The page
 has the sources, the actions and the details, so the chat's own unfolded report (`chatReview`) goes. A typed letter other than those
-goes to the input. chat-ease's `c` closes the chat from there, unchanged.
+goes to the input, `c` too (the person's answer of 2027-01-02, `chat-click-focus`; before, it closed the chat).
 
 ## 4. The card
 

@@ -201,8 +201,11 @@ func (c *conn) damage(ctx context.Context) (string, error) {
 	return says, nil
 }
 
-// corrupt is whether err is SQLite finding the file damaged.
+// corrupt is whether err is SQLite, or this package, finding the file damaged.
 func corrupt(err error) bool {
+	if errors.As(err, new(notWhole)) {
+		return true
+	}
 	var e *sqlite.Error
 	return errors.As(err, &e) && (e.Code()&0xff == sqlite3.SQLITE_CORRUPT || e.Code()&0xff == sqlite3.SQLITE_NOTADB)
 }
