@@ -203,6 +203,7 @@ func TestTodayALineHeldElsewhereKeepsItsAnswer(t *testing.T) {
 		{"update --auto --bogus", 2, "usage: agentbus [--project <p>] update"},
 		{"update --check --bogus", 2, "usage: agentbus [--project <p>] update"},
 		{"update --drains --bogus", 2, "usage: agentbus [--project <p>] update"},
+		{"update --services --bogus", 2, "usage: agentbus [--project <p>] update"},
 		// These two read their words once they have their broker, and refuse
 		// one they do not know: nothing is started here.
 		{"dispatch --bogus", 2, `error: dispatch: unknown argument "--bogus"`},

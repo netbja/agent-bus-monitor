@@ -3,6 +3,10 @@
 Status: approved, and §11 answered on 2026-12-28. Directive `1798465118440-0`, task
 `bus-ease-spec`. Every file:line was read at origin/dev `7799fc8c4`.
 
+**Read again on 2027-01-02** at origin/dev `1166ebd41`, after the native broker (#1456), with #1487 (external agents, open, read at
+`67bc4e2db`). `be1` (#1408) and `be2`'s script (#1413) are merged; `be3` to `be8` are not started. Changed: §2, §6, §7, §8, §9, §10. Every other
+function and file named here is still there, under that name.
+
 **Goal:** fewer model requests per task, and nothing left for the model to interpret. No compact language, no new
 dependency. Every message already written stays readable.
 
@@ -35,6 +39,9 @@ ignores the flag, prints other subjects' verdicts and exits 0. No count shows th
 | `be6` | 2 | `agentbus task <task>` | `be5` |
 | `be7` | 3 | typed challenges | `be6` |
 | `be8` | 4 | the next command, then the "after" run | `be7` |
+
+`be3` also waits for the "before" run's results: `docs/audits/bus-ease/` holds the script and no result at `1166ebd41`, and once `be3`
+is merged that run can only be made on an older build.
 
 Each PR starts from `origin/dev`, adds one fragment in `docs/operator-notes.d/`, and changes the skill and
 `docs/AGENT-BUS-GUIDE.md` lines that become false.
@@ -113,10 +120,16 @@ The "after" run uses the same script, unchanged.
 
   An exit 2 there does harm: it blocks a stop (`turnHook` always exits 0), or `Restart=on-failure` starts the unit again
   (`service run` exits 0 on an invalid line on purpose). Each has a test with an unknown flag: same exit and same
-  output as before. The updater's loop, which an update does not restart, also starts `update --auto`, `--check` and
-  `--drains` from an older build: `be4` leaves these three lines unchecked too. The list comes from `git grep
+  output as before. The updater's loop, which an update does not restart, also starts `update --auto`, `--check`,
+  `--drains` and `--services` (#1470) from an older build: `be4` leaves these four lines unchecked too. The list comes from `git grep
   'ExecStart\|ProgramArguments\|ShellJoin('`;
-  `be4` runs it again, and looks for `exec.Command` of agentbus's own binary.
+  `be4` runs it again, and looks for `exec.Command` of agentbus's own binary. At `1166ebd41` the first search adds one unit,
+  `broker run --dir` (`service/broker.go`), and ssh starts `node serve`: both commands are `Internal`, so they are in the table.
+- **Other lines that an older process starts** are checked, and hold only flags this build declares: `holder drain <p> --ask` and
+  `--approved <ask> --json` (the pass of an update), `resume --yes` (a hook), and what an open busmon starts (`up`, `backup`, `attach`).
+  A flag of one of these is never taken out of `commands.go`: a test holds the list.
+- **`--help` comes before the check.** Since #1495 a `--help` word anywhere before a bare `--` asks for help, message or not
+  (`helpRequest`): it is never an unknown flag.
 - **Unknown task:** the closest names among the board's, from `request`, `board` and `task`. A name that is not
   plain is shown escaped, and no command is composed with it. All 996 on the board today are plain.
 - Closest: at most two letters changed, added, dropped or swapped. With none close, today's message.
@@ -141,7 +154,7 @@ waits on reviewer-codex, for a verdict; or architect, if the head moved since th
 
 | Line | Existing reader |
 |---|---|
-| state, owner, branch | `Bus.Board` and its request |
+| state, owner, branch | `Bus.Board` and its request; the branch is the one in review, else the `work_branch` declared at the accept |
 | head | the merge queue's record (`Bus.MergeQueue`), else the branch's tip in this checkout; the source is always named |
 | verdicts | `Bus.Verdicts` over the task's subjects (`plan.Subjects`; the task's own name when it is not the plan's), the newest of each reviewer |
 | class | the merge queue's record at this head, else `reviewClass` in this checkout |
@@ -175,25 +188,14 @@ waits on reviewer-codex, for a verdict; or architect, if the head moved since th
 - `--json` is versioned (`"v": 1`) and additive; `task`, `head` and `waits_on`, the text of that line, are among its
   fields. Exit 0, or 1 for an unknown task.
 
-## 8. The files the broker conversion also touches
+## 8. The broker conversion: done
 
-The directive had items 3 and 4 wait until the conversion has merged the files they touch. Still to convert: families
-14 (the leases, the wakes, the merge queue) and 15 (the project), then the plain Redis calls left in `bus/`
-(broker-interface §8). Read again at origin/dev `6a6c6d80a`, after the person's note (`1798469200346-0`):
-
-| File | Why items 3 and 4 touch it | State |
-|---|---|---|
-| **`bus/stream.go`** | `Event`, `ParseEntry`, and `cmd`, which writes the entry | **not converted**: 24 direct calls, none of them in these three |
-| `bus/gates.go`, `bus/delivery.go`, `bus/requests.go` | the record beside the gate, the delivered entry, a request's fields | converted |
-| `cmd/agentbus/main.go`, `subscribe.go`, `show.go`, `historycmd.go`, `commands.go`, `verdictcmd.go`, `relayed.go` | the commands and their readers | no Redis |
-
-- **Nothing in the native broker's design blocks them:** an entry's fields are free-form, so typed fields change no
-  schema and no wire format, and the gate's text stays as it is (§9).
-- What is left is two changes at once in `bus/stream.go`, in different functions. `bus/conductorkeys.go` is off the
-  list:
-  the conductor's challenges (`FencedChallenge`) stay untyped in `be7`.
-- **So only the directive's order held them, and the person lifted it** (`1798471744951-0`, 2026-12-28): `be7` follows
-  `be6`, whether or not `bus/stream.go` is converted by then.
+The directive had items 3 and 4 wait until the conversion had merged the files they touch, and the person lifted that order
+(`1798471744951-0`, 2026-12-28): `be7` follows `be6`. At `1166ebd41` nothing is left of it here: every file they touch (`bus/stream.go`,
+`gates.go`, `delivery.go`, `requests.go`, `forget.go`, and the commands) writes through `broker.Change`, and a project is on
+Redis or on the native broker by its file. An entry's fields are free-form on both, so typed fields change no schema and no wire
+format. The tests of `bus/` already run each change on both brokers (`bothbrokers.NewMirror`, `bus/mirror_test.go`):
+`be7`'s go there.
 
 ## 9. `be7`: typed challenges
 
@@ -205,7 +207,8 @@ The directive had items 3 and 4 wait until the conversion has merged the files t
   only. A bad value, or a flag given
   twice, writes nothing.
 - They are read before the message only, so an old command whose text holds the word `--base` means what it meant.
-- **Stored** as four fields of the `cmd` entry, absent when not given.
+- **Stored** as four fields of the `cmd` entry, absent when not given. The conductor's challenges (`FencedChallenge`,
+  `bus/conductorkeys.go`) stay untyped.
 - **The gate keeps its text as it is,** `challenger|[subject s] message`. The entry leaves the stream in about a day
   and a
   gate does not, so the head goes in a record beside it, `{p}:gateinfo:<agent>`, one field per ref: the gate's text
@@ -218,6 +221,17 @@ The directive had items 3 and 4 wait until the conversion has merged the files t
   second write fails or no head is given, would keep the old head as valid.
 - A failure of either change only prints a note: the gate and the entry are what a challenge is, and a broker whose
   users do not know the new key yet must not refuse one. `task` then says `head not recorded`.
+- **Who may write it, on each broker:**
+
+  | | Who writes `gateinfo:<agent>` |
+  |---|---|
+  | native broker | any process of the account, as for `gate:`. Its person's rule looks only at the kinds of `aclPersonOnly` (`bus.PersonOnly`, asked by `Server.personal`), and this kind is not one: run on #1487's head, where it is as on dev, `PersonOnly("gateinfo:coder")` is false. A broker of an older build says the same, so it refuses nothing |
+  | Redis, `broker.acl` on | every user that writes `gate:`, once the users are made again: their rules come from `bus/keykinds.go`. Before that it is refused, and the note is printed |
+  | an external agent (#1487) | nobody: `gate:*` is closed to them, and so is this kind |
+
+  It is **not** put in `aclPersonOnly`: an agent opens the challenge. So it proves nothing, and nothing is decided on it.
+- If #1487 is merged first, `be7` adds `gateinfo:*` to `Closed` in `broker/external/gate.go`: its test fails on a kind in neither list.
+  If `be7` is first, #1487 adds it.
 - **Known limit:** an older build removes nothing, and neither does a removal that failed. The same ref and the same
   words then still show the old head. It is shown only: `deliver` reads verdicts, never this record.
 - **The cleanup:** the next challenge removes the fields whose gate is closed. It reads the record first, the gates
@@ -226,7 +240,7 @@ The directive had items 3 and 4 wait until the conversion has merged the files t
 - **`ForgetAgent` drops the record with the gate** (`bus/forget.go`, which drops `gateKey` today): for an agent that is
   gone, no next challenge would clear it. It is a change of its own, after the forget: in the same one, a broker whose
   users do not know the new key would refuse the whole forget.
-- The new key is declared in `bus/keykinds.go`, not under `gate:`, whose every field older builds read as a gate.
+- The new key is declared in `bus/keykinds.go` as a record, like `gate:*`, so a restored gate keeps its head; and not under `gate:`, whose every field older builds read as a gate.
 - **Shown** on a line of their own, never beside the text, which could imitate them: `drain` and `thread` print it under
   the entry's line, `show` prints them among its header lines, before the text. In `subscribe`'s JSON they are new
   fields and `"v"` does not change. An entry without them prints as today.
@@ -274,6 +288,8 @@ An entry that asks for an act ends with one more line, after §9's:
   line break in `challenge --ref`, or in `verdict --subject`, puts a forged `next:` line there.
   Escaping covers the entries already written. The writers above, and `verdict` for its subject and its ref, also
   refuse a line break or a control character.
+- **An external agent** (#1487) reads the same lines, and can run `request accept` and `reply`. Its broker refuses it every verdict, so a
+  challenge read by one has no `next` line (`bus.External` says who reads).
 - `show` keeps the text's breaks, so its header always has one `next:` line, `next: none` when there is none, and the
   header ends at the first empty line: whatever comes after it is the sender's text.
 - **It grants nothing.** The command meets the same rules and prompts as if the agent had typed it. A person's own acts
