@@ -98,7 +98,7 @@ Each has its fact and its time. They replace today's list and its order.
 - **CI is no step.** Green says `CI green`, red `CI red`, not read says nothing.
 - **`code` is done when the review is asked** (the request is in review or done, or a reviewer was asked), not at the first file: until then it is the step under way. Its fact is shown from the first file.
 - **The step under way** is the first that is not done of `accepted`, `branch`, `code`, `review`, `approved`, `PR`, `merged`. `commits` goes along with `code` and is never the one.
-- **It does not go back in a round.** A step seen done, and a share seen reached, stay while busmon runs; `code` says `no change now` if the files went back. A round ends when a step's merge sends the request back to its agent (`merged_steps` grows), and when a request the merge closed is reopened (`reopened.at` changes, `bus/reopen.go`). Another request under the same name (another `id`, once the first is dropped from the board) has its own.
+- **It does not go back in a round.** A step seen done, and a share seen reached, stay while busmon runs; `code` says `no change now` if the files went back. A round ends when a step's merge sends the request back to its agent (`merged_steps` grows), and when a request the merge closed is reopened (`reopened.at` changes, `bus/reopen.go`). Another request under the same name (another `id`, once the first is dropped from the board) has its own. Code read before a round began is not counted in it: the card says `?` until its next read.
 
 **The bar** is eight cells: one `▰` for each step done, in today's shades, then one cell for the step under way, then `▱`. The person asked that it count the step under way (ask 1798879571254-0, question 3).
 How far that step is, is an **estimate**, from what has happened and never from the time: the time was measured and is wrong (the brief, "Why, measured", 2).
@@ -280,7 +280,7 @@ Each sentence was proved on a throwaway prototype: the wrong build beside it, al
 | §4.1 the share of `code`, `approved`, `merged` | `TestCc1TheWorkFillsTheSteps`, `TestCc1TheBusFillsTheSteps` | two commits as one; one approval as none; a green CI as none |
 | §4.1 CI red in red; three groups | `TestCc1TheBusFillsTheSteps` | red as plain text; a step in the wrong group |
 | §4.1 a round never goes back, the next starts again | `TestCc1TheBarDoesNotGoBack` | the share follows the files; `merged_steps` not read |
-| §4.1 a reopen starts a round, and so does another request of that name | `TestCc1AReopenStartsAgain`, `TestCc1TheSameNameAgain` | `reopened` not read; the name alone |
+| §4.1 a reopen starts a round, and so does another request of that name | `TestCc1AReopenStartsAgain`, `TestCc1TheSameNameAgain` | `reopened` not read; the name alone; the code read before |
 | §4.1 closed with no merge record is `?` | `TestCc1Merged` | `·` |
 | §4.2 each line of the mark's table, but the first | `TestCc1TheMark` | the second card at work; the oldest card the current one; held, background and declared not told apart; the mark still |
 | §4.2 it stands still with no animation or no dispatcher | `TestCc1TheMarkStandsStill` | each of the two not read |
