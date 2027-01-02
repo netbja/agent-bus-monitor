@@ -16,9 +16,7 @@ import (
 // write: its texts go through Preview and decide nothing but what is drawn.
 
 const (
-	glyphUpdate  = "↻"
 	glyphAct     = "!"
-	glyphFailed  = "✗"
 	drainMovedIn = 5 * time.Second // a name stays this long after its move
 	drainEndIn   = 8 * time.Second // and the row after the end
 	drainBar     = 24              // the cells of the bar over drainMarks agents
@@ -79,7 +77,7 @@ func drainKindYes(kind string) bool {
 // drainRow is the update's row, and whether there is one.
 func (m Model) drainRow() (drainRow, bool) {
 	v, ask := m.snap.drain, m.ui.drain.ask
-	r := drainRow{sign: glyphUpdate, role: RoleAccent, restRole: RoleText}
+	r := drainRow{sign: GlyphUpdate, role: RoleAccent, restRole: RoleText}
 	if !v.running && m.ui.drain.own && v.run.ID() == m.ui.drain.before || v.othersRecord() || v.running && len(v.run.Agents) == 0 {
 		r.starting = true
 		return r, true
@@ -170,7 +168,7 @@ func (m Model) drainRow() (drainRow, bool) {
 		}
 	}
 	if red := slices.Concat(failed, cut, carried); len(red) > 0 {
-		r.sign, r.role = glyphFailed, RoleError
+		r.sign, r.role = GlyphCross, RoleError
 		r.because(red)
 		return r, !m.drainCleared(v.run.ID())
 	}

@@ -144,7 +144,7 @@ func TestDrainMarks(t *testing.T) {
 		}
 	}
 	// As drawn: two cells and a space from 100 columns, one from 70, none under.
-	r := drainRow{sign: glyphUpdate, role: RoleAccent, moved: 1, total: 3, marks: drainMarksOf(roles, []int{1, 1, 0, 0, 1})}
+	r := drainRow{sign: GlyphUpdate, role: RoleAccent, moved: 1, total: 3, marks: drainMarksOf(roles, []int{1, 1, 0, 0, 1})}
 	for w, want := range map[int]string{100: " ↻ Update  ━━ ━━ ━━  1 of 3 moved", 99: " ↻ Update  ━━━  1 of 3 moved", 70: " ↻ Update  ━━━  1 of 3 moved", 69: " ↻ Update  1 of 3 moved"} {
 		if got := r.line(w, 0).text(); !strings.HasPrefix(got, want+" ") {
 			t.Errorf("%d columns: %q, want %q", w, got, want)
@@ -193,7 +193,7 @@ func TestDrainRowDropsInOrder(t *testing.T) {
 		t.Errorf("only %d left: the test proves nothing of the others", gone)
 	}
 	// The name whole at 60 columns behind the longest lead, and where a bar would be.
-	r = drainRow{sign: glyphFailed, role: RoleError, moved: 10, total: 14, marks: make([]Role, drainBar), lead: "cut while moving ", name: long, rest: ": it may be stopped", more: ", +1 more"}
+	r = drainRow{sign: GlyphCross, role: RoleError, moved: 10, total: 14, marks: make([]Role, drainBar), lead: "cut while moving ", name: long, rest: ": it may be stopped", more: ", +1 more"}
 	for w := 60; w < 120; w++ {
 		if got := r.line(w, 3).text(); !strings.Contains(got, r.lead+long) || Width(got) != w {
 			t.Errorf("%d columns: %q", w, got)
@@ -204,7 +204,7 @@ func TestDrainRowDropsInOrder(t *testing.T) {
 // How many more there are is not cut with the reason: an agent that an earlier
 // run stopped is never hidden.
 func TestDrainRowKeepsTheCountOfReasons(t *testing.T) {
-	r := drainRow{sign: glyphFailed, role: RoleError, moved: 1, total: 7, marks: make([]Role, 7)}
+	r := drainRow{sign: GlyphCross, role: RoleError, moved: 1, total: 7, marks: make([]Role, 7)}
 	r.because([]drainReason{{"stopped at ", "docs", ": its new terminal did not start and said nothing of why for three minutes"}, {"", "coder", ": x"}})
 	for w := 60; w < 200; w++ {
 		if got := r.line(w, 2).text(); !strings.Contains(got, "stopped at docs: its") || !strings.Contains(got, ", +1 more") || Width(got) != w {
@@ -212,7 +212,7 @@ func TestDrainRowKeepsTheCountOfReasons(t *testing.T) {
 		}
 	}
 	// The count's words go before it does.
-	long := drainRow{sign: glyphFailed, role: RoleError, moved: 1, total: 7, lead: "stopped at ", name: strings.Repeat("abcdefgh", 4), rest: ": no proof", more: ", +1 more"}
+	long := drainRow{sign: GlyphCross, role: RoleError, moved: 1, total: 7, lead: "stopped at ", name: strings.Repeat("abcdefgh", 4), rest: ": no proof", more: ", +1 more"}
 	if got := long.line(72, 0).text(); !strings.Contains(got, " 1/7 ") || !strings.Contains(got, ", +1 more") {
 		t.Errorf("a long name: %q", got)
 	}
