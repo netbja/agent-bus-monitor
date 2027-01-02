@@ -121,7 +121,11 @@ func TestCs4AGuardrailKeepsItsWord(t *testing.T) {
 	toCard(t, s, merge101)
 	it.Guardrail = []string{"roles.toml"}
 	w.MergeQueue(it)
-	awaitChatRow(t, s, "changes a guardrail")
+	if inForce(t, "mb3") {
+		awaitChatRow(t, s, "It changes one of the project's own checks")
+	} else {
+		awaitChatRow(t, s, "changes a guardrail")
+	}
 	time.Sleep(armed)
 	s.Press(KeyEnter)
 	noYes(t, w, s, "Enter after it became a guardrail change")
@@ -131,7 +135,7 @@ func TestCs4AGuardrailKeepsItsWord(t *testing.T) {
 		t.Errorf("a guardrail change has no button Merge…\n%s", chatAll(s))
 	}
 	s.Press(KeyEnter)
-	s.WaitText(5*time.Second, "Type guardrail")
+	s.WaitText(5*time.Second, asksWord(t))
 	s.Press(KeyEnter)
 	noYes(t, w, s, "the dialog without its word")
 	s.Type("guardrail")

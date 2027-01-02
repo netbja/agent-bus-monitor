@@ -201,6 +201,22 @@ const (
 	KindMoved             = "moved"
 )
 
+// The kinds of a Line that are no result's (drain-line §3.1).
+const (
+	KindNotLooked      = "not looked at yet"
+	KindTerminalEnded  = "terminal ended"         // it ended before any move: it is stopped, as after a closing
+	KindStoppedBefore  = "stopped before"         // by an earlier run
+	KindPerhapsStopped = "perhaps stopped before" // the same, and a look that failed does not prove it
+)
+
+// The kinds of a run's end.
+const (
+	EndDrained = "drained"
+	EndLeft    = "left"
+	EndStopped = "stopped" // by the person
+	EndFailed  = "failed"
+)
+
 var kindOrder = []string{KindFailed, KindWorking, KindPerson, KindDraft, KindBackground, KindBackgroundUnknown, KindConversation, KindProfile,
 	KindUnreadable, KindNotProved, KindOther, KindBusy, KindMoved}
 
@@ -213,33 +229,34 @@ const (
 
 // skipWhy is why the agent's terminal is not moved now, zero when it moves,
 // and unread, why its background work cannot be read ("" when it can, or with
-// --ignore-background): what waiting does not free, and a yes does.
-func skipWhy(ctx context.Context, d Deps, t termhost.Term, s bus.AgentSnapshot) (skip errSkip, unread string) {
+// --ignore-background): what waiting does not free, and a yes does. work
+// is what runs, when that is why.
+func skipWhy(ctx context.Context, d Deps, t termhost.Term, s bus.AgentSnapshot) (skip errSkip, unread string, work []agentstate.Work) {
 	if s.State == "working" {
-		return errSkip{KindWorking, "it declares working", nextIdle}, ""
+		return errSkip{KindWorking, "it declares working", nextIdle}, "", nil
 	}
 	in := d.Inspect(ctx, t)
 	switch {
 	case in.Err != nil || in.Gone:
-		return errSkip{KindUnreadable, "its terminal could not be read", nextAgain}, ""
+		return errSkip{KindUnreadable, "its terminal could not be read", nextAgain}, "", nil
 	case in.State == "working" || in.State == "blocked":
-		return errSkip{KindWorking, "its terminal shows it " + in.State, nextIdle}, ""
+		return errSkip{KindWorking, "its terminal shows it " + in.State, nextIdle}, "", nil
 	case in.Focused:
-		return errSkip{KindPerson, "a person is active in its terminal", "leave its terminal, then run holder drain again"}, ""
+		return errSkip{KindPerson, "a person is active in its terminal", "leave its terminal, then run holder drain again"}, "", nil
 	case d.IgnoreBackground:
 	case backgroundUnknown(in):
 		unread = cmp.Or(in.BackgroundSkip(), "background work: cannot inspect: its terminal's look judged none")
 	case in.BackgroundSkip() != "":
-		return errSkip{KindBackground, in.BackgroundSkip(), nextIgnore}, ""
+		return errSkip{KindBackground, in.BackgroundSkip(), nextIgnore}, "", in.Background.Work()
 	}
 	a, err := d.Host.Activity(ctx, t.ID)
 	if err != nil {
-		return errSkip{KindUnreadable, "its terminal could not be read", nextAgain}, ""
+		return errSkip{KindUnreadable, "its terminal could not be read", nextAgain}, "", nil
 	}
 	if a.Draft {
-		return errSkip{KindDraft, "a line is typed in its input, not sent", "send or clear that line, then run holder drain again"}, ""
+		return errSkip{KindDraft, "a line is typed in its input, not sent", "send or clear that line, then run holder drain again"}, "", nil
 	}
-	return errSkip{}, unread
+	return errSkip{}, unread, nil
 }
 
 // resumeOf is the record of the conversation that t's agent resumes in a new
@@ -301,6 +318,8 @@ type Report struct {
 	// Help is how the person ends a holder that gave no answer, some lines of
 	// text ("" when all did).
 	Help string `json:"-"`
+
+	stopped bool // the person ended it
 }
 
 // Result is one agent's row.

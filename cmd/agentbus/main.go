@@ -97,6 +97,9 @@ func main() {
 	}
 	// help reads the table only: no project, no broker.
 	if name, ok := helpRequest(args); ok {
+		if said := helpUnsent(args); said != "" {
+			fmt.Fprintln(os.Stderr, said)
+		}
 		os.Exit(runHelp(name, os.Stdout, os.Stderr))
 	}
 	if len(args) == 0 {

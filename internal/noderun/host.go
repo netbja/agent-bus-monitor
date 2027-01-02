@@ -73,8 +73,11 @@ func Run(ctx context.Context, d Deps, a Ask) int {
 	}
 	a.Snapshot, a.Prefix = snap.Commit, snap.Prefix
 
-	l, err := dial(ctx, d)
+	l, err := dialNode(ctx, d)
 	if err != nil {
+		if c := p.code(); c != 0 {
+			return c
+		}
 		say("not run: %v", err)
 		return NotRun
 	}
@@ -207,6 +210,9 @@ type link struct {
 	node string
 	once sync.Once
 }
+
+// dialNode is dial, a test's to stop first.
+var dialNode = dial
 
 func dial(ctx context.Context, d Deps) (*link, error) {
 	c := exec.CommandContext(ctx, "ssh", sshArgs(d)...)

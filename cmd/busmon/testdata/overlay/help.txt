@@ -99,7 +99,7 @@ KEYS
   u                    Ideas (F6) or an idea's page: undo this busmon's last state change (once)
   y                    copy
   Y                    copy the whole thread (a message's page) or the whole report (an agent's page)
-  m                    a merge page (Details on its card in master's chat): merge the PR: y, enter or a click on Merge in its box says yes (← → choose Cancel), a guardrail change asks for a typed word; master checks your yes (agentbus merge approved) and merges. On a row that is not ready, the footer says why
+  m                    a merge page: merge the PR: y, enter or a click on Merge in its box says yes (← → choose Cancel), a guardrail change asks for a typed word; master checks your yes (agentbus merge approved) and merges. On a row that is not ready, the footer says why
   p                    a merge page: say what is wrong (conflict, CI red, request changes, other), then write it in the compose window: to the PR's author with master's copy, or to master
   ←→                   tokens (U), inspecting the 24h chart: the 15-minute bucket before or after, its exact input and output and its start and end (esc leaves the inspection, then closes the page)
   n p ←→               the next or previous item of the list the page was opened from, as it was then (reopen to see newer lines)
@@ -245,7 +245,7 @@ KEYS
   the chat's decision (an ask's card)
   ← →                  the button before or after; they stop at the ends (on a question's options up and down too)
   1-9                  select the option of that number; it is never sent before Enter
-  enter                press the selected button: one press alone, on a card that has been there half a second. Merge is your yes to that PR at the head shown, a guardrail change asks for a typed word. Later sends nothing and shows the next thing
+  enter                press the selected button: one press alone, on a card that has been there half a second. Merge is your yes to that PR at the head shown, a guardrail change asks for a typed word. Details opens the PR in your browser and shows its link, which the button then copies. Later sends nothing and shows the next thing
   esc                  back to the input, the card kept; esc there folds it (a letter goes back too, and is typed)
   Esc Esc              close the chat, the draft kept: two Esc within half a second, the first acting at once (one that closes a list, or clears a selection does not count)
   tab                  the input; shift-tab the messages; nothing sent

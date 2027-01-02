@@ -69,11 +69,20 @@ func ReadGitHub(ctx context.Context, dir string, env []string, checks bool) ([]P
 		if p.Number <= 0 || !bus.ValidHead(p.HeadRefOid) {
 			return nil, errors.New("gh listed a PR with no valid number or head")
 		}
-		prs = append(prs, PR{Number: p.Number, Title: cleanText(p.Title), URL: cleanText(p.URL), Branch: cleanText(p.HeadRefName),
+		prs = append(prs, PR{Number: p.Number, Title: cleanText(p.Title), URL: cleanText(p.URL), FilesURL: ghFilesURL(p), Branch: cleanText(p.HeadRefName),
 			Head: p.HeadRefOid, Base: cleanText(p.BaseRefName), Draft: p.IsDraft,
 			Conflicting: p.Mergeable == "CONFLICTING", Checks: parseChecks(p.Rollup), ChecksCut: len(p.Rollup) >= ghRollupMax})
 	}
 	return prs, nil
+}
+
+// ghFilesURL is p's "Files changed" page on the host gh named; "" when its url is not
+// a pull request's page, or is not kept whole.
+func ghFilesURL(p ghPR) string {
+	if !strings.HasSuffix(p.URL, fmt.Sprintf("/pull/%d", p.Number)) || cleanText(p.URL) != p.URL {
+		return ""
+	}
+	return p.URL + "/files"
 }
 
 // cleanText is a forge's free text as the record keeps it: one line, no

@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -26,7 +27,15 @@ const (
 	prPage = "https://github.com/acme/" + prRepo + "/pull/101"
 )
 
-// detailsWorld is a world whose project is a checkout of acme/prRepo and whose xdg-open
+// opener is the program that opens a page on this system (§4.7).
+func opener() string {
+	if runtime.GOOS == "darwin" {
+		return "open"
+	}
+	return "xdg-open"
+}
+
+// detailsWorld is a world whose project is a checkout of acme/prRepo and whose opener
 // is script ("" none), with a display and no SSH, more added last. It records each call,
 // one argument a line.
 func detailsWorld(t *testing.T, script string, more ...string) *approvedWorld {
@@ -49,8 +58,8 @@ func detailsWorld(t *testing.T, script string, more ...string) *approvedWorld {
 		}
 	}
 	if script != "" {
-		w.write("bin/xdg-open", "#!/bin/sh\necho call >> "+w.path("opened")+"\nfor a; do echo \"$a\" >> "+w.path("opened")+"; done\n"+script+"\n")
-		if err := os.Chmod(w.path("bin/xdg-open"), 0o755); err != nil {
+		w.write("bin/"+opener(), "#!/bin/sh\necho call >> "+w.path("opened")+"\nfor a; do echo \"$a\" >> "+w.path("opened")+"; done\n"+script+"\n")
+		if err := os.Chmod(w.path("bin/"+opener()), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -59,7 +68,7 @@ func detailsWorld(t *testing.T, script string, more ...string) *approvedWorld {
 	return w
 }
 
-// opened is what xdg-open was called with, "" when it was not.
+// opened is what the opener was called with, "" when it was not.
 func (w *approvedWorld) opened() string {
 	b, _ := os.ReadFile(w.path("opened"))
 	return strings.TrimSpace(string(b))
@@ -168,7 +177,7 @@ func TestCs5OpensThePage(t *testing.T) {
 			linkSaid(t, s, 8*time.Second, c.want, "sent to your browser")
 			copies(t, s, c.want)
 			if got := w.opened(); got != "call\n"+c.want {
-				t.Errorf("xdg-open was called with %q, want once, with %q alone", got, c.want)
+				t.Errorf("%s was called with %q, want once, with %q alone", opener(), got, c.want)
 			}
 			stillAsked(t, w, s)
 		})
@@ -183,11 +192,11 @@ func TestCs5NoLink(t *testing.T) {
 	s.Until(5*time.Second, "busmon's own page is over the chat", func() bool { return chatEdge(s) == 0 && strings.Contains(s.Text(), "A first one") })
 	noYes(t, w, s, "Details")
 	if got := w.opened(); got != "" {
-		t.Errorf("xdg-open was called: %q", got)
+		t.Errorf("%s was called: %q", opener(), got)
 	}
 }
 
-// TestCs5NoBrowser: without a display, over SSH, or without xdg-open, nothing is tried
+// TestCs5NoBrowser: without a display, over SSH, or without the opener, nothing is tried
 // and the link is there to copy.
 func TestCs5NoBrowser(t *testing.T) {
 	for name, c := range map[string]struct {
@@ -197,9 +206,12 @@ func TestCs5NoBrowser(t *testing.T) {
 		"no display":     {"exit 0", []string{"DISPLAY="}},
 		"SSH_CONNECTION": {"exit 0", []string{"SSH_CONNECTION=10.0.0.1 1 10.0.0.2 22"}},
 		"SSH_TTY":        {"exit 0", []string{"SSH_TTY=/dev/pts/9"}},
-		"no xdg-open":    {"", nil},
+		"no opener":      {"", nil},
 	} {
 		t.Run(name, func(t *testing.T) {
+			if name == "no display" && runtime.GOOS == "darwin" {
+				t.Skip("macOS opens a page with no DISPLAY")
+			}
 			w := detailsWorld(t, c.script, c.env...)
 			w.queue(strings.Repeat("1", 40), prPage, "")
 			s := w.details(t, 80)
@@ -207,7 +219,7 @@ func TestCs5NoBrowser(t *testing.T) {
 			copies(t, s, prPage)
 			stillAsked(t, w, s)
 			if got := w.opened(); got != "" {
-				t.Errorf("xdg-open was called: %q", got)
+				t.Errorf("%s was called: %q", opener(), got)
 			}
 		})
 	}
@@ -226,8 +238,8 @@ func TestCs5TheOpenerFails(t *testing.T) {
 	})
 	t.Run("it stays", func(t *testing.T) {
 		w := detailsWorld(t, "") // its script needs a path of the world
-		w.write("bin/xdg-open", "#!/bin/sh\necho $$ > "+w.path("pid")+"\nexec sleep 60\n")
-		if err := os.Chmod(w.path("bin/xdg-open"), 0o755); err != nil {
+		w.write("bin/"+opener(), "#!/bin/sh\necho $$ > "+w.path("pid")+"\nexec sleep 60\n")
+		if err := os.Chmod(w.path("bin/"+opener()), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		pid := 0
@@ -307,7 +319,7 @@ func TestCs5NotTheirLink(t *testing.T) {
 			copies(t, s, links[len(links)-1])
 			stillAsked(t, w, s)
 			if got := w.opened(); got != "" {
-				t.Errorf("xdg-open was called: %q", got)
+				t.Errorf("%s was called: %q", opener(), got)
 			}
 		})
 	}

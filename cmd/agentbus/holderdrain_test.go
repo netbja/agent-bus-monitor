@@ -157,9 +157,10 @@ func TestHolderDrainRecordsTheLostAgents(t *testing.T) {
 	}
 	const why = "failed: its terminal ended while the dispatcher restarted"
 	if want := []holderdrain.Line{
-		{Role: "coder", State: holderdrain.StateFailed, Text: why, Session: "s-coder"},
-		{Role: "docs", State: holderdrain.StateFailed, Text: why, Profile: "claude-fable", Session: "s-docs"},
-		{State: holderdrain.StateEnded, Text: ended + "; nothing was closed"},
+		{State: holderdrain.StateStarted, PID: os.Getpid()},
+		{Role: "coder", State: holderdrain.StateFailed, Kind: holderdrain.KindTerminalEnded, Text: why, Session: "s-coder"},
+		{Role: "docs", State: holderdrain.StateFailed, Kind: holderdrain.KindTerminalEnded, Text: why, Profile: "claude-fable", Session: "s-docs"},
+		{State: holderdrain.StateEnded, Kind: holderdrain.EndFailed, Text: ended + "; nothing was closed"},
 	}; !slices.Equal(got, want) {
 		t.Fatalf("the record:\n%s\nwant %+v", b, want)
 	}

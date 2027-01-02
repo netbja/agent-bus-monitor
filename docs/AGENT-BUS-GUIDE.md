@@ -53,8 +53,9 @@ them before retrying anything.
      count for `service logs`. A message word that is exactly one of the command's
      shorts is read as that flag (as a word `--ref` already is). In scripts and skills,
      prefer the long forms. `agentbus help` lists every command; `agentbus <cmd> --help`
-     (right after the command) shows its usage, flags and examples, with no project and
-     no broker. `busmon -h` does the same for busmon (`busmon -p <project>`).
+     shows its usage, flags and examples, with no project and no broker: `--help` as a word
+     of its own, anywhere before a `--`, and the command then does nothing (`-h` right after
+     the command or its verb). To send those letters, quote them with the message. `busmon -h` does the same for busmon (`busmon -p <project>`).
 3. **Positional order is fixed.** `<agent>` and `<state>`/`<target>` come in the
    exact order shown. Trailing words are joined into the message, so the message
    always goes **last** and needs no quotes (quotes are fine too).

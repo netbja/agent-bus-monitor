@@ -9,7 +9,7 @@
   card goes to the input. Two fast Esc close the chat from both. A folded card stays folded until the chat opens again.
   A press counts only when it is alone (no paste, no held key, no Esc joined to it) and when that same card has been on
   the screen for half a second; else the footer says why. With a window open over the page the card takes nothing.
-  A merge's card has `Merge`, your yes (`chat-simple-4`), and `Details`, its page. What only its own page or dialog
+  A merge's card has `Merge`, your yes (`chat-simple-4`), and `Details`, the PR in your browser (`chat-simple-5`). What only its own page or dialog
   answers (a promotion, a draft, the access rules, an install, a retro, a cleanup) has `Open`. A report you were asked to read has
   `I have read it`: only that, its page or `m` reads it, unfolding it does not. **A settled item leaves a line only for what you did from this
   busmon** (`✓ You read docs's report`, beside the two of `chat-simple-1`): anything that ended without you leaves none, it is in Activity.

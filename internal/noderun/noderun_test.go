@@ -238,6 +238,22 @@ func TestSignalNeverBeforeTheRun(t *testing.T) {
 	}
 }
 
+// A stop between the snapshot and ssh's start keeps the interrupt's status: ssh is
+// not started, and that is no fault of the link.
+func TestSignalBeforeTheDial(t *testing.T) {
+	dir, _ := repository(t, map[string]string{"f": "f\n"})
+	t.Cleanup(func() { dialNode = dial })
+	dialNode = func(ctx context.Context, d Deps) (*link, error) {
+		_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
+		<-ctx.Done()
+		return dial(ctx, d)
+	}
+	var errs bytes.Buffer
+	if c := Run(t.Context(), Deps{Dir: dir, Node: Node{Name: "box", SSH: "box"}, Stdout: &errs, Stderr: &errs}, Ask{Argv: []string{"true"}}); c != 130 || errs.Len() != 0 {
+		t.Errorf("code %d, want 130; said %q", c, errs.String())
+	}
+}
+
 // The close of a pump gives all that was written, whatever the link's pace,
 // and waits for no process left behind.
 func TestPumpKeepsTheEnd(t *testing.T) {

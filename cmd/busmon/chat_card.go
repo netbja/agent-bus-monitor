@@ -29,7 +29,8 @@ const (
 	cardTerminal                // the agent's terminal
 	cardMerge                   // the merge's dialog: a guardrail change asks its word there
 	cardYes                     // the person's yes to merge
-	cardDetails                 // the merge's page
+	cardDetails                 // the PR's page in the browser, or the merge's page
+	cardCopy                    // copies the link Details showed
 	cardLater                   // the next thing; sends nothing
 )
 
@@ -66,6 +67,8 @@ type chatCard struct {
 	// card is not (head is its text), and what makes its yes less sure.
 	head    string
 	keep    []int
+	link    string // the PR's page Details opened, drawn whole or not at all (openurl.go)
+	said    string // how that went, "" not known yet
 	buttons []cardButton
 	n, of   int // its place among what waits
 }
@@ -209,6 +212,10 @@ func (m *Model) cardMergeFor(ch *chatView, d *chatCard) {
 	if yes {
 		d.buttons[0] = cardButton{label: mergeButton, act: cardYes}
 	}
+	if l := m.ui.cardLink; l.card == d.id {
+		d.link, d.said = l.url, l.said
+		d.buttons[1] = cardButton{label: "Copy the link", act: cardCopy}
+	}
 	what := pr.Branch
 	if pr.Number > 0 {
 		what = fmt.Sprintf("PR #%d", pr.Number)
@@ -265,6 +272,7 @@ type cardSpot struct{ x, w, button int }
 type cardRow struct {
 	line  Line
 	spots []cardSpot
+	link  bool // a row of the PR's link
 	must  bool // its question's, and a merge's short head: on the screen or no press counts (§4.3)
 }
 
@@ -378,7 +386,16 @@ func cardRowsOf(d chatCard, w, room, sel int) []cardRow {
 		return nil
 	}
 	h := min(len(mid), room-len(head)-fact-len(last)) // the buttons before the facts after the first
-	for n := room - len(head) - h - len(last); len(facts) > n; {
+	n := room - len(head) - h - len(last)
+	var link []cardRow // whole, and never in place of what makes the yes less sure
+	if ls := cardLinkRows(d, iw); len(ls)+len(facts)-countOf(rank, 0) <= n {
+		for _, l := range ls {
+			link = append(link, row(l))
+			link[len(link)-1].link = true
+		}
+		n -= len(link)
+	}
+	for len(facts) > n {
 		out := len(facts) - 1 // the last one of those that may go first
 		for i := out; i >= 0; i-- {
 			if rank[i] < rank[out] {
@@ -401,7 +418,7 @@ func cardRowsOf(d chatCard, w, room, sel int) []cardRow {
 		}
 		last[0].line = rowRight(last[0].line, more, w)
 	}
-	return slices.Concat(head, facts, mid[top:top+h], last)
+	return slices.Concat(head, facts, link, mid[top:top+h], last)
 }
 
 // chatCardRows is c's card as drawn in w cells and at most room rows; nil when
@@ -629,6 +646,13 @@ func (m *Model) cardPress(c *composeState, i int) tea.Cmd {
 	}
 	m.focusChat()
 	ch := c.chat
+	switch d.buttons[i].act {
+	case cardDetails:
+		return m.cardOpenLink(c, d, i)
+	case cardCopy:
+		m.cardStay(c, i)
+		return m.copy(CopyText(d.link), "the link")
+	}
 	m.ui.cardDone = inputClock()
 	switch b := d.buttons[i]; b.act {
 	case cardOption:
@@ -664,10 +688,6 @@ func (m *Model) cardPress(c *composeState, i int) tea.Cmd {
 	case cardMerge:
 		m.chatCardLeave(c)
 		return m.openMergeYes(strings.TrimPrefix(d.item.key, "merge:"))
-	case cardDetails:
-		m.chatCardLeave(c)
-		m.chatSuspend(awayPage)
-		return m.nowPage(d.item.row)
 	case cardLater:
 		m.chatCardLeave(c)
 		items := m.chatItems(ch)
