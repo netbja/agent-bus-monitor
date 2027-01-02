@@ -1,8 +1,8 @@
 # The code of a card, and a card in progress that shows the work (code-of-card)
 
-Status: draft, its acceptance tests being written. The person's three answers (ask 1798879571254-0) are in §4.1 and §4.2. Task `code-of-card-spec`. Base read: `c42c06157` (dev).
+Status: for review, with its acceptance tests. The person's three answers (ask 1798879571254-0) are in §4.1 and §4.2. Task `code-of-card-spec`. Base read: `c42c06157` (dev).
 Two briefs by Timon, from the person's requests of 31 December and 1 January: `code/BRIEF.md` and `encours/BRIEF.md` in
-`/home/sysnet/.timon/workspace/home/busmon-maquette/`. Their mock-ups are the look; this text is the rule where they differ (§9).
+Timon's workspace under `busmon-maquette/`. Their mock-ups are the look; this text is the rule where they differ (§9).
 It keeps the person's answers of 22 December on reading changes in busmon: branch `architect/diff-view-review`,
 `docs/superpowers/specs/2026-12-08-busmon-future-design.md` §7.6 to §7.8, called "the December design" below.
 
