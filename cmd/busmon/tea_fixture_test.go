@@ -120,7 +120,17 @@ func fixtureShell(t testing.TB, w, h int) Model {
 func step(t testing.TB, m Model, msg tea.Msg) Model {
 	t.Helper()
 	next, _ := m.Update(msg)
-	return next.(Model)
+	return cardMarkBack(next.(Model))
+}
+
+// cardMarkBack is m once the mark of the last key on the chat's card came back: the tests
+// that step say how far apart two keys are with the clock alone. An Enter that waits
+// keeps its own.
+func cardMarkBack(m Model) Model {
+	if c := m.ui.compose; c != nil && c.chat != nil && c.chat.wait == 0 {
+		c.chat.behind, c.chat.mark = false, 0
+	}
+	return m
 }
 
 // pinLocal pins the local zone: rows print local clock times.
