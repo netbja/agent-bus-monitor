@@ -28,7 +28,7 @@ func (b *Bus) Absent(ctx context.Context) (bool, error) {
 // holds projects that others share, and its new ones stay with them. Nor is one that
 // --host or --url named.
 func (c *Conn) OwnRedis() bool {
-	if c.native == nil || c.native.named != "" {
+	if c.native == nil || c.native.named != "" || c.native.pass != nil {
 		return false
 	}
 	o := c.r.Options()
@@ -50,6 +50,8 @@ func OpenNew(c *Conn, project string) (*Bus, error) {
 	switch {
 	case n == nil || n.named != "":
 		return nil, fmt.Errorf("%s cannot be made on the native broker: this connection is to a Redis that was named", project)
+	case n.pass != nil:
+		return nil, fmt.Errorf("%s is an external agent: the person makes the projects", n.pass.Agent)
 	case n.lost != nil:
 		return nil, fmt.Errorf("the native broker: %w", n.lost)
 	}

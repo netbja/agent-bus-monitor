@@ -189,8 +189,9 @@ func TestGlobalArgs(t *testing.T) {
 		// Words after a bare -- are never read, whatever the command.
 		{[]string{"board", "--host", "h", "--", "--project", "x", "--url", "", "--host="}, "h", "", "", []string{"board", "--", "--project", "x", "--url", "", "--host="}},
 		{[]string{"-p", "demo", "run", "--", "x", "--project=y", "--project"}, "", "", "demo", []string{"run", "--", "x", "--project=y", "--project"}},
-		// backup, restore and mem person recall keep the projects after the first.
+		// backup, restore, external and mem person recall keep the projects after the first.
 		{[]string{"backup", "--project", "a", "--project=b"}, "", "", "a", []string{"backup", "--project", "b"}},
+		{[]string{"external", "add", "timon", "--project", "a", "--project", "b"}, "", "", "a", []string{"external", "add", "timon", "--project", "b"}},
 		{[]string{"-p", "a", "restore", "f", "--project", "b", "--host", "h"}, "h", "", "a", []string{"restore", "f", "--project", "b"}},
 		{[]string{"-p", "a", "mem", "person", "recall", "x", "--project", "b"}, "", "", "a", []string{"mem", "person", "recall", "x", "--project", "b"}},
 		{[]string{"-p", "a", "mem", "--url", "unix:///r", "person", "recall", "x", "--project", "b"}, "", "unix:///r", "a", []string{"mem", "person", "recall", "x", "--project", "b"}},

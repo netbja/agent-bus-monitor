@@ -96,6 +96,11 @@ func main() {
 	if project == "" {
 		project = os.Getenv("AGENT_BUS_PROJECT")
 	}
+	// A pass says who this is: the one AGENT_BUS_PASS names, with no AGENT_BUS_AGENT. One
+	// that cannot be read is told when the bus is opened.
+	if self, _ := bus.External(os.Getenv); self != "" && os.Getenv("AGENT_BUS_AGENT") == "" {
+		os.Setenv("AGENT_BUS_AGENT", self)
+	}
 	// help reads the table only: no project, no broker.
 	if name, ok := helpRequest(args); ok {
 		if said := helpUnsent(args); said != "" {
@@ -311,6 +316,14 @@ func main() {
 	// project of this account, no Redis.
 	if len(args) >= 1 && args[0] == "broker" {
 		os.Exit(runBroker(args[1:], realBrokerDeps, os.Stdout, os.Stderr))
+	}
+	// external names its projects itself, several perhaps, and reaches the native
+	// broker alone (external-agents §7).
+	if len(args) >= 1 && args[0] == "external" {
+		if g.host != "" || g.url != "" {
+			usageError(errors.New("refused: external acts on this machine's native broker: leave out --host and --url"))
+		}
+		os.Exit(runExternal(context.Background(), project, args[1:], realExternalDeps(), os.Stdout, os.Stderr))
 	}
 	// agent-enter is a scope launch's second exec (resource-limits §12.5):
 	// no project, no broker; it returns only when the client cannot be run.

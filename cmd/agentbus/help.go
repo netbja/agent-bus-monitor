@@ -146,9 +146,9 @@ func globalArgs(raw []string) (globals, error) {
 }
 
 // takesSeveralProjects: the command reads every --project after the first
-// itself. backup and restore take several; mem person recall's is a filter.
+// itself. backup, restore and external add take several; mem person recall's is a filter.
 func takesSeveralProjects(args []string) bool {
-	if args[0] == "backup" || args[0] == "restore" {
+	if args[0] == "backup" || args[0] == "restore" || args[0] == "external" {
 		return true
 	}
 	var verb []string // without a --host or --url that stands among its words
@@ -278,7 +278,7 @@ var helpSections = []cli.Section{
 	{Title: "TERMINAL COMMANDS", Names: []string{"agents", "pop", "retire", "reload", "swap", "swaps", "pane", "bind", "screen", "attach", "self-repair", "pilot"}},
 	{Title: "PROJECT COMMANDS", Names: []string{"up", "start", "create", "down", "restart", "pause", "resume", "suspend", "shutdown", "projects", "info", "past", "service", "holder", "dispatch", "missions", "mission", "delivery-base"}},
 	{Title: "USAGE COMMANDS", Names: []string{"usage", "budget", "tokens", "economy", "quota", "models", "refresh", "limits"}},
-	{Title: "ADMIN COMMANDS", Names: []string{"config", "identity", "notifications", "roles", "health", "backup", "restore", "acl", "update", "mem", "check", "doctor", "term", "version", "help"}},
+	{Title: "ADMIN COMMANDS", Names: []string{"config", "identity", "notifications", "roles", "health", "backup", "restore", "acl", "external", "update", "mem", "check", "doctor", "term", "version", "help"}},
 	{Title: "INTERNAL COMMANDS", Names: []string{"setup", "peer", "fake-client", "statusline", "broker", "agent-enter", "code-intel", "node"}},
 }
 

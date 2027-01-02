@@ -25,7 +25,9 @@ project's records, with no Redis type in them. A rule reads (`Get`), decides in 
 implementation in use, on the keys agentbus has always used. The native one is used by a project that has a file
 `<data home>/agentbus/broker/<project>.db`, which `bus.Open` looks for (`bus/nativehost.go`); the person's creation of a new project makes it (`bus/newproject.go`, `cmd/agentbus/newproject.go`):
 `broker/sqlitebroker` (one SQLite file per project), `broker/server` (its process, `agentbus broker run`), `broker/wire` and
-`broker/client` (a unix socket, one JSON object a line; spec `docs/superpowers/specs/2026-12-23-native-broker-design.md`). Every rule on a project's records goes through
+`broker/client` (a unix socket, one JSON object a line; spec `docs/superpowers/specs/2026-12-23-native-broker-design.md`). `broker/external` is the way in of the agents
+that agentbus did not start (spec `docs/superpowers/specs/2027-01-01-external-agents-design.md`): TLS on 127.0.0.1 in `broker/server/outside.go`, a key for each
+agent, and `external.Check`, the list of what such an agent may write; a new record kind is closed to them until it is put there. Every rule on a project's records goes through
 `Bus.k`, the interface. `bus.Conn` is the connection to a broker, which lists its projects; the Redis client in it is for what is about Redis itself.
 `bus/testdata/redis-imports.txt` lists the files that may still import go-redis, and only shrinks. Spec:
 `specs/2026-12-23-broker-interface-design.md`.

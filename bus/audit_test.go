@@ -76,6 +76,7 @@ func TestAuditRefusesAndWritesNothing(t *testing.T) {
 		"merge-said",         // merge-popup-stale: the person's "already merged"
 		"auto-pop",           // auto-pop §7
 		"promotion-approval", // busmon-future §6.2: the typed promotion yes
+		"external",           // external-agents §5
 		"model-follow"}       // model-follow §6: a follow profile's launch
 	if !slices.Equal(AuditActions, want) {
 		t.Fatalf("actions %v, want §2's %v", AuditActions, want)

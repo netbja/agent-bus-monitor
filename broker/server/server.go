@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -62,10 +63,11 @@ type Server struct {
 	serving  sync.WaitGroup
 
 	mu       sync.Mutex
-	conns    map[*net.UnixConn]bool
+	conns    map[net.Conn]bool
 	projects map[string]*project
 
 	changes changes
+	outside outside // the external agents
 }
 
 // project is one that somebody uses, or did a moment ago.
@@ -118,7 +120,7 @@ func Listen(cfg Config) (*Server, error) {
 		l.Close()
 		return nil, err
 	}
-	s := &Server{cfg: cfg, lock: l, ln: ln, conns: map[*net.UnixConn]bool{}, projects: map[string]*project{}, changes: newChanges()}
+	s := &Server{cfg: cfg, lock: l, ln: ln, conns: map[net.Conn]bool{}, projects: map[string]*project{}, changes: newChanges()}
 	s.stopping, s.stop = context.WithCancel(context.Background())
 	return s, nil
 }
@@ -128,6 +130,7 @@ func Listen(cfg Config) (*Server, error) {
 // closes the files and gives the directory back.
 func (s *Server) Serve(ctx context.Context) error {
 	defer context.AfterFunc(ctx, func() { s.ln.Close() })()
+	s.startOutside()
 	var err error
 	for {
 		var c *net.UnixConn
@@ -144,6 +147,7 @@ func (s *Server) Serve(ctx context.Context) error {
 		go s.serve(c)
 	}
 	s.stop()
+	s.stopOutside()
 	s.mu.Lock()
 	for c := range s.conns {
 		_ = c.SetReadDeadline(time.Now())
@@ -174,7 +178,7 @@ func (s *Server) serve(c *net.UnixConn) {
 		s.cfg.Log("refused a connection: pid %d, uid %d, %v", peer.PID, peer.UID, err)
 		return
 	}
-	who := caller{pid: peer.PID}
+	who := caller{pid: peer.PID, most: wire.MaxRequest}
 	who.start, who.err = s.cfg.ProcStart(peer.PID) // now: its pid may be another's later
 	s.mu.Lock()
 	full := len(s.conns) >= s.cfg.MaxConns
@@ -192,6 +196,11 @@ func (s *Server) serve(c *net.UnixConn) {
 		delete(s.conns, c)
 		s.mu.Unlock()
 	}()
+	s.talk(c, who)
+}
+
+// talk answers who's requests on c until one of the two goes.
+func (s *Server) talk(c net.Conn, who caller) {
 	// The lines are read apart, so that a client that goes is seen while its
 	// request waits.
 	here, gone := context.WithCancel(context.Background())
@@ -202,7 +211,7 @@ func (s *Server) serve(c *net.UnixConn) {
 	go func() {
 		defer close(lines)
 		in := bufio.NewScanner(c)
-		in.Buffer(nil, wire.MaxRequest)
+		in.Buffer(nil, who.most)
 		in.Split(whole)
 		for in.Scan() {
 			select {
@@ -230,6 +239,9 @@ func (s *Server) serve(c *net.UnixConn) {
 				break
 			}
 			if p == nil && admin == nil {
+				if err = s.mayOpen(who, r.Hello.Project); err != nil {
+					break
+				}
 				if r.Hello.Project == "" {
 					admin = s.newAdmin()
 					defer admin.end()
@@ -241,7 +253,7 @@ func (s *Server) serve(c *net.UnixConn) {
 				}
 				s.readUntil(c, time.Time{})
 			}
-			a = wire.Answer{Hello: &broker.Hello{Protocol: broker.Protocol, Project: name, Time: time.Now(), Caller: who.String(), PersonOnly: s.cfg.Person != nil}, Build: s.cfg.Build}
+			a = wire.Answer{Hello: &broker.Hello{Protocol: broker.Protocol, Project: name, Time: time.Now(), Caller: who.String(), PersonOnly: s.cfg.Person != nil, Agent: who.agent()}, Build: s.cfg.Build}
 		case admin != nil:
 			if err = s.personal(here, who, r); err != nil {
 				admin.end()
@@ -254,7 +266,7 @@ func (s *Server) serve(c *net.UnixConn) {
 			if err = s.personal(here, who, r); err != nil {
 				break
 			}
-			a, err = s.ask(here, c, name, p, r)
+			a, err = s.ask(here, c, who, name, p, r)
 		}
 		if err != nil {
 			// Nobody is there to be told, or the wait is to be asked of the next broker.
@@ -271,14 +283,14 @@ func (s *Server) serve(c *net.UnixConn) {
 		}
 	}
 	if errors.Is(broken, bufio.ErrTooLong) {
-		s.answer(c, wire.Answer{Error: wire.ErrorOf(wire.TooLong())})
+		s.answer(c, wire.Answer{Error: wire.ErrorOf(wire.TooLong(who.most))})
 	} else if s.stopping.Err() != nil && here.Err() == nil {
 		s.answer(c, wire.Answer{Closing: true})
 	}
 }
 
 // readUntil sets how long c may stay silent, which a stop ends at once.
-func (s *Server) readUntil(c *net.UnixConn, at time.Time) {
+func (s *Server) readUntil(c net.Conn, at time.Time) {
 	_ = c.SetReadDeadline(at)
 	if s.stopping.Err() != nil { // Serve may have set its own just before
 		_ = c.SetReadDeadline(time.Now())
@@ -297,7 +309,7 @@ func whole(data []byte, atEOF bool) (int, []byte, error) {
 }
 
 // answer sends a, false when the client is gone or does not read it in time.
-func (s *Server) answer(c *net.UnixConn, a wire.Answer) bool {
+func (s *Server) answer(c net.Conn, a wire.Answer) bool {
 	line, err := json.Marshal(a)
 	if err != nil {
 		line, _ = json.Marshal(wire.Answer{Error: wire.ErrorOf(err)})
@@ -315,9 +327,19 @@ type caller struct {
 	pid   int
 	start uint64
 	err   error // its start is not known
+	most  int   // the longest request it may send
+
+	external ed25519.PublicKey // an external agent's, which has no process here
+	name     string            // that agent's
 }
 
+// agent is the external agent's name, "" for a process.
+func (c caller) agent() string { return c.name }
+
 func (c caller) String() string {
+	if c.external != nil {
+		return "external:" + c.name
+	}
 	if c.err != nil {
 		return fmt.Sprintf("pid:%d", c.pid)
 	}
@@ -338,6 +360,9 @@ func (s *Server) personal(here context.Context, who caller, r wire.Request) erro
 		}
 		return s.person(here, who, "a whole project", replaced)
 	}
+	if x := r.Externals; x != nil && (x.Allow != nil || x.Remove != "") {
+		return s.person(here, who, "the list of external agents", "")
+	}
 	for _, w := range r.Writes() {
 		if s.cfg.Person.Only(w.Key) {
 			return s.person(here, who, string(w.Key), "")
@@ -351,6 +376,9 @@ func (s *Server) personal(here context.Context, who caller, r wire.Request) erro
 // which agents it had, and it does not stand in the way of what repairs it. Who asks is
 // judged on all else, and on the agents of every other project.
 func (s *Server) person(here context.Context, who caller, what, replaced string) error {
+	if who.external != nil {
+		return &broker.Error{Kind: broker.ErrDenied, Text: fmt.Sprintf("broker: only the person writes %s, and %s is an external agent", what, who.name)}
+	}
 	err := who.err
 	if err == nil {
 		err = s.cfg.Person.Check(here, who.pid, who.start, func(f func(string, broker.Broker) error) error { return s.each(replaced, f) })
@@ -424,12 +452,19 @@ func (s *Server) greet(g *wire.Greeting, now string, greeted bool) error {
 
 // ask runs a request on the project's file as it is now. One that found the file
 // just closed, to be replaced or deleted, was not done: it is asked again.
-func (s *Server) ask(here context.Context, c *net.UnixConn, name string, p *project, r wire.Request) (a wire.Answer, err error) {
+func (s *Server) ask(here context.Context, c net.Conn, who caller, name string, p *project, r wire.Request) (a wire.Answer, err error) {
 	began, asked := time.Now(), r
 	for {
 		b, err := s.open(name, p)
 		if err != nil {
 			return a, err
+		}
+		if who.external != nil { // judged on the file as it is now
+			if r, err = s.checked(here, b, who, name, asked); errors.Is(err, sqlitebroker.ErrClosed) {
+				continue
+			} else if err != nil {
+				return a, err
+			}
 		}
 		// Opening may have waited for a restore: the wait ends when it was to, and
 		// one that is over still looks once.
@@ -461,7 +496,7 @@ func (s *Server) ask(here context.Context, c *net.UnixConn, name string, p *proj
 }
 
 // save sends the project's whole file, part by part.
-func (s *Server) save(here context.Context, c *net.UnixConn, b *sqlitebroker.Store) (wire.Answer, error) {
+func (s *Server) save(here context.Context, c net.Conn, b *sqlitebroker.Store) (wire.Answer, error) {
 	out := &parts{send: func(p []byte) bool {
 		sent := s.answer(c, wire.Answer{Part: p})
 		if !sent {

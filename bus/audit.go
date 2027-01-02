@@ -47,6 +47,7 @@ var AuditActions = []string{"approve", "reject", "answer", "merge", "push", "del
 	"merge-said",         // merge-popup-stale: the person said a PR the popup listed is already merged
 	"auto-pop",           // auto-pop §7: the dispatcher started a retired pop role, and how it ended
 	"promotion-approval", // busmon-future §6.2: the person's typed yes to promote dev to main, written or used
+	"external",           // external-agents §5: the person let an external agent in, or removed it
 	"model-follow"}       // model-follow §6: a follow profile's launch moved, held, ran stale, fell back or was refused
 
 // DeliveryBaseAudit is the line of a project's base the person changed from

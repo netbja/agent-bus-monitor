@@ -1233,6 +1233,9 @@ func (b *Bus) OpenChallenge(ctx context.Context, agent, ref, meta string) error 
 	if meta == "" {
 		return fmt.Errorf("challenge meta required (audit trail)")
 	}
+	if b.externalAgent(ctx, agent) {
+		return fmt.Errorf("%s is an external agent: it cannot give a verdict, so this gate would stay open. Ask it with agentbus cmd", agent)
+	}
 	// The gate opens in one change with the check that neither side is being
 	// swapped (v0.15 §6.1.3): an intent written a moment before is honoured.
 	challenger, _, _ := strings.Cut(meta, "|")

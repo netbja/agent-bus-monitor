@@ -26,7 +26,17 @@ var ErrNoAncestry = errors.New("no process ancestry on this host")
 // of the broker, whose verified pid and start are an ancestor of this
 // process ("" when none is): clearing AGENT_BUS_AGENT is no way out of the
 // agent refusal (reviewer-codex, master).
+//
+// A process with an external agent's pass is that agent, "external/<agent>", without a
+// look at its ancestors, which its sandbox may hide.
 func Ancestor(ctx context.Context) (string, error) {
+	self, err := bus.External(os.Getenv)
+	if err != nil {
+		return "", err
+	}
+	if self != "" {
+		return "external/" + self, nil
+	}
 	chain := dispatch.Ancestors(os.Getpid())
 	if len(chain) == 0 {
 		return "", ErrNoAncestry

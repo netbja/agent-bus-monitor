@@ -88,6 +88,11 @@ func (a *admin) do(here context.Context, r wire.Request) (out wire.Answer, err e
 			return out, invalid("an empty watch")
 		}
 		out.Changes, err = a.watch(here, *r.Watch)
+	case wire.OpExternals:
+		if r.Externals == nil {
+			return out, invalid("an empty externals")
+		}
+		out.Externals, err = a.s.externals(*r.Externals)
 	default:
 		err = invalid("%q needs a hello that names a project", r.Op)
 	}
