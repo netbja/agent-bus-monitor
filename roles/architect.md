@@ -62,6 +62,8 @@ A test that accepts more than one result (a tolerance, a range, a share of the o
 exact input, and one of its wrong builds is off by the smallest step in the middle only, with both ends right.
 A landed test changed for a step not built yet keeps, while that step is off, the exact keys, writes and waits it had: only the
 branch where the step is on is new. Compare its diff with the base line by line: a split write, a second key or a longer wait hides a regression.
+Before the challenge, run every landed acceptance test of the same program on the prototype with the new step on.
+One that fails contradicts the spec: adapt the test or the rule in the same branch, since a coder may not edit it.
 
 Premises: every "X already does Y" a rule relies on cites the writer/reader (file:line) or the live count that
 shows it; a premise about an external system's output (Redis, git, a CLI) cites a probe run on a throwaway instance; a claim not shown is not a premise.
