@@ -75,6 +75,9 @@ func columnsDrawn(s *Screen) map[string]Column {
 	names := boardColumns(s.t)
 	for y := 0; y < s.rows; y++ {
 		l := s.Line(y)
+		if strings.Contains(l, "‹ ") && strings.Contains(l, " ›") {
+			continue // the frame's own list of the columns, on a narrow screen
+		}
 		var found []Column
 		for _, n := range names {
 			if i := strings.Index(l, n); i >= 0 {
