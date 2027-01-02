@@ -1275,9 +1275,25 @@ func (m *Model) answerToMessage(c *composeState) {
 	}
 }
 
-// composeClick: on the recipient row it focuses the field, in the text it
-// focuses it and moves the cursor there; a click outside the window closes it
-// (the draft kept).
+// composeBox is where a click is one in the text: in the chat its whole box as
+// drawn, the prompt and the borders too (drawComposerBox; none above or under in a
+// pane too short for them).
+func (m *Model) composeBox(c *composeState) Rect {
+	_, tr := m.composeRects()
+	if c.kind != composeMessage {
+		return tr
+	}
+	f, _, ruleY, in := m.chatZones(c)
+	box := Rect{f.X + 2, in.Y, max(1, f.W-4), in.H}
+	if ruleY >= 0 {
+		box.Y, box.H = box.Y-1, box.H+2
+	}
+	return box
+}
+
+// composeClick: on the recipient row it focuses the field, in the text's box it
+// focuses the text and moves the cursor there; a click outside the window closes
+// it (the draft kept).
 func (m *Model) composeClick(x, y int) tea.Cmd {
 	c := m.ui.compose
 	if c.kind == composeMessage && m.chatCloseHit(x, y) {
@@ -1334,11 +1350,16 @@ func (m *Model) composeClick(x, y int) tea.Cmd {
 		return cmd
 	case y == f.Y+1 && c.kind == composeMessage: // the header: the agent selector (Q3)
 		m.chatPickOpen(c, "")
-	case tr.contains(x, y):
-		if c.focus == chatPick { // a click in the text: the composer again, the agent unchanged
+	case m.composeBox(c).contains(x, y): // the keyboard is the text's again, whatever had it: what is typed next, Enter too, is the message's
+		// The cursor first: on the rows drawn, before the layout changes.
+		c.area.clickAt(tr.W, clamp(x-tr.X, 0, tr.W-1), clamp(y-tr.Y, 0, tr.H-1))
+		switch c.focus {
+		case chatPick: // the agent unchanged
 			m.chatPickClose(c)
+		case chatHistory, chatDecision: // nothing sent
+			m.chatLeaveStates(c)
+			m.chatLayout(c)
 		}
-		c.area.clickAt(tr.W, x-tr.X, y-tr.Y)
 	}
 	return nil
 }

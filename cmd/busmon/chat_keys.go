@@ -28,9 +28,6 @@ var (
 	// escEscBinding is chatEsc's, for the hints and Help: no key press is it, a
 	// click on its hint is.
 	escEscBinding = binding{Keys: "Esc Esc", Hint: "close", Help: "close the chat, the draft kept: two Esc within half a second, the first acting at once (one that closes a list, or clears a selection does not count)", Act: ActChat, match: never}
-	// chatCBinding is c out of the input. Esc then c in one write arrives as
-	// Alt+c: that was not a c here.
-	chatCBinding = binding{Keys: "c", Help: "close the chat, the draft kept (in the input it is a letter)", Act: ActChat, match: func(k Key) bool { return !k.Alt && runeIs('c')(k) }}
 
 	chatHistoryBindings = []binding{
 		{Keys: arrows, Hint: "select", Help: "the message before or after; the header says who wrote it and when", Act: ActUp, match: keyIs(keyUp)},
@@ -40,7 +37,7 @@ var (
 		{Keys: "R", Hint: "reply", Help: "the reply, prefilled, into the composer when it is empty; a draft is kept", Act: ActChatReply, match: runeIs('R')},
 		{Keys: "m", Help: "mark a report read (unfolding one that asks nothing does; so does a key or a click in the chat once its end was shown 2 s, unless it needs something from you)", Act: ActChatRead, match: runeIs('m')},
 		{Keys: "esc", Hint: "back to compose", Help: "back to the composer, its draft as it was", Act: ActClose, match: keyIs(keyEscape)},
-		escEscBinding, chatCBinding,
+		escEscBinding,
 		{Keys: "tab", Help: "the chat's next place: the card of what waits for you, or the input; shift-tab the one before", Act: ActChatNext, match: keyIs(keyTab)},
 		{Keys: "shift-tab", Help: "the chat's place before (tab the next)", Act: ActChatPrev, match: keyIs(keyBacktab)},
 	}
@@ -74,7 +71,7 @@ func (m *Model) chatStateKey(act Action, k Key) tea.Cmd {
 		m.chatTab(c, map[Action]int{ActChatNext: 1, ActChatPrev: -1}[act])
 		return nil
 	}
-	if act == ActChat { // c, or a click on Esc Esc's hint
+	if act == ActChat { // a click on Esc Esc's hint
 		m.closeChat()
 		return nil
 	}
