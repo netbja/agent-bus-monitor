@@ -19,8 +19,17 @@ import (
 // queue or its yes led nowhere.
 
 // mergeQuestion is m's dialog, whatever answers it: a typed word, or y and the
-// buttons (mergeY).
-var mergeQuestion = regexp.MustCompile(`Merge PR \d+ \([0-9a-f]+\)\?`)
+// buttons (mergeY). Since mb2 the question is on its border; the chat's card, which
+// has the same one, has no border.
+var mergeQuestion = regexp.MustCompile(`Merge PR \d+ \([0-9a-f]+\)\?|╭─ +Merge PR #\d+( into \S+)?\?`)
+
+// asksWord is how m's dialog asks for the word of a guardrail change.
+func asksWord(t *testing.T) string {
+	if inForce(t, "mb2") {
+		return "Type the word guardrail to merge."
+	}
+	return "Type guardrail"
+}
 
 // opensMerge presses m on an ordinary PR's card selected and waits for its
 // dialog, which asks for y or a click once mergeY is in force, a typed yes
@@ -179,7 +188,12 @@ func TestDrF2TheYesMovesTheCard(t *testing.T) {
 	// second.
 	saysYes(t, a, "m")
 	a.Settle(150*time.Millisecond, 3*time.Second)
-	if mergeQuestion.MatchString(a.Text()) {
+	// Since mb2 the selection has gone to the next PR that waits, and m asks about
+	// that one.
+	if next := inForce(t, "mb2") && boxed("10[23]").MatchString(a.Text()); next {
+		a.Press(KeyEsc)
+		boxGone(t, a, "esc on the next one's question")
+	} else if mergeQuestion.MatchString(a.Text()) {
 		t.Errorf("m right after the yes asks for a second one\n%s", a.Text())
 		a.Press(KeyEsc)
 	}
@@ -197,8 +211,14 @@ func TestDrF2TheYesMovesTheCard(t *testing.T) {
 
 	ClickCard(t, a, "PR 103")
 	a.Press("m")
-	a.WaitText(5*time.Second, "Type guardrail")
-	a.Type("guardrail" + KeyEnter)
+	a.WaitText(5*time.Second, asksWord(t))
+	if inForce(t, "mb2") { // the word and its Enter in one write are a paste
+		a.Type("guardrail")
+		time.Sleep(200 * time.Millisecond)
+		a.Type(KeyEnter)
+	} else {
+		a.Type("guardrail" + KeyEnter)
+	}
 	for name, s := range map[string]*Screen{"the sender": a, "another busmon": b} {
 		waitCard(t, s, name+", a guardrail yes", "PR 103", "Merge", "merging · yes ", 1)
 	}
