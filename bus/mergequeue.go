@@ -94,6 +94,22 @@ type MergeItem struct {
 	Approval     string `json:"approval,omitempty"`
 	ApprovedHead string `json:"approved_head,omitempty"`
 	ApprovalWhy  string `json:"approval_why,omitempty"`
+	// What the merge would do (merge-box §3), found by the same pass's conflict
+	// check, additive, and read by no verdict. AddsNothing: git merged the head
+	// cleanly and the merged tree is the tree of the base's tip. Size: what the
+	// head changes since its merge base; nil when it was not read, never a zero.
+	AddsNothing bool       `json:"adds_nothing,omitempty"`
+	Size        *MergeSize `json:"size,omitempty"`
+}
+
+// MergeSize is the size of a head's change (merge-box §3). A path with a
+// folder named testdata counts in TestData and nowhere else; a binary file is
+// a file with no lines; a rename is two files.
+type MergeSize struct {
+	Files    int `json:"files"`
+	Added    int `json:"added"`
+	Deleted  int `json:"deleted"`
+	TestData int `json:"test_data"`
 }
 
 // MergeConflict is an approved PR the forge reports conflicting with its own

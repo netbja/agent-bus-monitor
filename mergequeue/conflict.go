@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -47,6 +49,11 @@ type Judged struct {
 	// Class is the change's review class (claude-bp §3.2, review.Classify)
 	// from the same paths and list, risky when either was not read.
 	Class review.Class
+	// The two facts of the merge row (merge-box §3), which change no verdict:
+	// AddsNothing, a clean merge whose tree is the base tip's own; Size, what
+	// the head changes since its merge base, nil when it was not read.
+	AddsNothing bool
+	Size        *bus.MergeSize
 }
 
 // ConflictCheck is where the check runs: Dir, the services' repository
@@ -69,6 +76,10 @@ const (
 	gitTooOld = "git too old for the conflict check (merge-tree --write-tree and --attr-source need git 2.42)"
 	// notReached marks a candidate the pass's budget did not reach.
 	notReached = "not checked this pass (time): next pass"
+	// factsShare is the part of the time left, once every candidate is judged,
+	// that the two facts may take (a quarter): the rest of the pass has the same
+	// deadline, and fails whole without it.
+	factsShare = 4
 )
 
 // CheckConflicts judges each candidate against baseTip, oldest first as
@@ -175,6 +186,7 @@ func CheckConflicts(ctx context.Context, c ConflictCheck, baseTip string, cands 
 		// no fsmonitor program and no hook of it runs (claude-bp §2.6).
 		g(c.Env, c.Dir, append([]string{"-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "fetch", "--quiet", "--no-write-fetch-head", "--no-tags", "--refmap=", "origin"}, missing...)...)
 	}
+	merged := map[string]string{} // the tree of each clean merge, by key
 	for i, cd := range cands {
 		if ctx.Err() != nil {
 			for _, rest := range cands[i:] {
@@ -201,21 +213,49 @@ func CheckConflicts(ctx context.Context, c ConflictCheck, baseTip string, cands 
 			out[cd.Key] = Judged{Why: "git merge-tree did not finish: " + err.Error()}
 		case code == 0:
 			out[cd.Key] = classify(Judged{}, cd.Head)
+			merged[cd.Key], _, _ = strings.Cut(string(res), "\n")
 		case code == 1:
 			out[cd.Key] = classify(Judged{Conflict: true, Files: conflictNames(string(res))}, cd.Head)
 		default:
 			out[cd.Key] = Judged{Why: fmt.Sprintf("git merge-tree exited %d", code)}
 		}
 	}
+	// The two facts (merge-box §3), last and in a share of the time left: a slow
+	// read costs a fact, never a judgement nor the rest of the pass.
+	fctx, cancel := ctx, context.CancelFunc(func() {})
+	if end, ok := ctx.Deadline(); ok {
+		fctx, cancel = context.WithTimeout(ctx, time.Until(end)/factsShare)
+	}
+	defer cancel()
+	factOut := func(args ...string) ([]byte, int, error) {
+		cctx, cancel := fctx, context.CancelFunc(func() {})
+		if c.Call > 0 {
+			cctx, cancel = context.WithTimeout(fctx, c.Call)
+		}
+		defer cancel()
+		out, _, code, err := gitStreams(cctx, iso, isoEnv, append([]string{"--git-dir=" + gitDir, "--attr-source=" + tree}, args...)...)
+		return out, code, err
+	}
+	baseTree := treeOf(factOut, baseTip)
+	for _, cd := range cands {
+		j := out[cd.Key]
+		if j.Why != "" {
+			continue
+		}
+		j.AddsNothing = baseTree != "" && merged[cd.Key] == baseTree
+		j.Size = changeSize(factOut, baseTip, cd.Head)
+		out[cd.Key] = j
+	}
 	return out, ""
 }
 
 // Apply is it with j's classification (claude-bp §2.3, §1.5, §3.2): Guardrail,
 // Classified, Class, and NoCheckRun when check.sh is on the base and the forge lists
-// no check on the head.
+// no check on the head; and with the two facts of merge-box §3.
 func (j Judged) Apply(it bus.MergeItem) bus.MergeItem {
 	it.Guardrail, it.Classified, it.Class = j.Guardrail, j.Classified, string(j.Class)
 	it.NoCheckRun = j.CheckOnBase && it.CI == CINone
+	it.AddsNothing, it.Size = j.AddsNothing, j.Size
 	return it
 }
 
@@ -253,13 +293,79 @@ func baseHasCheck(g isoGit, baseTip string) bool {
 	return !ok || entry != ""
 }
 
+// mergeBase is where head left the base; ok false when git failed.
+func mergeBase(g isoGit, baseTip, head string) (string, bool) {
+	out, code, err := g("merge-base", baseTip, head)
+	base := strings.TrimSpace(string(out))
+	return base, err == nil && code == 0 && bus.ValidHead(base)
+}
+
+// treeOf is the tree of a commit, "" when it was not read.
+func treeOf(g isoGit, commit string) string {
+	out, code, err := g("rev-parse", commit+"^{tree}")
+	tree := strings.TrimSpace(string(out))
+	if err != nil || code != 0 || !bus.ValidHead(tree) {
+		return ""
+	}
+	return tree
+}
+
+// changeSize is the size of what head changes since its merge base with
+// baseTip, changedPaths' range; nil when it was not read whole.
+func changeSize(g isoGit, baseTip, head string) *bus.MergeSize {
+	base, ok := mergeBase(g, baseTip, head)
+	if !ok {
+		return nil
+	}
+	out, code, err := g("diff-tree", "-r", "--no-renames", "--numstat", "-z", base, head)
+	if err != nil || code != 0 {
+		return nil
+	}
+	size, ok := numstatSize(string(out))
+	if !ok {
+		return nil
+	}
+	return &size
+}
+
+// numstatSize adds up git's --numstat -z, one "added TAB deleted TAB path NUL"
+// a path, "-" for both counts of a binary file (git's diff.c, show_numstat);
+// ok false when a record is anything else.
+func numstatSize(out string) (bus.MergeSize, bool) {
+	var size bus.MergeSize
+	for out != "" {
+		rec, rest, whole := strings.Cut(out, "\x00")
+		f := strings.SplitN(rec, "\t", 3)
+		if !whole || len(f) != 3 || f[2] == "" {
+			return bus.MergeSize{}, false
+		}
+		out = rest
+		var added, deleted uint64
+		if f[0] != "-" || f[1] != "-" {
+			var aerr, derr error
+			added, aerr = strconv.ParseUint(f[0], 10, 31)
+			deleted, derr = strconv.ParseUint(f[1], 10, 31)
+			if aerr != nil || derr != nil {
+				return bus.MergeSize{}, false
+			}
+		}
+		if folders := strings.Split(f[2], "/"); slices.Contains(folders[:len(folders)-1], "testdata") {
+			size.TestData++
+			continue
+		}
+		size.Files++
+		size.Added += int(added)
+		size.Deleted += int(deleted)
+	}
+	return size, true
+}
+
 // changedPaths are the paths head changes since its merge base with baseTip:
 // added, modified, deleted, a mode change, and both sides of a rename
 // (--no-renames). ok false when either git call failed.
 func changedPaths(g isoGit, baseTip, head string) ([]string, bool) {
-	mb, code, err := g("merge-base", baseTip, head)
-	base := strings.TrimSpace(string(mb))
-	if err != nil || code != 0 || !bus.ValidHead(base) {
+	base, ok := mergeBase(g, baseTip, head)
+	if !ok {
 		return nil, false
 	}
 	out, code, err := g("diff-tree", "-r", "--no-renames", "--name-only", "-z", base, head)
