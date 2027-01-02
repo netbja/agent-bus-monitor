@@ -76,6 +76,22 @@ One function decides, in a package of its own; every command asks it, and none r
 - **The flag is read only after the verb.** It is never a global flag: the shipped rules match a command from its start
   (`Bash(agentbus deliver *)`, `roles.toml`; `DeliverProjectDenies`, `rolecfg/toolrules.go`), so `agentbus --output agent deliver x`
   would pass beside them. There it is refused, exit 2.
+- **The new flags that take a value, `--output` and `--limit`, are taken off once, in `main`, before any guard reads the command.** Several guards
+  read the first word that is not a flag as the sub-command: with `agents --output agent forget x` they would read `agent`, and let a write
+  pass as a read. Taken off first, each guard reads the words it reads today:
+
+  | Guard | What it reads |
+  |---|---|
+  | `observerRead` (`observerguard.go`) | the words that do not start with `-`: the first, or whether there is any |
+  | `readOnlyCommand` (`identityguard.go`) | the first of those words |
+  | `relayedCommand` (`relayed.go`) | `gate`'s first word, `close` |
+  | `forceAct` (`auditcli.go`) | the first word, then the target after it |
+  | `auditRulesCall`, `rulesWriter` (`rulesaudit.go`, `rulesbind.go`) | the words after `gate <agent>` and `subscribe --drain <agent>`; the agent a drain reads for |
+
+  Only a command that declares the flag has it taken off, and never from a message: in `request done <task> <reply…>`, the reply's words stay. The search
+  stops where a message starts, as bus-ease's `be4` stops its check of unknown flags: one function for both. A flag given twice, without a value, with a wrong one, or as `--output=agent` is refused, exit 2:
+  `extractFlag` takes the first one only and leaves the rest in the words. The broker flags are still looked for in the
+  whole line (`auditRulesCall`'s `raw`), so `--host`, `--url` or another `--project` is refused wherever it stands.
 - **A command that ends with a message** and prints only an id (`report`, `cmd`, `notify`, `reply`…) does not have the flag: an
   `--output` in a message stays text.
 - `AGENTBUS_OUTPUT` is no setting: it has no key in `config/keys.go`, since a value in `config.toml` would change what a person sees everywhere.
@@ -100,7 +116,7 @@ id=1798899155645-0 reviewer=foureyes decision=approve head=22ba2a5d4b6a…(40) r
 - **The text comes last.** A value with a space, a quote, `=` or a control character is quoted, its line breaks and control characters
   escaped: a message cannot forge a line or a field. The drain's `briefEscaper` (`cmd/agentbus/subscribe.go:140`) is not enough here: it
   escapes line breaks, tabs and the backslash, and leaves quotes and other control characters, such as ESC, as they are.
-- **Newest first, and bounded** (`verdicts` prints the oldest first today): 20 records by default, `--limit <n>` for another number. When some are left, the last line says how many, and
+- **Newest first, and bounded** (`verdicts` prints the oldest first today): 20 records by default, `--limit <n>` for another number, 0 for all, as `history` has it today. When some are left, the last line says how many, and
   the command that shows them.
 - **Cut text says so,** with the command that prints the rest, as the drain does today.
 - **Nothing found** is one line, `no open request`, with today's exit code.
@@ -110,6 +126,10 @@ id=1798899155645-0 reviewer=foureyes decision=approve head=22ba2a5d4b6a…(40) r
 
 - `subscribe --drain` takes the form of `--brief`, as bus-ease leaves it; `--json`, new there, prints today's JSON lines. A `subscribe` that waits,
   and `--loop`, stay JSON in every mode: agents read their `rearm` field. `--brief` stays accepted. `--brief` with `--json` is refused, exit 2.
+  **The audit of a Codex rules call changes with it:** today it skips `--drain` and `--brief` only, and would refuse `subscribe --drain --json <agent>`. It
+  uses `parseSubscribeArgs` instead, the command's own parser, which learns `--json`: once its flags are taken off, a drain has the agent and nothing else, or it is
+  refused. `rulesWriter` uses that parser already, so the agent it binds is the agent drained, never `--json`. The flag enters `rulesVerbFlags`, reviewed. The rules file
+  does not change: the wake line needs no flag to be compact, and a form that no rule matches asks, as today.
 - `show` prints one record line, an empty line, then the text as it was written. bus-ease §10's rule holds: the header ends at the first
   empty line. `--body` prints the text alone. It is never cut: this is where the other commands send for the rest.
 - `screen` prints the agent's screen as it is, without the empty lines at its end.
@@ -191,6 +211,10 @@ The architect writes the acceptance tests (`tests/acceptance/cli`) before the co
 - **Golden tests** per converted command: person, agent and `--json`. Person and `--json` are compared with the build before the PR.
 - **The mode:** each rule of §3 alone, and each pair in conflict; an empty marker; a wrong value of the flag and of the variable; `--output` before the
   verb; `--output` in a message.
+- **The guards of §3:** for each, a write with `--output agent` and with `--limit 5`, before and after its sub-command, by a caller it refuses: still refused, nothing
+  written; the matching read still passes. Each flag given twice too. `request done t use --limit 5` keeps its whole reply. A build that takes the flags off after the guards fails them.
+- **A rules-bound drain:** `subscribe --drain --json <agent>` and `--drain <agent> --json` pass and drain that agent. Still refused: a word after the agent, `--host`, `--url`, another
+  `--project`, another role's name. `gate <agent> --output agent` passes, `gate <agent> close` does not.
 - **Hostile text** in each free field: a line break, a quote, ` decision=approve`, ESC. One record stays one line, with the same fields.
 - **Each internal reader of §5** runs with the six markers set: same result as with none. A build that removes either guard fails one of them.
 - **No right depends on the mode:** every refusal made to an agent (`answer`, `deliver`, `holder drain`, `retro apply`…) is run with `AGENTBUS_OUTPUT` at `person`, at `agent` and
