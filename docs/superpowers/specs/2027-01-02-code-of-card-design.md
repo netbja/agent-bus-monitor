@@ -36,6 +36,9 @@ Four PRs, in this order, after `uxR7`: `cc1` the steps, `cc2` the sign and the p
 One module in `cmd/busmon`, beside `worktree_git.go` and behind its guards. It is asked for a card's code and returns one of three answers:
 **the code** (where it is, its two ends, its files with their counts), **none** with one sentence, or **not known** with one sentence. No caller sees git.
 
+**It never writes in the repository, its index included**: an agent commits there at the same time, and git takes the index's lock to write it. Today's guards do not hold this.
+`GIT_OPTIONAL_LOCKS=0` stops `git status`, and not `git diff`, which still writes the index when a file was only touched (git 2.98.0, tried on a scratch repository). `cc1` adds `-c diff.autoRefreshIndex=false` to `wtGitFlags`, which stops it.
+
 ### 3.1 Where the code is
 
 The first line that applies. "Branch" is `work_branch`, else the review's, else the entry's, else the local branch `<owner>/<task>`, else the branch of a worktree named after the task.
@@ -253,6 +256,8 @@ With `NO_COLOR`, `+` and `−` alone carry the change.
 
 `agentbus board drift` lists four merged tasks still in Review (`chat-simple-5`, `dev-scrub-red`, `drain-line-dl1`, `idea-add-help`). The dispatcher can close them by itself (`FencedRequestMerged`), and did not. This is the separate point of the brief, and not part of this spec.
 
+Today's `F` overlay writes the index of the worktree it shows, by the `git diff` above, so a commit of its agent at that moment can fail on `index.lock`. `cc1` ends it, since the overlay's git has the same flags.
+
 ## Acceptance tests
 
 Under `tests/acceptance/busmon`, gated `cc1` to `cc4` in `knownPRs`: `cc1_test.go` to `cc4_test.go`, and `cc_helpers_test.go`. Each runs busmon in a terminal, on a project with a repository of its own.
@@ -263,7 +268,7 @@ Each sentence was proved on a throwaway prototype: the wrong build beside it, al
 
 | Sentence | Test | The wrong build |
 |---|---|---|
-| §3 the repository's programs are never run, its index never written | `TestCc1OnlyReads` | the guards of the environment left out; git's optional locks on |
+| §3 the repository's programs are never run, its index never written | `TestCc1OnlyReads` | the guards of the environment left out; git's optional locks on; `diff.autoRefreshIndex` left as it is |
 | §3.1 the PR's commit: the title ends with its number | `TestCc2TheSign` | the number anywhere in the title |
 | §3.1 the delivery's head before the review's | `TestCc2TheSign` | the delivery not read |
 | §3.1 a head already in the base: `review_base` | `TestCc2TheSign` | `review_base` not read |
