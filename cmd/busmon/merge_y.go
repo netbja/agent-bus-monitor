@@ -19,8 +19,8 @@ import (
 // says yes; n, esc, Cancel and a click outside close it; F reads the code; m, which opens
 // it, is no answer. A guardrail change has a field in Merge's place: its word, then
 // Enter, and a letter goes to it. It is the person's consent, so a yes counts only when:
-//   - it is a press: not a paste, marked by the terminal or not (keys within
-//     deferDelay of each other), nor a repeat the terminal reports;
+//   - it is a press: not a paste, marked by the terminal or not (keys within deferDelay
+//     of each other, or already waiting: mergeMark), nor a repeat the terminal reports;
 //   - the screen drawn now shows all it is about, each warning and button whole;
 //   - the live queue, read a short while ago, still has the PR at that head, mergeable;
 //   - no warning came or changed in the last mergeWarnHold.
@@ -46,8 +46,30 @@ const (
 	mergeAfter = 700 * time.Millisecond
 )
 
-// mergeYTick is the end of a y's or an Enter's short wait.
+// mergeYTick is an input's mark: sent back deferDelay after it, it ends a y's or an
+// Enter's short wait. A key that was already waiting comes before it, however slow the
+// machine or a drawing is; the time between two keys does not say that.
 type mergeYTick struct{ seq int }
+
+// mergeMark sends the last input's mark, once for each (Update).
+func (m *Model) mergeMark() tea.Cmd {
+	d := m.ui.merge
+	if d == nil || !d.behind {
+		return nil
+	}
+	m.ui.deferSeq++
+	seq := m.ui.deferSeq
+	d.behind, d.mark = false, seq
+	return tea.Tick(deferDelay, func(time.Time) tea.Msg { return mergeYTick{seq} })
+}
+
+// gotInput notes an input on the question, and says whether it came with the one before.
+func (d *mergeDialog) gotInput() (pasted bool) {
+	at := inputClock()
+	pasted = at.Sub(d.last) < deferDelay || d.behind || d.mark != 0
+	d.last, d.undrawn, d.behind, d.mark = at, true, true, 0
+	return pasted
+}
 
 // mergeDrawn: the screen drawn now shows the question, every row that stays and every
 // button, whole. Read from the cells, so a clipped window, a terminal too small and
@@ -94,9 +116,8 @@ func (g *grid) textIn(r Rect) string {
 
 // mergeQuestionKey is a key on the question of a merge.
 func (m *Model) mergeQuestionKey(k Key, repeat bool) tea.Cmd {
-	d, at := m.ui.merge, inputClock()
-	pasted := at.Sub(d.last) < deferDelay
-	d.last, d.undrawn = at, true
+	d := m.ui.merge
+	pasted := d.gotInput()
 	if !pasted { // the rest of a paste leaves what was said of it
 		d.note = ""
 	}
@@ -114,7 +135,7 @@ func (m *Model) mergeQuestionKey(k Key, repeat bool) tea.Cmd {
 		}
 		d.sel = bs[clamp(slices.Index(bs, d.sel)+by, 0, len(bs)-1)]
 		if !pasted { // no paste holds an arrow: this one starts none
-			d.last, d.undrawn = time.Time{}, false
+			d.last, d.undrawn, d.behind = time.Time{}, false, false
 		}
 	case k.Code == keyEnter:
 		return m.mergePress(d.sel, repeat, pasted)
@@ -163,10 +184,9 @@ func (m *Model) mergePress(b mergeBtn, repeat, pasted bool) tea.Cmd {
 	case !m.mergeDrawn(), b == btnMerge && m.mergeHolds():
 		return nil
 	}
-	m.ui.deferSeq++
-	seq := m.ui.deferSeq
-	d.wait, d.waitBtn, d.note = seq, b, ""
-	return tea.Tick(deferDelay, func(time.Time) tea.Msg { return mergeYTick{seq} })
+	mark := m.mergeMark()
+	d.wait, d.waitBtn, d.note = d.mark, b, ""
+	return mark
 }
 
 // mergeHolds: a warning came or changed too short a while ago for a yes to be about it,
@@ -201,14 +221,19 @@ func (m Model) mergeDrew() {
 // that waits was its first key.
 func (m *Model) mergePaste() {
 	if d := m.ui.merge; d != nil {
-		d.wait, d.last, d.undrawn = 0, inputClock(), true
+		d.gotInput()
+		d.wait = 0
 	}
 }
 
-// gotMergeYTick: nothing came after the y or the Enter, so it was a press.
+// gotMergeYTick: nothing came after the input; a y or an Enter was a press.
 func (m *Model) gotMergeYTick(seq int) tea.Cmd {
 	d := m.ui.merge
-	if d == nil || d.wait != seq {
+	if d == nil || d.mark != seq {
+		return nil
+	}
+	d.mark = 0
+	if d.wait != seq {
 		return nil
 	}
 	d.wait = 0

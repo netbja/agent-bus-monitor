@@ -5,6 +5,8 @@
   - **Cancel is selected first when the merge adds nothing**; `y` still merges it. `F`, or `[ Read the code ]`, opens the merge page,
     whose esc comes back to the question, asked anew. The window no longer lists the guardrail paths: that page does.
   - **The typed word has the guards of a yes:** Enter within 50 ms of its last letter is a paste's and merges nothing.
+  - **A key that was already waiting behind another is a paste's, however slow the machine**: each key sends a mark back through the
+    program's own queue, and a yes counts only once the last one is back. The time between two keys alone let a pasted word and Enter through.
   - **A warning that comes or changes while the window is open holds the yes for half a second**, and the last row says so.
   - **No yes counts on a merge queue read more than 10 minutes ago**, or whose last read failed, as `agentbus merge approved` refuses it.
   - **After the yes the Board selects the next PR that waits for one.** It opens only with its own `m`.

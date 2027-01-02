@@ -254,8 +254,9 @@ func TestMergeKeysQueuedBehindADrawing(t *testing.T) {
 		m = sayKey(t, m, k)
 		wantNoYes(t, m, f, true, "")
 		wait(time.Second)
-		m, _ = slowKey(t, m, kTab, wait)
+		m, mark := slowKey(t, m, kTab, wait)
 		wait(50 * time.Millisecond)
+		m, _ = endTick(m, mark)              // nothing waited behind it
 		if _ = m.View(); len(f.calls) != 0 { // a redraw no key asked for starts no wait
 			t.Fatalf("%s: %v", name, f.calls)
 		}

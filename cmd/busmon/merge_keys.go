@@ -41,6 +41,8 @@ type mergeDialog struct {
 	note    string    // how to answer, a refusal: in the last row until the next key
 	last    time.Time // the last input, by inputClock, m's own press first; once it is drawn, when that ended (mergeDrew)
 	undrawn bool      // the last input is not drawn yet
+	behind  bool      // the last input's mark is still to be sent (mergeMark)
+	mark    int       // that mark's tick, 0 once it came back: nothing waited behind the input
 	wait    int       // a yes or an Enter in its short wait (its tick), 0 none
 	waitBtn mergeBtn  // the button it pressed
 
@@ -134,7 +136,7 @@ func (m *Model) openMergeQuestion(it bus.MergeItem, ok bool, card string) {
 		m.ui.reminder = nil
 		p := m.rd.top()
 		d := &mergeDialog{it: it, word: it.GuardrailChange(), card: card, onPage: p != nil && p.kind == ovMerge && p.key == it.Head,
-			last: inputClock(), undrawn: true, warns: m.mergeWarnings(it)}
+			last: inputClock(), undrawn: true, behind: true, warns: m.mergeWarnings(it)}
 		if it.AddsNothing {
 			d.sel = btnCancel
 		}

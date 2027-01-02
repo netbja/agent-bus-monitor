@@ -32,10 +32,10 @@ type mergeFacts struct {
 
 // mergeFactsOf is what there is to say of it now.
 func (m *Model) mergeFactsOf(it bus.MergeItem) mergeFacts {
-	f := mergeFacts{ask: fmt.Sprintf("Merge PR #%d", it.Number), base: oneLine(m.snap.mergeQ.Base), commit: "commit " + oneLine(shortHead(it.Head)),
-		title: oneLine(it.Title), by: approvedBy(it, m.now), size: mergeSizeWords(it.Size), warns: m.mergeWarnings(it)}
+	f := mergeFacts{ask: fmt.Sprintf("Merge PR #%d", it.Number), base: safeLine(m.snap.mergeQ.Base), commit: "commit " + safeLine(shortHead(it.Head)),
+		title: safeLine(it.Title), by: approvedBy(it, m.now), size: mergeSizeWords(it.Size), warns: m.mergeWarnings(it)}
 	if r, ok := m.mergeTask(it); ok {
-		f.task, f.author = oneLine(strings.TrimPrefix(r.Key, "task:")), oneLine(r.Owner)
+		f.task, f.author = safeLine(strings.TrimPrefix(r.Key, "task:")), safeLine(r.Owner)
 		if t, cut := strings.CutSuffix(f.title, " ("+f.task+")"); cut {
 			f.title = t
 		}
@@ -43,8 +43,8 @@ func (m *Model) mergeFactsOf(it bus.MergeItem) mergeFacts {
 	return f
 }
 
-// oneLine is a text from outside on one line, safe to draw.
-func oneLine(s string) string { return strings.Join(strings.Fields(Preview(s)), " ") }
+// safeLine is a text from outside on one line, safe to draw.
+func safeLine(s string) string { return textfmt.OneLine(Preview(s)) }
 
 // question is the window's question in at most w cells: a base too long for it is cut.
 func (f mergeFacts) question(w int) string {
@@ -77,7 +77,7 @@ func (m *Model) mergeTask(it bus.MergeItem) (nowRow, bool) {
 func approvedBy(it bus.MergeItem, now time.Time) []string {
 	var names []string
 	for _, a := range it.Approvers {
-		if a = oneLine(a); a != "" && !slices.Contains(names, a) {
+		if a = safeLine(a); a != "" && !slices.Contains(names, a) {
 			names = append(names, a)
 		}
 	}
@@ -105,7 +105,7 @@ func mergeSizeWords(s *bus.MergeSize) string {
 	if s.Files == 0 && s.TestData > 0 {
 		return data
 	}
-	out := fmt.Sprintf("%s  +%d −%d", textfmt.Count(s.Files, "file"), s.Added, s.Deleted)
+	out := fmt.Sprintf("%s  +%d %s%d", textfmt.Count(s.Files, "file"), s.Added, GlyphMinus, s.Deleted)
 	if s.TestData > 0 {
 		out += "  and " + data
 	}
@@ -116,7 +116,7 @@ func mergeSizeWords(s *bus.MergeSize) string {
 func (m *Model) mergeWarnings(it bus.MergeItem) []string {
 	var out []string
 	if it.AddsNothing {
-		base := oneLine(m.snap.mergeQ.Base)
+		base := safeLine(m.snap.mergeQ.Base)
 		if base == "" {
 			base = "the base"
 		}
@@ -132,7 +132,7 @@ func (m *Model) mergeWarnings(it bus.MergeItem) []string {
 		out = append(out, w)
 	}
 	for _, r := range it.Reasons {
-		if r = oneLine(r); r != "" {
+		if r = safeLine(r); r != "" {
 			out = append(out, r)
 		}
 	}
@@ -156,7 +156,7 @@ func checksWarning(it bus.MergeItem) string {
 			continue
 		}
 		n++
-		dir := oneLine(path.Dir(p))
+		dir := safeLine(path.Dir(p))
 		if dir == "." {
 			dir = "the top folder"
 		}

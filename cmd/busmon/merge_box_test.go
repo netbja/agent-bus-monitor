@@ -378,3 +378,56 @@ func TestMergeTheWordStaysAsked(t *testing.T) {
 		t.Errorf("calls %v", f.calls)
 	}
 }
+
+// A paste in one write, its keys far apart by the clock: a poll drawn between two, or a
+// machine that stalls, is no time the person took. Only the mark says nothing waited.
+func TestMergeAPasteOnASlowMachine(t *testing.T) {
+	paste := func(m Model, wait func(time.Duration), ks ...tea.Key) (Model, []tea.Cmd) {
+		var marks []tea.Cmd
+		for _, k := range ks {
+			next, cmd := m.Update(tea.KeyPressMsg(k))
+			m, marks = next.(Model), append(marks, cmd)
+			_ = m.View()
+			wait(300 * time.Millisecond) // what stood between it and the key that waited
+		}
+		return m, marks
+	}
+	end := func(t *testing.T, m Model, marks []tea.Cmd) Model {
+		for _, c := range marks {
+			m = run(t, m, c)
+		}
+		return m
+	}
+	word := func() (ks []tea.Key) {
+		for _, r := range guardrailWord {
+			ks = append(ks, tea.Key{Code: r, Text: string(r)})
+		}
+		return ks
+	}()
+	m, f, wait := boxOn(t, askWord)
+	m, marks := paste(m, wait, append(slices.Clone(word), kEnter)...)
+	m = end(t, m, marks)
+	wantNoYes(t, m, f, true, "")
+	if lastRow(m) != mergeWordPasteNote {
+		t.Errorf("it is not explained: %q", lastRow(m))
+	}
+	if m = sayKey(t, m, kEnter); len(f.calls) != 1 { // alone, once the marks are back
+		t.Errorf("Enter alone after it: calls %v", f.calls)
+	}
+
+	for _, k := range yesKeys { // behind a letter, and with the m that opens it
+		m, f, wait := mergeBox(t)
+		m, marks := paste(m, wait, tea.Key{Code: 'x', Text: "x"}, k)
+		wantNoYes(t, end(t, m, marks), f, true, "")
+
+		wait = handClock(t)
+		m, f = yesShell(t)
+		m, marks = paste(onMergePage(t, m, mrGreen), wait, tea.Key{Code: 'm', Text: "m"}, k)
+		wantNoYes(t, end(t, m, marks), f, true, "")
+	}
+	m, f, wait = mergeBox(t) // behind a marked paste
+	next, mark := m.Update(tea.PasteMsg{Content: "x"})
+	wait(300 * time.Millisecond)
+	m, marks = paste(next.(Model), wait, kY)
+	wantNoYes(t, end(t, m, append([]tea.Cmd{mark}, marks...)), f, true, "")
+}

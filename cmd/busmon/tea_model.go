@@ -411,7 +411,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !m.fieldEdited { // anything but a field edit may change what the base draws
 		m.baseGen++
 	}
-	return m, tea.Batch(cmd, m.afterUpdate())
+	return m, tea.Batch(cmd, m.mergeMark(), m.afterUpdate())
 }
 
 func (m *Model) update(msg tea.Msg) tea.Cmd {

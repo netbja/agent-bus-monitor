@@ -120,7 +120,17 @@ func fixtureShell(t testing.TB, w, h int) Model {
 func step(t testing.TB, m Model, msg tea.Msg) Model {
 	t.Helper()
 	next, _ := m.Update(msg)
-	return next.(Model)
+	return marked(next.(Model))
+}
+
+// marked is m once the mark of the last key on a merge's question came back: the tests
+// that step say how far apart two keys are with the clock alone (handClock). A y or an
+// Enter that waits keeps its own.
+func marked(m Model) Model {
+	if d := m.ui.merge; d != nil && d.wait == 0 {
+		d.behind, d.mark = false, 0
+	}
+	return m
 }
 
 // pinLocal pins the local zone: rows print local clock times.
