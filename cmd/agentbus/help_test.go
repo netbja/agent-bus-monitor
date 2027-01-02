@@ -60,9 +60,20 @@ func TestHelpRequest(t *testing.T) {
 		{[]string{"verdict", "--help"}, "verdict", true},
 		{[]string{"board", "-h"}, "board", true},
 		{[]string{"watch", "--help"}, "watch", true},
-		// Only right after the command: a message may say --help.
-		{[]string{"report", "coder", "see", "--help"}, "", false},
+		// A word of its own anywhere before "--": typed to ask, it was sent or stored as text.
+		{[]string{"idea", "add", "--help"}, "idea", true},
+		{[]string{"idea", "add", "a", "title", "--help"}, "idea", true},
+		{[]string{"idea", "add", "-h"}, "idea", true},
+		{[]string{"report", "coder", "the text", "--help"}, "report", true},
+		{[]string{"request", "send", "coder", "t", "--help"}, "request", true},
+		{[]string{"merge-queue", "drop", "h", "why", "--help"}, "merge-queue", true},
+		// In a message's quotes, or after "--", it is text; -h is a word past the verb.
+		{[]string{"report", "coder", "see idea --help"}, "", false},
+		{[]string{"run", "--", "go", "--help"}, "", false},
 		{[]string{"notify", "use", "-h"}, "", false},
+		{[]string{"cmd", "coder", "-h"}, "", false},
+		// An internal command's words are another program's.
+		{[]string{"agent-enter", "claude", "--help"}, "", false},
 		{[]string{"agents"}, "", false},
 		{nil, "", false},
 	}
@@ -71,6 +82,23 @@ func TestHelpRequest(t *testing.T) {
 		if name != c.name || ok != c.ok {
 			t.Errorf("helpRequest(%q) = %q, %v, want %q, %v", c.in, name, ok, c.name, c.ok)
 		}
+	}
+}
+
+// No command that takes a message takes --help as its text.
+func TestHelpInEveryTextCommand(t *testing.T) {
+	n := 0
+	for _, c := range commands {
+		if !c.Text || c.Internal {
+			continue
+		}
+		n++
+		if name, ok := helpRequest([]string{c.Name, "a", "b", "--help"}); !ok || name != c.Name {
+			t.Errorf("%s a b --help: %q, %v", c.Name, name, ok)
+		}
+	}
+	if n < 10 {
+		t.Fatalf("%d commands with a text, want them all", n)
 	}
 }
 
@@ -106,6 +134,16 @@ func TestHelpNeedsNoProjectOrBroker(t *testing.T) {
 		out, errOut, code := run(args...)
 		if code != 0 || !strings.HasPrefix(out, "usage: agentbus verdict [--as <you>] (--pr <n>") || !strings.Contains(out, "-P, --pr <n>") {
 			t.Errorf("%q: code %d stdout %q stderr %q", args, code, out, errOut)
+		}
+	}
+	// No broker answers here: what printed help wrote nothing. Words typed with it are said unsent.
+	for _, c := range []struct {
+		args []string
+		said bool
+	}{{[]string{"-p", "demo", "idea", "add", "--help"}, false}, {[]string{"-p", "demo", "report", "coder", "the text", "--help"}, true}} {
+		out, errOut, code := run(c.args...)
+		if code != 0 || !strings.HasPrefix(out, "usage: agentbus "+c.args[2]) || strings.Contains(errOut, "nothing was done") != c.said {
+			t.Errorf("%q: code %d stdout %q stderr %q", c.args, code, out, errOut)
 		}
 	}
 	if out, errOut, code := run("help", "nope"); code != 2 || out != "" || !strings.Contains(errOut, `unknown command "nope"`) {
