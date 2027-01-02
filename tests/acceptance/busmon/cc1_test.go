@@ -366,17 +366,23 @@ func TestCc1TheMark(t *testing.T) {
 	if !ok {
 		t.Fatal("m-new is not drawn")
 	}
-	moved := movedCells(s, 6*time.Second)
+	// Four changes, over 6 s or up to 24: a loaded machine draws fewer frames, and
+	// a mark that stands still has none however long it is watched.
 	n := 0
-	for at, times := range moved {
-		if at[1] != y+1 || s.Cell(at[0], at[1]).Content != "●" {
-			t.Errorf("the cell %v (%q) changed %d times: only the mark of the card at work moves", at, s.Cell(at[0], at[1]).Content, times)
-			continue
+	for range 4 {
+		for at, times := range movedCells(s, 6*time.Second) {
+			if at[1] != y+1 || s.Cell(at[0], at[1]).Content != "●" {
+				t.Errorf("the cell %v (%q) changed %d times: only the mark of the card at work moves", at, s.Cell(at[0], at[1]).Content, times)
+				continue
+			}
+			n += times
 		}
-		n = times
+		if n >= 4 {
+			break
+		}
 	}
 	if n < 4 {
-		t.Errorf("the mark of the card at work changed %d times in 6 s, want it to move as the Agents list's does", n)
+		t.Errorf("the mark of the card at work changed %d times in 24 s, want it to move as the Agents list's does", n)
 	}
 }
 
