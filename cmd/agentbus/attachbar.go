@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -47,17 +46,11 @@ type attachBar struct {
 	cols, rows int // the person's terminal; the program has rows-1
 	text       string
 	off        bool // too small a terminal: the output is only followed, and passes as it is
-
-	// loose: hidden, the terminal still has the bar's margins, for they could
-	// not be reset there. reset is where they can, in the output being read.
-	loose bool
-	reset string
-	at    int
+	loose      bool // off, and the terminal still has the bar's margins: reset at the next safe place
 
 	state   int
 	strKind byte // the string's kind (]: an OSC, which BEL ends too)
 	seq     []byte
-	sent    int // of seq, the bytes already on the terminal (show): no drawing until it ends
 	utf8    int // continuation bytes still to come
 
 	scr    [2]barScreen // the normal and the alternate screen
@@ -88,37 +81,31 @@ func (b *attachBar) resize(cols, rows int) {
 
 const barFree = "\x1b7\x1b[r\x1b8" // the margins reset, the cursor where it was
 
-// hide takes the bar away, and its margins: here, or where the output next
-// allows it, as a drawing would (never between a program's save of the
-// cursor and its restore, nor inside a sequence or a character). A sequence
-// held goes on.
+// hide takes the bar away, and its margins: here, or at the next safe place.
 func (b *attachBar) hide() []byte {
-	b.off = true
-	held := bytes.Clone(b.seq[min(b.sent, len(b.seq)):])
-	b.sent = 0
-	if b.safe() {
-		return []byte(barFree)
-	}
-	b.loose = true
-	if b.state == barEsc || b.state == barCSI {
-		return held
-	}
-	return nil
+	b.off, b.loose = true, true
+	return b.free()
 }
 
-// safe: what attach writes here breaks nothing of the program's.
+// free is the margins' reset, when it is due and may be written here.
+func (b *attachBar) free() []byte {
+	if !b.loose || !b.safe() {
+		return nil
+	}
+	b.loose = false
+	return []byte(barFree)
+}
+
+// safe: what attach writes here breaks nothing of the program's. It is not
+// inside a string or a character, nor between the program's save of the
+// cursor and its restore, for the terminal has one place for both. An open
+// sequence is no matter: it is held, bar or not.
 func (b *attachBar) safe() bool {
-	return b.state == barGround && b.utf8 == 0 && !b.screen().saved
+	return b.utf8 == 0 && !b.screen().saved && b.state != barStr && b.state != barStrEsc && b.state != barLong
 }
 
-// show brings it back. What came of an open sequence is already on the
-// terminal: the rest of it follows as it is.
-func (b *attachBar) show() {
-	if b.off && (b.state == barEsc || b.state == barCSI) {
-		b.sent = len(b.seq)
-	}
-	b.off, b.loose = false, false
-}
+// show brings it back. A sequence still open is read, and rewritten, whole.
+func (b *attachBar) show() { b.off, b.loose = false, false }
 
 // set changes what the bar says, to be drawn by the next draw or feed.
 func (b *attachBar) set(text string) {
@@ -134,11 +121,10 @@ func (b *attachBar) region() string {
 	return "\x1b[" + strconv.Itoa(s.top) + ";" + strconv.Itoa(s.bot) + "r"
 }
 
-// draw is the bar, when it is due and may be drawn here: outside a sequence
-// and a character, and never between a program's save of the cursor and its
-// restore, for the terminal has one place for both. Else nil: it stays due.
+// draw is the bar, when it is due and may be drawn here (safe). Else nil: it
+// stays due.
 func (b *attachBar) draw() []byte {
-	if b.off || !b.due || b.sent > 0 || b.utf8 > 0 || b.screen().saved || b.state == barStr || b.state == barStrEsc || b.state == barLong {
+	if b.off || !b.due || !b.safe() {
 		return nil
 	}
 	b.due = false
@@ -166,44 +152,36 @@ func (b *attachBar) onRow(before, text string) []byte {
 }
 
 // feed is the program's output as the person's terminal gets it, the bar
-// drawn again where the program erased it.
+// drawn again where the program erased it. Without the bar it is the same
+// bytes: only a sequence not yet whole waits for its end.
 func (b *attachBar) feed(p []byte) []byte {
-	b.reset = ""
-	out := b.follow(p)
-	switch {
-	case !b.off:
-		return out
-	case b.reset != "":
-		return slices.Concat(p[:b.at], []byte(b.reset), p[b.at:])
-	}
-	return p
-}
-
-// free notes that the bar's margins can be reset after the i-th byte.
-func (b *attachBar) free(i int, reset string) {
-	b.loose, b.reset, b.at = false, reset, i+1
-}
-
-func (b *attachBar) follow(p []byte) []byte {
 	out := make([]byte, 0, len(p)+64)
 	pass := func() { // the held sequence as it is
-		out = append(out, b.seq[b.sent:]...)
-		b.seq, b.sent = b.seq[:0], 0
+		out = append(out, b.seq...)
+		b.seq = b.seq[:0]
 	}
 	ended := func(read func()) { // the sequence is whole: read it, and pass what it became
-		if b.sent == 0 {
+		if !b.off {
 			read()
 			pass()
 			return
 		}
-		rest := bytes.Clone(b.seq[b.sent:]) // begun on the terminal: too late to rewrite it
+		was := bytes.Clone(b.seq)
 		read()
-		out = append(out, rest...)
-		b.seq, b.sent, b.due = b.seq[:0], 0, true // the margins with the bar, for it may have changed them
+		out = append(out, was...)
+		b.seq = b.seq[:0]
+		switch last := was[len(was)-1]; {
+		case !b.loose:
+		case string(was) == "\x1b[H": // the cursor goes where the reset puts it: no need to save it
+			b.loose = false
+			out = append(out, "\x1b[r"...)
+		case was[1] == '[' && last == 'r' && was[2] != '?': // the program's own margins
+			b.loose = false
+		}
 	}
-	for i, c := range p {
-		if b.loose && i > 0 && b.safe() {
-			b.free(i-1, barFree)
+	for _, c := range p {
+		if b.loose {
+			out = append(out, b.free()...)
 		}
 		if b.state != barGround && b.state != barStr && b.state != barStrEsc && (c == 0x18 || c == 0x1a) { // CAN, SUB: the sequence is given up
 			b.seq = append(b.seq, c)
@@ -247,14 +225,6 @@ func (b *attachBar) follow(p []byte) []byte {
 			switch {
 			case c >= 0x40 && c <= 0x7e:
 				b.state = barGround
-				if b.loose {
-					switch s := string(b.seq[2:]); {
-					case s == "H": // the cursor goes where the reset puts it: no need to save it
-						b.free(i, "\x1b[r")
-					case c == 'r' && s[0] != '?': // the program's own margins
-						b.loose = false
-					}
-				}
 				ended(b.csi)
 			case len(b.seq) >= barSeqMax:
 				pass()
@@ -287,9 +257,7 @@ func (b *attachBar) follow(p []byte) []byte {
 			out = append(out, b.draw()...)
 		}
 	}
-	if b.loose && len(p) > 0 && b.safe() {
-		b.free(len(p)-1, barFree)
-	}
+	out = append(out, b.free()...)
 	return append(out, b.draw()...)
 }
 
