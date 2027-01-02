@@ -238,7 +238,6 @@ KEYS
   m                    mark a report read (unfolding one that asks nothing does; so does a key or a click in the chat once its end was shown 2 s, unless it needs something from you)
   esc                  back to the composer, its draft as it was
   Esc Esc              close the chat, the draft kept: two Esc within half a second, the first acting at once (one that closes a list, or clears a selection does not count)
-  c                    close the chat, the draft kept (in the input it is a letter)
   tab                  the chat's next place: the card of what waits for you, or the input; shift-tab the one before
   shift-tab            the chat's place before (tab the next)
   ^C                   quit (everywhere)

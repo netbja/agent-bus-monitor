@@ -75,6 +75,7 @@ A slower second one still does.
 
 ### 3.3 `c`
 - On the page: as today. In the messages and in a report: closes the chat (new, see question 1).
+  **Changed by the person on 2027-01-02** (`chat-click-focus`): there it is typed in the input, as every free letter.
 - In the input, the agent selector's filter and a question's panel, it is text, as today.
 
 ### 3.4 The chevron
