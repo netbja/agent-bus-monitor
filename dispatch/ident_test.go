@@ -1,7 +1,9 @@
 package dispatch
 
 import (
+	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -130,5 +132,74 @@ func TestBootID(t *testing.T) {
 	}
 	if b, _ := BootID(); b != a {
 		t.Fatalf("two reads differ: %q %q", a, b)
+	}
+}
+
+// Chain gives every ancestor or an error, never a part of them.
+func TestChainIsWholeOrAnError(t *testing.T) {
+	procs := map[int]statFields{50: {40, 500}, 40: {30, 400}, 30: {1, 300}, 1: {0, 1}}
+	whole := []ProcID{{50, 500}, {40, 400}, {30, 300}, {1, 1}}
+	stat := func(pid int) (statFields, error) {
+		if f, ok := procs[pid]; ok {
+			return f, nil
+		}
+		return statFields{}, ErrNoProcess
+	}
+	if got, err := chain(50, stat); err != nil || !slices.Equal(got, whole) {
+		t.Errorf("%v %v", got, err)
+	}
+	for what, broken := range map[string]error{"gone": ErrNoProcess, "unreadable": os.ErrPermission} {
+		for _, at := range []int{50, 40, 30, 1} {
+			// For good: no answer.
+			got, err := chain(50, func(pid int) (statFields, error) {
+				if pid == at {
+					return statFields{}, broken
+				}
+				return stat(pid)
+			})
+			if got != nil || !errors.Is(err, broken) {
+				t.Errorf("%s at %d: %v %v", what, at, got, err)
+			}
+			// For a moment: the whole of it.
+			for _, times := range []int{1, 2, 3} {
+				left := times
+				got, err = chain(50, func(pid int) (statFields, error) {
+					if pid == at && left > 0 {
+						left--
+						return statFields{}, broken
+					}
+					return stat(pid)
+				})
+				if err != nil || !slices.Equal(got, whole) {
+					t.Errorf("%s at %d, %d times: %v %v", what, at, times, got, err)
+				}
+			}
+		}
+	}
+	// A parent that ends gives its child to another.
+	moved, n := map[int]statFields{50: {1, 500}, 1: {0, 1}}, 0
+	got, err := chain(50, func(pid int) (statFields, error) {
+		if n++; n > 2 {
+			f, ok := moved[pid]
+			if !ok {
+				return f, ErrNoProcess
+			}
+			return f, nil
+		}
+		return stat(pid)
+	})
+	if err != nil || !slices.Equal(got, []ProcID{{50, 500}, {1, 1}}) {
+		t.Errorf("%v %v", got, err)
+	}
+	// Always another parent, a loop, and more than can be read.
+	n = 0
+	for what, stat := range map[string]func(int) (statFields, error){
+		"changing": func(pid int) (statFields, error) { n++; return statFields{ppid: 0, start: uint64(n)}, nil },
+		"a loop":   func(pid int) (statFields, error) { return statFields{ppid: pid ^ 1, start: 1}, nil },
+		"too many": func(pid int) (statFields, error) { return statFields{ppid: pid + 1, start: 1}, nil },
+	} {
+		if got, err := chain(50, stat); err == nil || got != nil {
+			t.Errorf("%s: %v", what, got)
+		}
 	}
 }

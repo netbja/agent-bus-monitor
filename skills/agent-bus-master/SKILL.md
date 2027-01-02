@@ -1154,7 +1154,7 @@ spec's step 4, the check run by the command, is not built yet):
    `git push origin S:refs/heads/main` (git refuses it unless it is a fast-forward), the tag if they
    named one, and report the PRs, the tag and that the check passed to them, the sha only if they ask
    (`agentbus report master --to <person>`). Exit 1: push nothing and tell the person why (with
-   the broker ACL off no yes can be proven: they push from their own shell).
+   Redis and its ACL off no yes can be proven: they push from their own shell).
 
 Hotfixes go the same way by default: a fix into `dev`, then a promotion. `main` is protected and
 stays the repository's default branch, so a pull request from outside the team targets `main`:

@@ -66,6 +66,20 @@ type Request struct {
 	Watch   *Watch   `json:"watch,omitempty"`
 }
 
+// Writes are the writes that the request asks for, whatever carries them.
+func (r Request) Writes() (out []broker.Write) {
+	if r.Apply != nil {
+		out = append(out, r.Apply.Writes...)
+	}
+	if r.Ack != nil {
+		out = append(out, r.Ack.Change.Writes...)
+	}
+	if r.Create != nil {
+		out = append(out, r.Create.First...)
+	}
+	return out
+}
+
 // Create makes a project that is not there, with First already in it.
 type Create struct {
 	Project string         `json:"project"`

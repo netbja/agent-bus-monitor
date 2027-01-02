@@ -23,7 +23,7 @@ board), not in the binaries.**
 project's records, with no Redis type in them. A rule reads (`Get`), decides in Go, then writes with one
 `Apply`, whose guards are checked with the writes, inside `broker.Retry`. `broker/redisbroker` is the
 implementation in use, on the keys agentbus has always used. The native one is used by a project that has a file
-`<data home>/agentbus/broker/<project>.db`, which `bus.Open` looks for (`bus/nativehost.go`); no command makes one yet:
+`<data home>/agentbus/broker/<project>.db`, which `bus.Open` looks for (`bus/nativehost.go`); the person's creation of a new project makes it (`bus/newproject.go`, `cmd/agentbus/newproject.go`):
 `broker/sqlitebroker` (one SQLite file per project), `broker/server` (its process, `agentbus broker run`), `broker/wire` and
 `broker/client` (a unix socket, one JSON object a line; spec `docs/superpowers/specs/2026-12-23-native-broker-design.md`). Every rule on a project's records goes through
 `Bus.k`, the interface. `bus.Conn` is the connection to a broker, which lists its projects; the Redis client in it is for what is about Redis itself.

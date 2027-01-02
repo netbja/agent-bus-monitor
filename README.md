@@ -320,6 +320,9 @@ agentbus run --cap --on box -- go test ./... -count=1 -timeout 25m
 
 - **The broker.** `docker compose up -d` starts `redis:8-alpine`, bound to `127.0.0.1:6380` only, never
   the LAN. The password travels in clear, so the broker is never exposed raw.
+- **The native broker.** A new project is made on agentbus's own broker, one SQLite file per project, which
+  `agentbus up` starts; the projects that are on Redis stay there, and Redis is still needed. The setting
+  `broker.new_projects`, set to `redis`, keeps new ones on Redis: for a Redis that several machines share through a tunnel.
 - **Connection order.** Both `agentbus` and `busmon` connect with `REDIS_URL` when it is set. Otherwise
   they use `REDIS_HOST` / `REDIS_PORT` (`localhost` / `6380`), with the password from `REDIS_PASSWORD`,
   else `~/.config/agentbus/redis.env`. `--host` overrides `REDIS_HOST`. `--url` (`-u`) takes a

@@ -268,9 +268,19 @@ func ours(path string) error {
 		return err
 	}
 	defer f.Close()
+	return header(f)
+}
+
+// header refuses what does not begin as a project does. A read that fails says nothing
+// of the file: only its end, come too soon, does.
+func header(f io.Reader) error {
 	head := make([]byte, 72)
-	if _, err := io.ReadFull(f, head); err != nil || string(head[:16]) != "SQLite format 3\x00" || binary.BigEndian.Uint32(head[68:]) != applicationID {
-		return errors.New("it is not a project of agentbus")
+	_, err := io.ReadFull(f, head)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return err
+	}
+	if err != nil || string(head[:16]) != "SQLite format 3\x00" || binary.BigEndian.Uint32(head[68:]) != applicationID {
+		return notWhole("it is not a project of agentbus")
 	}
 	return nil
 }
@@ -299,10 +309,8 @@ func (c *conn) check(project string) error {
 	if name != project {
 		return fmt.Errorf("it is project %q, not %q", name, project)
 	}
-	if ok, err := c.one("SELECT value FROM meta WHERE name='life'", nil, &c.life); err != nil || !ok || c.life == "" {
-		return errors.Join(errors.New("it does not say which life it is of"), err)
-	}
-	return nil
+	ok, err := c.one("SELECT value FROM meta WHERE name='life'", nil, &c.life)
+	return said(ok && c.life != "", err, "it does not say which life it is of")
 }
 
 // maxCounter is the last number given: a change past it is refused, so that the
@@ -313,11 +321,8 @@ const maxCounter = math.MaxInt64 / 2
 // changes than its records hold, is refused: numbers would be given again.
 func (c *conn) counter() (rev int64, err error) {
 	ok, err := c.one("SELECT value FROM meta WHERE name='rev'", nil, &rev)
-	if err != nil {
+	if err := said(ok && rev >= 0, err, "it does not say how many changes it had"); err != nil {
 		return 0, err
-	}
-	if !ok || rev < 0 {
-		return 0, errors.New("it does not say how many changes it had")
 	}
 	if rev > maxCounter {
 		return 0, fmt.Errorf("it counts %d changes, more than a project can have had", rev)
@@ -348,7 +353,35 @@ func asBroker(err error) error {
 	if err == nil || errors.As(err, &own) || errors.As(err, &conflict) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
-	return &broker.Error{Kind: broker.ErrFailed, Text: "broker: " + err.Error()}
+	out := &broker.Error{Kind: broker.ErrFailed, Text: "broker: " + err.Error()}
+	if corrupt(err) {
+		return damaged{out}
+	}
+	return out
+}
+
+// damaged is a broker's error whose cause is the file.
+type damaged struct{ error }
+
+func (d damaged) Unwrap() error { return d.error }
+
+// Damaged is whether err, of this package, says that the project's file is damaged: not
+// that another build wrote it, nor that it could not be read this time.
+func Damaged(err error) bool { return errors.As(err, new(damaged)) }
+
+// notWhole is what this package itself finds missing in a file, where SQLite finds
+// nothing wrong.
+type notWhole string
+
+func (n notWhole) Error() string { return string(n) }
+
+// said is what reading something that every project says gives: nothing when it is
+// there, or what the file is without it. A read that failed has not looked.
+func said(there bool, err error, without notWhole) error {
+	if err != nil || there {
+		return err
+	}
+	return without
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }

@@ -26,6 +26,9 @@ import (
 // builtinBinary is the executable each builtin client runs.
 var builtinBinary = map[string]string{"claude-code": "claude", "codex": "codex", "kimi-cli": "kimi", "grok": "grok", "agy": "agy"}
 
+// ClientPrograms are the names of those executables.
+func ClientPrograms() []string { return slices.Sorted(maps.Values(builtinBinary)) }
+
 // repoRoot is the agent-bus-monitor checkout that holds the default skills
 // and role prompts (Python's REPO): AGENTBUS_REPO, set by the scripts, else
 // the directory of this binary (the scripts run <repo>/agentbus).
