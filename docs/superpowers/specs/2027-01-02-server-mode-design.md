@@ -1,6 +1,7 @@
 # Three modes: classic, simple, secure
 
-- Status: r2, a draft to work on with the person. Nothing is built. **Decided by the person on 2027-01-02: three modes to choose from** (§2). r1 had two.
+- Status: r3, a draft to work on with the person. Nothing is built. **Decided by the person on 2027-01-02: three modes to choose from** (§2). r1 had two.
+  r3 adds the list of what busmon reads (S0, §6) and splits S3.
   The acceptance tests are not written: they come with step S0.
 - Asked by the person on 2027-01-02: today's use stays the default, under one's own account; a second mode, for a server or a company, runs agentbus
   as a system service with a dedicated account. Every Linux, systemd first; macOS; Windows through WSL. An agent may work on another machine.
@@ -141,8 +142,11 @@ A person signs in to the server with their own account, often over SSH, and runs
 3. **Terminals**: `attach` and busmon's preview. The holder today refuses another uid (`holder/peer.go`, `CheckSameUser`) and lives in a 0700 directory. It gets a second socket, in `/run/agentbus-team/`, for
    the group `agentbus-people`, with the same frames. The rule that a process inside an agent's terminal may not type stays.
 
-**The largest unknown is busmon.** 35 of its files hold code that reads the machine's files directly (settings, history, worktrees, memory, sign-in state) **[code]**. Each must be listed and take one of three ways: readable by the
-group, asked through the command of point 2, or absent in a service mode and said so. Nothing secret is opened: the clients' sign-ins stay 0600. Step S0 makes that list before anything is promised.
+**busmon's own reads of the machine are listed** in [its file by file list](2027-01-02-server-mode-busmon-files.md) (S0): 31 kinds of access, none of which has to disappear. 8 stay the person's, 8 need a
+folder that people may read, 12 go through point 2, 2 through point 3, 1 leaves with Redis. What the person would notice is in its §4. Nothing secret is opened: the clients' sign-ins stay 0600.
+
+**busmon runs nothing that the team wrote.** The person's uid being the yes, a program started as the person from a file of the team would hold it: git's configuration in a repository, `backup.after_command`. So git and
+backups run as the team, and git's refusal of another account's repository is never lifted (the list's §2).
 
 **Signing the clients in** is done once, by a person: `agentbus server login claude` opens the client as the team. Whether a subscription may serve a shared account is for each client's own terms:
 not checked here, to be read before a company does it.
@@ -181,10 +185,11 @@ Nothing starts before PR 1456 and PR 1487 are merged and Redis is removed: this 
 
 | Step | What | Done when |
 |---|---|---|
-| S0 | the list of every file that busmon and `agentbus` read or write directly, and its way (§6). A document, and the acceptance tests | the person has seen what busmon would lose |
+| S0 | busmon's list: done, to be reviewed. Left: the same for `agentbus`, of every file that its commands read or write directly, and its way (§6). A document, and the acceptance tests | the person has seen what busmon would lose |
 | S1 | the broker serves another account: §3's rule, the two directories, `broker.address`, `by` | with real accounts in a container, in simple and in secure: a person's yes passes, the team's is refused, a stranger does not connect |
 | S2 | `server install`, `check`, `people`, `remove` on systemd; the team by linger; the sudo rule; simple to secure and back | a fresh Debian and a fresh Fedora run a project after a reboot, nobody signed in |
-| S3 | terminals and busmon across accounts | a day's work on the server, from a person's account |
+| S3a | settings in two, the person's and the team's, in classic where both are one file | classic's suite, unchanged |
+| S3b, S3c | busmon across accounts; then terminals and attachments | a day's work on the server, from a person's account |
 | S4 | `adopt`, `update` | a real project moved, and back |
 | S5 | OpenRC and runit, `--print` | the same as S2 on Alpine and Void |
 | S6 | remote agents (after external E3) | external E3's own test, the broker being under `agentbus` |
@@ -198,6 +203,7 @@ Nothing starts before PR 1456 and PR 1487 are merged and Redis is removed: this 
 | each `PersonOnly` record, as a person, the team, root, the keeper | taken from the person alone, in an `apply`, an `ack`'s change, a `create` and a restore |
 | the team opens `/var/lib/agentbus/*.db`, `externals.json`, the SSH key | secure: refused by the system. Simple: it can, and `server check` says so |
 | the team runs `sudo`, in any form | refused |
+| a program named in each file that the team can write (git's configuration, `config.toml`, a link) | never runs under a person's uid |
 | a person removed from the group, connection open | the next request is refused |
 | a person's yes under `claude`; through `ssh -L`; with `hidepid=2` | refused, each with its reason |
 | a yes through the command of §6, point 2 | refused: the team's uid |
