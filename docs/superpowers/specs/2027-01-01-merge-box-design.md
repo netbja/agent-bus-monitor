@@ -134,7 +134,7 @@ A yes of an older head is no warning: the record is of a PR at a head. A yes tha
 
 The guards of today's box, for the word as for a yes. What is new is in bold.
 
-1. **One press.** Not a paste, marked by the terminal or not (`deferDelay`), nor a repeat of a held key, nor a key that came with an Esc. **The Enter that follows the word too:** one that comes within 50 ms of the word's last letter is a paste's, and the note says to press it alone.
+1. **One press.** Not a paste, marked by the terminal or not (`deferDelay`), nor a repeat of a held key, nor a key that came with an Esc. **The Enter that follows the word too:** one that comes within 50 ms of the word's last letter is a paste's, and the note says to press it alone. So is one that another key follows within 50 ms.
    A paste that the terminal marks writes nothing in the field, as today.
 2. **The screen drawn now shows all that the yes is about:** the question on the border, the commit, **each warning, whole as it was laid out**, the word's row and the field with the word, and every button. Read from the cells, at the press and again when it acts.
 3. The live queue has the PR at that head, mergeable, and no yes is with master.
@@ -212,11 +212,11 @@ Each line is a wrong build that breaks one sentence alone. Each was made from a 
 | §4.4 the footer says why | it does not | same |
 | §4.5 the next card is selected | it stays; one whose yes is with master | `TestMb2TheNextOne` (2) |
 | §4.5 what is left is said | today's words | same |
-| §5.1 the word's Enter | taken from a paste | `TestMb2TheWordIsGuarded` |
+| §5.1 the word's Enter | taken from a paste; taken when a key follows it at once | `TestMb2TheWordIsGuarded` (2) |
 | §5.2 drawn now | for no form; for all but the word | `TestMb2OnALowTerminal`, `TestMb2TheWordIsGuarded` |
 | §5.4 the queue is current | not asked | `TestMb2AQueueThatIsOld` |
 | §5.5 follows its row | it does not | `TestMb2AWarningThatComesHoldsTheYes` |
-| §5.5 a new warning holds the yes, one that leaves does not | nothing holds; both hold | same (2) |
+| §5.5 a new warning holds the yes, one that leaves does not | nothing holds; both hold; only one more warning holds, not another in its place | same (3) |
 | §5.5 the word, from then on | taken back | `TestMb2TheWordIsAskedFromThenOn` |
 | §5.6 the 700 ms after the word | nothing dropped | `TestMb2TheWordIsGuarded` |
 | §4.1 a text from outside makes no row of its own | a reason's line break starts one | `TestMb2HostileTexts` |

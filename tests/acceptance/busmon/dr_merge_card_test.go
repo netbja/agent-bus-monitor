@@ -212,11 +212,13 @@ func TestDrF2TheYesMovesTheCard(t *testing.T) {
 	ClickCard(t, a, "PR 103")
 	a.Press("m")
 	a.WaitText(5*time.Second, asksWord(t))
-	a.Type("guardrail")
 	if inForce(t, "mb2") { // the word and its Enter in one write are a paste
+		a.Type("guardrail")
 		time.Sleep(200 * time.Millisecond)
+		a.Type(KeyEnter)
+	} else {
+		a.Type("guardrail" + KeyEnter)
 	}
-	a.Type(KeyEnter)
 	for name, s := range map[string]*Screen{"the sender": a, "another busmon": b} {
 		waitCard(t, s, name+", a guardrail yes", "PR 103", "Merge", "merging · yes ", 1)
 	}

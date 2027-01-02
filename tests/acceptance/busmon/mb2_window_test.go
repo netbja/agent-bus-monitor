@@ -256,8 +256,8 @@ func TestMb2AClickWithTheWordAsked(t *testing.T) {
 	noYes(t, w, s, "the clicks")
 }
 
-// The word has the guards of a yes: with Enter in the same write, in a marked
-// paste, on a window not drawn whole, it merges nothing; then Enter alone is one
+// The word has the guards of a yes: with Enter in the same write, with a key right
+// after that Enter, in a marked paste, on a window not drawn whole, it merges nothing; then Enter alone is one
 // yes, and the keys of a habit after it reach nothing.
 func TestMb2TheWordIsGuarded(t *testing.T) {
 	p := pr(101)
@@ -279,6 +279,27 @@ func TestMb2TheWordIsGuarded(t *testing.T) {
 	}
 	s.Type("guardrail")
 	boxSays(t, s, "> guardrail")
+	time.Sleep(200 * time.Millisecond)
+	if _, err := s.pty.Write([]byte(KeyEnter + "x")); err != nil {
+		t.Fatal(err)
+	}
+	noYes(t, w, s, "Enter and a letter in one write")
+	boxSays(t, s, "> guardrailx")
+	s.Press("\x7f")
+	s.Until(3*time.Second, "the x is gone", func() bool {
+		b, ok := readBox(s)
+		return ok && strings.Contains(b.text(), "> guardrail") && !strings.Contains(b.text(), "guardrailx")
+	})
+	time.Sleep(200 * time.Millisecond)
+	if _, err := s.pty.Write([]byte(KeyEnter + KeyRight)); err != nil { // the word stays whole
+		t.Fatal(err)
+	}
+	noYes(t, w, s, "Enter and → in one write")
+	if b, _ := readBox(s); !strings.Contains(b.text(), "> guardrail") {
+		t.Fatalf("Enter and → in one write: the window is gone, or its word\n%s", s.Text())
+	}
+	s.Press(KeyLeft)
+	footSays(t, s, "Enter merge")
 	resize(t, s, refCols, 7)
 	s.Press(KeyEnter)
 	noYes(t, w, s, "Enter on a window not drawn whole")
@@ -310,8 +331,8 @@ func TestMb2TheWordIsGuarded(t *testing.T) {
 // hasWindow is whether a card's window is over the Board.
 func (w *approvedWorld) hasWindow(s *Screen) bool { _, ok := areaOf(w.t, s).window(s); return ok }
 
-// A warning that comes while the window is open holds the yes for 500 ms, then it
-// counts. One that leaves holds nothing.
+// A warning that comes, or one in the place of another, holds the yes for 500 ms
+// while the window is open, then it counts. One that leaves holds nothing.
 func TestMb2AWarningThatComesHoldsTheYes(t *testing.T) {
 	isRequired := forPR(t, "mb2")
 	t.Run("it comes", func(t *testing.T) {
@@ -334,6 +355,29 @@ func TestMb2AWarningThatComesHoldsTheYes(t *testing.T) {
 		}
 		s.Press(KeyEnter)
 		oneYes(t, w, s, "Enter once it was there")
+	})
+	t.Run("it changes", func(t *testing.T) {
+		w := newApprovedWorld(t, isRequired)
+		p := pr(101)
+		p.Ready, p.CI, p.Reasons = false, "unread", []string{"CI not read: checks pending"}
+		w.Facts("dev", 0, p)
+		s := w.Launch(refCols, refRows)
+		s.Settle(300*time.Millisecond, 5*time.Second)
+		ClickCard(t, s, "PR 101")
+		asks(t, s, "101")
+		boxSays(t, s, "CI not read: checks pending")
+		p.Reasons = []string{"CI not read: the forge did not answer"}
+		w.Facts("dev", 0, p)
+		boxSays(t, s, "CI not read: the forge did not answer")
+		if _, err := s.pty.Write([]byte(KeyEnter)); err != nil {
+			t.Fatal(err)
+		}
+		noYes(t, w, s, "Enter as the warning changes")
+		if _, ok := readBox(s); !ok {
+			t.Fatalf("the window closed\n%s", s.Text())
+		}
+		s.Press(KeyEnter)
+		oneYes(t, w, s, "Enter once the new one was there")
 	})
 	t.Run("it leaves", func(t *testing.T) {
 		w := newApprovedWorld(t, isRequired)

@@ -64,7 +64,10 @@ func TestMergeEnterTheArrowsChoose(t *testing.T) {
 
 	asked(t, s, "m again")
 	toCancel(t, s)
-	s.Press(KeyLeft, KeyLeft)
+	s.Press(KeyLeft)
+	if inForce(t, "mb2") { // Read the code is between them
+		s.Press(KeyLeft)
+	}
 	s.Press(KeyEnter)
 	oneYes(t, w, s, "Right, Left, Enter")
 }
