@@ -1,6 +1,6 @@
 # What busmon reads and writes outside the bus, and what it becomes in a service mode
 
-- Step S0, first half, of [the three modes](2027-01-02-server-mode-design.md) (§6). A list and proposals; no code. The other half, the same list for `agentbus`'s own commands, is not done.
+- Step S0, first half, of [the three modes](2027-01-02-server-mode-design.md) (§6). A list and proposals; no code. The other half is [the list for `agentbus`'s own commands](2027-01-02-server-mode-agentbus-files.md).
 - Base: `44593faa`. How the list was made, so that it can be made again:
   - every call in `cmd/busmon`, tests aside, to `os` file functions, `filepath.Glob/WalkDir`, `exec`, `syscall`, and to this repository's packages that touch the disk (`config`, `rolecfg`, `service`,
     `history`, `backup`, `notify`, `quota`, `trust`, `filepick`, `mission`, `personmem`, `projfiles`, `codeintel`, `holder`), by `git grep`;
@@ -16,8 +16,9 @@
 |---|---|---|
 | **own** | the person's own file or program: as today | 8 |
 | **read** | a folder of the team that people may read | 8 |
-| **as the team** | through `sudo -u agentbus-team agentbus …` (spec §6, point 2) | 12 |
-| **terminal** | the holder's second socket (spec §6, point 3) | 2 |
+| **as the team** | through the team's door (spec §6, point 2) | 11 |
+| **the broker** | a question to it: when its last backup was made | 1 |
+| **terminal** | through the same door, with the holder's frames (spec §6, point 3) | 2 |
 | **gone** | leaves with Redis, before any service mode | 1 |
 
 ## 2. The rule this list brings: busmon runs nothing that the team wrote
@@ -55,7 +56,7 @@ Paths are classic's: `C` is `~/.config/agentbus`, `S` is `~/.local/state/agentbu
 | 15 | the state of a project's run, of a drain | `S/<p>/run.json`, `drain.ndjson`, `drain.lock` | `team_start.go`, `drain.go` | **read**. Asked about twice a second, so not through a command |
 | 16 | the archive of history | `S/<p>/history` | `history_page.go` | **read** |
 | 17 | the services' logs | `S/logs`, `S/<p>/*.log` | `services_log.go`, `services_cards.go`, `sleep.go` | **read** |
-| 18 | backups, listed, with the last run | `D/backups`, `S/backup-last.json` | `settings_backup.go` | **as the team**, a list: the keeper owns them, and an archive holds everything |
+| 18 | backups, listed, with the last run | `D/backups`, `S/backup-last.json` | `settings_backup.go` | **asked of the broker**, a list: the keeper makes them and owns them |
 | 19 | the backup folder, made | `backup.dir` | `settings_backup.go` | **as the team** |
 | 20 | the project's files, as names, for `@` | the checkout, its worktrees | `compose_at_popup.go`, `filepick` | **read**, links not followed out of it |
 | 21 | the plans and the idea notes | `docs/plans/*.json`, `docs/memory/` of the checkout | `releases.go`, `work_ideas.go` | **read** |
@@ -74,7 +75,7 @@ One thing crosses the other way:
 
 | | Classic | In a service mode |
 |---|---|---|
-| a pasted image; a file of the person's home named with `@` | busmon writes `K/attachments/*` 0600, or names the path, and the agent opens it | **the agent cannot open it.** busmon hands the bytes to `agentbus attachment add`, run as the team, and the message names the copy. 20 MiB at most, as for a pasted image today; asked before a file of the person's leaves their home |
+| a pasted image; a file of the person's home named with `@` | busmon writes `K/attachments/*` 0600, or names the path, and the agent opens it | **the agent cannot open it.** busmon hands the bytes to the door (`attachment-add`) and the message names the copy. 20 MiB at most, as for a pasted image today; asked before a file of the person's leaves their home |
 
 ## 4. What changes for the person
 
@@ -88,7 +89,7 @@ Three of these would have failed **silently**: quotas (25), services (28) and de
 
 ## 5. What it means for the order of work
 
-- **New commands**, all run as the team: one that reads git, `attachment add`, and one that gives rows 14, 18, 24, 25 and 28 as JSON in a single answer, asked at most every few seconds. Each start of `sudo` costs; that cost was not measured.
+- **New acts of the door**: `git`, `attachment-add`, and `facts`, which gives rows 14, 24, 25 and 28 in a single answer, asked at most every few seconds.
 - **The team's folders**: `config`, `state` and the checkouts are 0750 with the group `agentbus-people`, the files with a secret 0600. Today busmon and the services make their folders 0700 (`localcache.go`, `settings_backup.go`, `sleep.go`), so each maker takes its mode from one place.
 - **`config.toml` in two** is the widest change: every `config.Load(config.Path(…))` in busmon, 12 places, and every writer beside them, must say which of the two it wants. In classic both are the same file, so that change can be made and tested alone, first, with no service mode at all.
 - So S3 is bigger than the spec's r2 let think. Proposed: **S3a** settings in two, in classic; **S3b** rows 9 to 28; **S3c** terminals and attachments.
