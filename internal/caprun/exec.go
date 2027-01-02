@@ -67,9 +67,13 @@ func Exec(args []string, errw io.Writer) int {
 		fmt.Fprintf(errw, "agentbus run: %s: %v\n", argv[0], err)
 		return 126
 	}
-	// No collection may start between the limit and the exec: the
-	// collector maps memory of its own.
-	debug.SetGCPercent(-1)
+	if n > 0 {
+		// The limit is set here (not on Linux, where the shell sets it): no
+		// collection may start between it and the exec, the collector maps memory
+		// of its own. Without a limit it stays on: off, what other threads
+		// allocate before the exec is never freed.
+		debug.SetGCPercent(-1)
+	}
 	lim := syscall.Rlimit{Cur: uint64(n), Max: uint64(n)}
 	stage, err := execLimited(cExec{path, argv, env, p, av, ev}, n > 0, &lim)
 	fmt.Fprintf(errw, "agentbus run: %s: %s: %v\n", argv[0], stage, err)
