@@ -28,6 +28,8 @@ const (
 	data    = "/var/lib/agentbus"
 	socket  = "/run/agentbus/broker.sock"
 
+	busGroup = 990 // agentbus, the group that opens the socket, in both modes
+
 	insideEnv = "SERVERMODE_INSIDE" // the built agentbus, in the child that has the namespaces
 	askEnv    = "SERVERMODE_ASK"    // this binary is the client of a socket
 )
@@ -71,11 +73,15 @@ func repoRoot(t testing.TB) string {
 type World struct {
 	t    *testing.T
 	mode string // "simple", "secure", "" for classic
-	team account
+	// keeper is who runs the broker: agentbus in secure, the team in simple, where no
+	// account agentbus exists (spec §4).
+	keeper account
 }
 
-// inWorld runs f in a child of this test that has its own mounts and processes. Its
-// processes see nobody above the child, whatever starts the tests: an agent, sshd.
+// inWorld runs f in a child of this test that has its own mounts, processes and control
+// groups. Its processes see nobody above the child, whatever starts the tests: an agent,
+// sshd. Nor do they see in which control group that is: an agent's, or that of
+// agentbus run --cap, tells the broker that an agent asks.
 func inWorld(t *testing.T, f func(t *testing.T)) {
 	t.Helper()
 	if os.Getenv(insideEnv) != "" {
@@ -141,15 +147,18 @@ func copyTo(from, to string) error {
 // hand: the install is step S2's. With "" it has the accounts and nothing else.
 func newWorld(t *testing.T, mode string) *World {
 	t.Helper()
-	w := &World{t: t, mode: mode, team: team}
+	w := &World{t: t, mode: mode, keeper: keeper}
 	if mode == "simple" {
-		w.team = keeper
+		w.keeper = team
 	}
 	mounts(t)
 	// HOME is not the home of the account: agentbus keeps a test, which it knows by its
 	// ancestors, off the broker of that one (internal/livebroker).
 	passwd := "root:x:0:0::/root:/bin/sh\n"
 	for _, a := range []account{keeper, team, ann, cat, eve} {
+		if a.name == keeper.name && mode != "secure" {
+			continue
+		}
 		passwd += fmt.Sprintf("%s:x:%d:%d::/home/live/%s:/bin/sh\n", a.name, a.uid, a.gid, a.name)
 	}
 	w.write("/etc/passwd", passwd, 0o644)
@@ -163,12 +172,12 @@ func newWorld(t *testing.T, mode string) *World {
 	if mode == "" {
 		return w
 	}
-	w.write(etc+"/config.toml", fmt.Sprintf("[server]\nmode = %q\nsocket = %q\nkeeper_uid = %d\nteam_uid = %d\n", mode, socket, keeper.uid, w.team.uid), 0o644)
+	w.write(etc+"/config.toml", fmt.Sprintf("[server]\nmode = %q\nsocket = %q\nkeeper_uid = %d\nteam_uid = %d\n", mode, socket, w.keeper.uid, team.uid), 0o644)
 	w.people(ann, bob)
 	for dir, d := range map[string]struct {
 		uid, gid int
 		mode     os.FileMode
-	}{data: {keeper.uid, keeper.gid, 0o700}, team.home: {w.team.uid, w.team.gid, 0o700}, filepath.Dir(socket): {keeper.uid, keeper.gid, 0o750}} {
+	}{data: {w.keeper.uid, w.keeper.gid, 0o700}, team.home: {team.uid, team.gid, 0o700}, filepath.Dir(socket): {w.keeper.uid, busGroup, 0o750}} {
 		w.must(os.MkdirAll(dir, 0o700))
 		w.must(os.Chown(dir, d.uid, d.gid))
 		w.must(os.Chmod(dir, d.mode))
@@ -250,7 +259,8 @@ func (r *running) stop() {
 // broker starts the keeper as its unit does (spec §5) and waits for its socket.
 func (w *World) broker() *running {
 	w.t.Helper()
-	c := w.as(keeper, "/usr/local/bin/agentbus", "broker", "run")
+	c := w.as(w.keeper, "/usr/local/bin/agentbus", "broker", "run")
+	c.SysProcAttr.Credential.Gid = busGroup // the unit's Group=: the socket's
 	r := w.start("broker.log", c)
 	w.until(10*time.Second, func() string {
 		select {

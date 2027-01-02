@@ -30,7 +30,7 @@ In a service mode the person's uid is the proof of a yes. So whoever makes busmo
 - the team's `config.toml`: `backup.after_command`, `sound.file.*`, and any later key that names a program or a file;
 - a link in a folder that people may read, which leads busmon to open one of the person's own files.
 
-So: in a service mode busmon takes from the team's files **text to show, never a program, an argument or a path to follow**; it opens them without following links; and a backup, a deletion, an update or a git command runs as the team. A test
+So: in a service mode busmon takes from the team's files **text to show, never a program, an argument or a path to follow**; it opens them without following links; and a backup, an update or a git command runs as the team. A deletion is the person's own request to the broker, then the team's clean-up (spec §6). A test
 puts a program in each of these places, as the team, and looks for it under the person's uid.
 
 ## 3. The list

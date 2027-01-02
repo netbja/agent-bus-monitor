@@ -1,6 +1,6 @@
 # Three modes: classic, simple, secure
 
-- Status: **r4, approved by the person on 2027-01-02**, its three questions answered yes (§11). Nothing is built, and nothing is built before §9's three conditions.
+- Status: **r4, approved by the person on 2027-01-02**, its three questions answered yes (§11). r5 answers the review of PR 1501: the same modes and rights, other owners in simple (§4), deletion and restore (§6), the change of mode (§16). Nothing is built, and nothing is built before §9's three conditions.
 - **Agreed by the person on 2027-01-02:** three modes, classic (default), simple and secure, secure proposed first on a server; the same rights for every person at first, each named in the audit; the order of systems (§5);
   S0 at once.
 - r4 answers the person's review, points A to G: **§12 is the grid**, one line for each point: covered, to fix now, later, or advised against. New: §6's door in place of `sudo`, §13 trust, §14 secrets, §15 failures, §16 change of mode, §17 Health.
@@ -15,11 +15,11 @@
 | Mode | Who runs what | Can an agent give a yes in the person's place? | For |
 |---|---|---|---|
 | **classic** (default) | everything in the person's own session, as today | one that sets out to deceive can | one's own machine |
-| **simple** | one account, `agentbus`, runs the broker and the agents | not by asking the broker; it still can by editing the project's file | a server that is one's own |
-| **secure** | `agentbus` keeps the data, `agentbus-team` runs the agents | **no** | several people, a company |
+| **simple** | one account, `agentbus-team`, runs the broker and the agents | not by asking the broker; it still can by editing the project's file | a server that is one's own |
+| **secure** | `agentbus-team` runs the agents, as in simple; a second account, `agentbus`, keeps the data | **no** | several people, a company |
 
 - In simple and secure, called **service modes** here, people keep their own accounts, and a yes is proven by the uid that the kernel gives.
-- **They are one design.** The same rule in the broker, the same paths, the same start, the same commands. Secure adds one account and changes the owner of one
+- **They are one design.** The same rule in the broker, the same paths, the same start, the same commands. Secure adds one account, which takes one
   directory. So the third mode costs an install option, not a third branch in the code.
 - **Classic does not change.** Nothing below applies to it, but for one repair that it gains (§15, first row), and nobody leaves it without asking.
 - **No `sudo` from day to day.** A person reaches the team by a socket that knows them by their uid and offers a closed list of acts (§6). root is for installing, updating and changing mode.
@@ -27,7 +27,10 @@
 - **A remote agent** comes in with a pass, over SSH, in the three modes.
 
 Words used below: a **person** is a human's login account allowed to use the installation; the **team** is every agent, with what runs them (the holder, the
-dispatcher, the missions); the **keeper** is the broker with its files. In simple, the keeper and the team are the same account.
+dispatcher, the missions); the **keeper** is the broker with its files. In simple, both are the account `agentbus-team`.
+
+**No agent ever runs as `agentbus`**, in any mode, at any time. What an account has run once may have left something that starts later under it: a cron or `at` job, a user unit, a line in `.ssh/config`. So secure does not promote the account that ran
+the agents: it adds one that never did.
 
 ## 2. The modes, and what each one protects
 
@@ -49,7 +52,7 @@ In this table an agent is one of the team. An agent that a person starts under t
 
 `server check`, `server install` and busmon's Health each say the bold line of their mode in plain words. For simple: *an agent can still change the project's file, and so forge a yes. `secure` closes that.*
 
-- **From one to another:** `sudo agentbus server install --secure` on a simple installation makes the second account and moves the team to it; `--simple` goes back, with a warning. Both are §16. From classic, a project is moved by `server adopt` (§8).
+- **From one to another:** `sudo agentbus server install --secure` on a simple installation adds the keeper's account and moves the data to it; the team stays where it is; `--simple` goes back, with a warning. Both are §16. From classic, a project is moved by `server adopt` (§8).
 - **Choosing:** `server install` has no silent default. It asks, with secure proposed first, and a script must name `--simple` or `--secure`.
 
 Not taken:
@@ -63,7 +66,7 @@ Not taken:
 | Who | Proven by | Reads | Writes |
 |---|---|---|---|
 | a person | uid listed in `/etc/agentbus/people`, never the team's nor the keeper's | every project of the installation | all, the person's own records included (`bus.PersonOnly`) |
-| the team | uid of `agentbus-team`; of `agentbus` in simple | every project | all but `bus.PersonOnly`, a restore, a deletion, `external add` |
+| the team | uid of `agentbus-team`, in both modes | every project | all but `bus.PersonOnly`, a restore, a deletion, `external add` |
 | an external agent | its pass (external §4) | its projects | external §5's list |
 | root | | | installs, updates, removes. The broker does not take a yes from it |
 | anybody else | | nothing: the socket's directory refuses **[probe]** | nothing |
@@ -92,7 +95,7 @@ Not taken:
 
 ## 4. Where things are
 
-The paths are the same in simple and secure. In simple, the *account* `agentbus` owns what belongs to `agentbus-team` here; the directories keep their names, so changing mode moves no file.
+The paths are the same in simple and secure. In simple, `agentbus-team` owns what belongs to the *account* `agentbus` here, and that account does not exist. The *group* `agentbus` exists in both: it opens the bus's socket.
 
 | | Linux | Owner, mode |
 |---|---|---|
@@ -121,8 +124,8 @@ Order, agreed: **systemd first, and solid**; then OpenRC and runit; then macOS a
 
 | | Runs as | Command |
 |---|---|---|
-| the keeper | `agentbus` | `agentbus broker run` |
-| the team | `agentbus-team` (`agentbus` in simple) | `agentbus server team`: opens the door (§6), starts each project's services and keeps them |
+| the keeper | `agentbus` (`agentbus-team` in simple) | `agentbus broker run` |
+| the team | `agentbus-team` | `agentbus server team`: opens the door (§6), starts each project's services and keeps them |
 
 The same static binary serves every distribution, glibc or musl: it builds without cgo today **[probe]**. So only the file that starts it differs.
 
@@ -138,7 +141,7 @@ The same static binary serves every distribution, glibc or musl: it builds witho
 - **"Our supervisor" exists**: it is `services.manager = none` (`holder/supervised.go`), with the same restart rules as the units. `agentbus server team` holds it in the foreground.
 - **Why linger and not a second system unit:** the holder gives each agent its own limits through the user manager (`systemd-run --user`, resource-limits §12). A system unit would need that written again.
 - **What is lost without systemd:** the cgroup limits per agent and their `OOMPolicy`. The time and memory limits of `agentbus run --cap` remain. `server check` says so in one line.
-- The broker's unit, as tried on Ubuntu 24.04 and Fedora 45 (§10):
+- The broker's unit in secure, `User=agentbus-team` in simple, as tried on Ubuntu 24.04 and Fedora 45 (§10):
 
   ```ini
   [Service]
@@ -198,8 +201,11 @@ wildcards cannot express less. The terminals need a socket anyway. So that socke
   | view | `facts` (projects, services, quotas, trust, run state), `git` (worktrees, diff, tags), `log`, `look` at a terminal |
   | operate | `start`, `stop`, `restart`, `suspend`, `resume`, `drain`, `set` a setting, `attach`, `attachment-add`, `memory`, `login` |
   | approve | **none**. A yes goes to the broker and nowhere else |
-  | administer | `project-create`, `project-delete`, `notify-target` |
+  | administer | `project-create`, `project-clean`, `notify-target` |
 
+- **What changes the keeper does not go through the door.** The door is the team, and the broker refuses the team a deletion, a restore, a pass for an external agent (§3). `agentbus` or busmon, run by the person, asks the broker for those on **the person's own connection**, where the kernel
+  names them: that is the whole authentication, and the broker writes it in the audit. To delete a project: (1) the door's `stop`; (2) the person's own `delete` to the broker, which refuses while something still uses the project; (3) the door's `project-clean`, which removes the team's files of
+  that project, and first asks the broker itself: it refuses while the project is there. So an agent that calls `project-clean` deletes nothing that is alive. Cut after (2), the same command finishes it, and `server check` names the files left.
 - Each act but view is a line of the audit, with the person's name. An unknown act is refused and named.
 - **A person types what they type today**: `agentbus restart` sees the mode and asks the door. In classic, there is no door and nothing changes.
 - **If an agent takes the door's place**, which it can, being the team: it can lie in an answer or keep what a person types in a terminal. It gains no yes. What it returns is shown as text, through the filter that `attach` has already (`holder/filter.go`).
@@ -251,7 +257,7 @@ Every command refuses inside an agent. In busmon: §17. No setting turns the mod
 
 ## 9. Order of work
 
-**No S1 before three things**, the person's rule: PR 1456 merged, PR 1487 merged, and Redis entirely removed. On 2027-01-02 none of the three is done.
+**No S1 before three things**, the person's rule: PR 1456 merged (done on 2027-01-02), PR 1487 merged, and Redis entirely removed.
 
 | Step | What | Done when |
 |---|---|---|
@@ -270,19 +276,20 @@ Every command refuses inside an agent. In busmon: §17. No setting turns the mod
 
 ### Acceptance tests
 
-S1's are written: `tests/acceptance/servermode`. They need root on Linux, and touch nothing of the machine: each runs in mounts and processes of its own, with seven accounts, and speaks to the broker byte for byte, without the command line's own refusals.
+S1's are written: `tests/acceptance/servermode`. They need root on Linux, and touch nothing of the machine: each runs in mounts, processes and control groups of its own, with seven accounts, and speaks to the broker byte for byte, without the command line's own refusals.
 A step's tests run when `cmd/agentbus/testdata/servermode-landed` names it, `smWait` for S1a or `smBroker` for S1b, or with `AGENTBUS_ACCEPTANCE=smWait,smBroker`. They were tried on a build made for that and thrown away, and on the wrong builds listed in
 [their operator note](../../operator-notes.d/servermode-acceptance.md).
 
 | Case | Wanted |
 |---|---|
-| each `PersonOnly` record, as a person, the team, root, the keeper | taken from the person alone, in an `apply`, an `ack`'s change, a `create` and a restore |
+| each `PersonOnly` record, as a person, the team, root, the keeper | taken from the person alone, in an `apply`, an `ack`'s change and a `create` |
 | the team opens the project's file | secure: refused by the system. Simple: it can |
 | a person removed from the list, connection open | the next request is refused |
 | a person's yes under `claude`; through `ssh -L`; with `hidepid=2` | refused, each with its reason |
 | people known by LDAP or SSSD only | recognised, with the static binary |
 | a restore, a deletion, by the team | refused, and nothing is lost |
-| somebody in the groups and not in the list; the team or the keeper written in the list by mistake | told that they are not in the list; no yes |
+| a file sent to be restored (`part`, `restore`), by a person | simple: taken. **Secure: refused, root alone may**, from S1b on. A person restores the keeper's own copies by name, which S2a brings with the copies: until then secure has no restore but root's |
+| somebody in the groups and not in the list; the team, the keeper or root written in the list by mistake | told that they are not in the list; no yes |
 | a person's record, read by the team | names the person, whatever the client wrote in it |
 | a socket served by another account than the keeper's | agentbus says whose it is, and sends it nothing |
 | a project of the same name in the person's own folder | refused, both places named |
@@ -298,7 +305,11 @@ A step's tests run when `cmd/agentbus/testdata/servermode-landed` names it, `smW
 | an archive changed by the team, then restored by a person | refused, or taken as root with its approvals marked unchecked |
 | a program named in each file that the team can write (git's configuration, `config.toml`, a link) | never runs under a person's uid |
 | a yes through the door | refused: no such act |
-| simple, then `--secure`, then `--simple`, with a project at work; a hard link to the project's file left in the team's home; a process of the old account still alive | no message lost, the clients still signed in, each file's owner as §4 says; the link opens nothing; the process is ended first or the change is refused |
+| simple, then `--secure`, then `--simple`, with a project at work; a hard link to the project's file left in the team's home; a process of the team still alive | no message lost, the clients still signed in, each file's owner as §4 says; the link opens nothing; the process is ended first or the change is refused |
+| **what an agent left to start later**, planted in simple, then `--secure`, a reboot and a day of the clock: a cron job, an `at` job, a user unit with linger, `.ssh/config`, `.profile` and a program in the keeper's folder; the same through secure, simple, secure | none ever runs as `agentbus`, and none gives a yes |
+| a trigger, and a view, put in the project's file in simple, then `--secure`; the same in an archive that root restores | not in the new file: a later write forges nothing |
+| an account `agentbus` that is there already, made by somebody else | the change is refused, before anything stops |
+| a project deleted by a person, by the team, by a stranger; `project-clean` on a live project; the command cut between its steps, then given again | deleted by the person alone, named in the audit; the live project keeps its files; the second time ends the work |
 | the rows of §15 | as §15 says |
 | classic, the whole suite | not one difference |
 | `server check` on `externals.json`, the links' SSH key, each secret | in simple it says that the agents can read them |
@@ -336,6 +347,8 @@ socket in a directory with the same owner and modes:
 | `systemd-analyze security` | 2.4, "OK" | 2.4, "OK" |
 
 The machines were emulated, so their timings say nothing. **Found with the same program in a container:** started with no broker, `agentbus service run dispatch` gives up at its 5th failure, after about a minute, and ends with code 0: nothing starts it again (§15).
+
+**For r5:** a trigger added to a project's file passes `sqlitebroker.Accept`, and at the next write of an ordinary record it puts a `mergeyes` there (dev at `a1ace34c`).
 
 **Not tried:** Debian (the network here refused its images; its systemd is between the two tried), a client signed in under the team's account, the holder and agents under SELinux, the broker serving two accounts (S1b writes it), a real second machine,
 LDAP or SSSD, OpenRC, runit, macOS, WSL. How OpenRC and runit are recognised is from memory.
@@ -378,6 +391,7 @@ Nothing is open. With r4 the person answered yes to these three, on 2027-01-02:
 | E | explicit modes, umask, sockets, linger, order, SELinux | **Now**, tried | §5, §10 |
 | E | an SELinux policy of our own | **Later** | no denial seen; a policy must be kept for each distribution |
 | F | backup, check, going back, owners | **Now** | §16 |
+| F | what an agent left behind before the change | **Now** (r5) | the keeper is a new account, and its files are written again (§16) |
 | F | approvals given in simple | **Now** | marked, never promoted (§16) |
 | F | secure to simple | **Now** | a warning and a typed word |
 | G | Health, no new tab | **Now** | one row (§17) |
@@ -458,10 +472,17 @@ Read in the broker's code and design at `43ded4dd`; "tried" is this page's §10.
 `server install --secure` or `--simple` on an installation, each step written in a journal of root's before it is done:
 
 1. **Say** what will change, and how long the team will be stopped. To `--simple`, a red line: *any agent will again be able to forge a yes, and will read the keeper's keys*. The person types `simple`. A script needs `--accept-weaker`.
-2. **Suspend** the projects, as `suspend` does, then the services; end every process left of the old account, and check that none remains.
-3. **Copy** the keeper's files to root's own folder, with `quick_check` and a count of each project's records. Damage stops everything here, before any change.
-4. **Make** the account, then change owners. Links are not followed. **The keeper's files are written anew, not handed over**: in simple, an agent could have kept a hard link or an open file to them, and would keep its access after `chown`.
-5. **New keys** for what agents could read until then: the broker's TLS key and the links' SSH keys. The list of external agents is shown, since an agent could have added one, and each is kept or removed by the person.
+2. **Suspend** the projects, as `suspend` does, then the services; end every process of the team, and check that none remains.
+3. **Copy** the data to root's own folder, byte for byte, then `quick_check` and a count of each project's records. Damage stops everything here, before any change. Root copies the files and never opens one as a database: a process of the team does, on the copy. What follows
+   reads this copy alone, so a job of the team's that starts meanwhile changes nothing.
+4. **Add the keeper**, to go to secure: the account `agentbus`, without a shell, its home a folder just made by root. An account of that name that this install did not make stops everything before step 2: nobody knows what it ran.
+   - **Its files are named, one by one**: each `broker/<project>.db`, and `externals.json`. Never the folder: what else is there was put there by an agent, or may have been. Each is opened without following a link, and must be a plain file.
+   - **A project's file is not copied but written again**: a process of the team reads its records, and the keeper writes them in a file of its own making. In simple an agent could keep a hard link or an open file, and it could also leave a **trigger** in the file: today's checks take such a file, and the trigger then writes a yes of its own
+     at somebody's next write **[probe]**.
+   - The old folder goes to the team's home, as it was. So do the archives made in simple: a restore of one is root's, like any file from elsewhere.
+
+   **To go to simple**, the data goes to the team in the same way. The account `agentbus` stays, without a file or a process, and nothing runs as it. It is still one that no agent ran under, so the way back to secure takes it again, after checking that nothing waits under its name: no process, no job, no user unit, no linger, an empty home.
+5. **New keys** for what agents could read until then: the broker's TLS key and the links' SSH keys. The list of external agents is shown, since an agent could have added one, and each is kept or removed by the person. The links' `ssh` reads no configuration but the one agentbus gives it (`-F`).
 6. **Check** every owner and mode of §4, `quick_check` again, and the counts.
 7. **Start** the keeper, try a request as a person, as the team and as a stranger; then the team.
 

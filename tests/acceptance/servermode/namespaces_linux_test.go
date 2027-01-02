@@ -9,7 +9,7 @@ import (
 )
 
 func namespaces(c *exec.Cmd) {
-	c.SysProcAttr = &syscall.SysProcAttr{Cloneflags: syscall.CLONE_NEWNS | syscall.CLONE_NEWPID, Pdeathsig: syscall.SIGKILL}
+	c.SysProcAttr = &syscall.SysProcAttr{Cloneflags: syscall.CLONE_NEWNS | syscall.CLONE_NEWPID | syscall.CLONE_NEWCGROUP, Pdeathsig: syscall.SIGKILL}
 }
 
 // mounts gives this process, which has a mount namespace of its own, empty folders in
@@ -26,12 +26,20 @@ func mounts(t *testing.T) {
 		}
 	}
 	mount("none", "/", "", syscall.MS_REC|syscall.MS_PRIVATE, "")
-	// The rest of /etc stays readable, as a copy: certificates, the time zone, ld.so.
+	// Of the machine's /etc, what programs need to start and nothing else: a test that is
+	// killed leaves its copy behind, which must hold no password's hash and no key (/etc/ssl has some).
 	copied := filepath.Join(t.TempDir(), "etc")
-	if out, err := exec.Command("cp", "-a", "/etc", copied).CombinedOutput(); err != nil {
-		t.Fatalf("cp /etc: %v\n%s", err, out)
+	if err := os.Mkdir(copied, 0o755); err != nil {
+		t.Fatal(err)
 	}
-	_ = os.RemoveAll(filepath.Join(copied, "agentbus"))
+	for _, f := range []string{"ld.so.cache", "localtime", "nsswitch.conf"} {
+		if _, err := os.Lstat("/etc/" + f); err != nil {
+			continue
+		}
+		if out, err := exec.Command("cp", "-aL", "/etc/"+f, copied).CombinedOutput(); err != nil {
+			t.Fatalf("cp /etc/%s: %v\n%s", f, err, out)
+		}
+	}
 	mount(copied, "/etc", "", syscall.MS_BIND, "")
 	for _, d := range []string{"/run", "/var/lib", "/home", "/usr/local/bin"} {
 		mount("tmpfs", d, "tmpfs", 0, "mode=755")

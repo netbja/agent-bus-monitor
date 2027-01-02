@@ -100,10 +100,10 @@ func (w *World) absent(keys ...broker.Key) {
 // refused request writes none of what it asked. What is everybody's, the team writes.
 func TestYesIsAPersons(t *testing.T) {
 	inBoth(t, func(t *testing.T, w *World) {
-		for _, a := range []account{w.team, keeper, root} {
+		for _, a := range []account{team, w.keeper, root} {
 			o := w.asker(a)
 			if h := o.hello(project); h.Error != nil {
-				if a.name == w.team.name {
+				if a.name == team.name {
 					t.Fatalf("the team says hello: %+v", h.Error)
 				}
 				o.close()
@@ -117,7 +117,7 @@ func TestYesIsAPersons(t *testing.T) {
 			o.close()
 		}
 
-		agent := w.open(w.team, project)
+		agent := w.open(team, project)
 		// In the change that an acknowledgement carries.
 		w.taken("the team appends", agent.do(apply(set("lease", "c"), broker.Append("cmd", broker.AppendOptions{Keep: broker.KeepLast, Last: 100}, broker.Pair{Name: "text", Value: broker.T("hi")}), broker.OpenReader("cmd", "coder", "0-0"))))
 		got := agent.do(wire.Request{Op: wire.OpTake, Take: &broker.TakeRequest{Journal: "cmd", Reader: "coder", Consumer: "c", Lease: broker.ValueIs("lease", "c")}})
@@ -132,7 +132,7 @@ func TestYesIsAPersons(t *testing.T) {
 		w.taken("the team acknowledges, which the refusal left to do", agent.do(ack(set("note", "done"))))
 
 		// In the first records of a new project.
-		admin := w.open(w.team, "")
+		admin := w.open(team, "")
 		w.denied("the team creates a project with a yes in it", admin.do(wire.Request{Op: wire.OpCreate, Create: &wire.Create{Project: "forged", First: []broker.Write{set("mergeyes:1-1", "yes")}}}))
 		mine := w.open(ann, "")
 		for _, p := range mine.do(wire.Request{Op: wire.OpProjects}).Projects {
@@ -156,9 +156,9 @@ func TestYesIsAPersons(t *testing.T) {
 	})
 }
 
-// A whole file put in a project's place may hold a yes, and a deletion loses them: a
-// person's too.
-func TestRestoreAndDeletionArePersons(t *testing.T) {
+// A whole file put in a project's place may hold a yes, and a deletion loses them: never
+// the team's.
+func TestRestoreAndDeletionAreNotTheTeams(t *testing.T) {
 	inBoth(t, func(t *testing.T, w *World) {
 		o := w.open(ann, project)
 		w.taken("ann writes", o.do(apply(set("note", "before"))))
@@ -186,19 +186,29 @@ func TestRestoreAndDeletionArePersons(t *testing.T) {
 			}
 			return k.do(wire.Request{Op: wire.OpRestore, Restore: &wire.Restore{Project: project, Bytes: int64(len(file)), Replace: true}})
 		}
-		w.denied("the team restores", restore(w.team))
+		w.denied("the team restores", restore(team))
 		if f := w.value("note"); f.Value != "after" {
 			t.Errorf("after the refused restore: %+v", f)
 		}
-		k := w.open(w.team, "")
+		k := w.open(team, "")
 		w.denied("the team deletes", k.do(wire.Request{Op: wire.OpDelete, Delete: &wire.Delete{Project: project}}))
 		k.close()
 		if f := w.value("note"); f.Value != "after" {
 			t.Errorf("after the refused deletion: %+v", f)
 		}
-		w.taken("ann restores", restore(ann))
+		if w.mode == "secure" {
+			// Nobody can say what was done to a file that left the keeper: root alone puts
+			// one back. A person restores the keeper's own copies, by name (S2a).
+			w.denied("ann restores a file of her own", restore(ann))
+			if f := w.value("note"); f.Value != "after" {
+				t.Errorf("after ann's refused restore: %+v", f)
+			}
+			w.taken("root restores", restore(root))
+		} else {
+			w.taken("ann restores", restore(ann))
+		}
 		if f := w.value("note"); f.Value != "before" {
-			t.Errorf("after ann's restore: %+v", f)
+			t.Errorf("after the restore: %+v", f)
 		}
 		k = w.open(bob, "")
 		defer k.close()
@@ -232,9 +242,9 @@ func TestThePeopleAreTheListOfRoots(t *testing.T) {
 		w.people(ann, bob, cat)
 		w.taken("cat, put in the list", w.open(cat, project).do(yes))
 
-		// A mistake of root's does not make a person of the team.
-		w.people(ann, w.team, keeper)
-		for _, x := range []account{w.team, keeper} {
+		// A mistake of root's does not make a person of the team, the keeper or root.
+		w.people(ann, team, w.keeper, root)
+		for _, x := range []account{team, w.keeper, root} {
 			k := w.asker(x)
 			k.hello(project)
 			if r := k.do(yes); r.Error == nil {
@@ -248,7 +258,7 @@ func TestThePeopleAreTheListOfRoots(t *testing.T) {
 // what the client wrote.
 func TestAPersonsRecordNamesThem(t *testing.T) {
 	inBoth(t, func(t *testing.T, w *World) {
-		a, b, agent := w.open(ann, project), w.open(bob, project), w.open(w.team, project)
+		a, b, agent := w.open(ann, project), w.open(bob, project), w.open(team, project)
 		word := func(text string) broker.Write {
 			return broker.Append("person", broker.AppendOptions{Keep: broker.KeepLast, Last: 100}, broker.Pair{Name: "person", Value: broker.T("cat")}, broker.Pair{Name: "text", Value: broker.T(text)})
 		}
@@ -329,7 +339,7 @@ func TestFilesAreTheKeepers(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			if info.Mode().Perm()&0o077 != 0 || info.Sys().(*syscall.Stat_t).Uid != uint32(keeper.uid) {
+			if info.Mode().Perm()&0o077 != 0 || info.Sys().(*syscall.Stat_t).Uid != uint32(w.keeper.uid) {
 				t.Errorf("%s is %v, of uid %d", p, info.Mode(), info.Sys().(*syscall.Stat_t).Uid)
 			}
 			if d.Type()&fs.ModeSocket != 0 {
@@ -337,7 +347,7 @@ func TestFilesAreTheKeepers(t *testing.T) {
 			}
 			if strings.HasSuffix(p, project+".db") {
 				files++
-				out, err := w.run(w.team, "/bin/cat", p)
+				out, err := w.run(team, "/bin/cat", p)
 				if opened := err == nil; opened != (w.mode == "simple") {
 					t.Errorf("in %s, the team opens %s: %v %.80s", w.mode, p, err, out)
 				}
@@ -350,8 +360,8 @@ func TestFilesAreTheKeepers(t *testing.T) {
 		for p, want := range map[string]os.FileMode{socket: 0o660, filepath.Dir(socket): 0o750} {
 			info, err := os.Lstat(p)
 			w.must(err)
-			if st := info.Sys().(*syscall.Stat_t); info.Mode().Perm() != want || st.Gid != uint32(keeper.gid) {
-				t.Errorf("%s is %v of group %d, wanted %v of %d", p, info.Mode(), st.Gid, want, keeper.gid)
+			if st := info.Sys().(*syscall.Stat_t); info.Mode().Perm() != want || st.Gid != uint32(busGroup) {
+				t.Errorf("%s is %v of group %d, wanted %v of %d", p, info.Mode(), st.Gid, want, busGroup)
 			}
 		}
 	})
@@ -360,7 +370,7 @@ func TestFilesAreTheKeepers(t *testing.T) {
 // agentbus finds the installation by its file, with nothing to set.
 func TestTheCommandLineFindsTheKeeper(t *testing.T) {
 	inBoth(t, func(t *testing.T, w *World) {
-		if out, err := w.run(w.team, "agentbus", "-p", project, "idea", "add", "one door"); err != nil {
+		if out, err := w.run(team, "agentbus", "-p", project, "idea", "add", "one door"); err != nil {
 			t.Fatalf("the team adds an idea: %v\n%s", err, out)
 		}
 		if out, err := w.run(ann, "agentbus", "-p", project, "idea", "list"); err != nil || !strings.Contains(out, "one door") {

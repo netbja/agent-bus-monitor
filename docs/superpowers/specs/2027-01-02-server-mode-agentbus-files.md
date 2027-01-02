@@ -59,7 +59,7 @@ Today `agentbus backup` reads the project through the broker and writes one arch
 - put in the team's folder instead, an agent could **change an archive, and a person's restore would bring a forged approval into the keeper's file**. The separation would be lost through the back door.
 
 So, in secure: **the keeper copies its own files**, on the team's or a person's request and every day, into `/var/lib/agentbus/backups` (0700). The broker gains one request for it, `backup`: make a copy now, or list those that exist; no path in it. The team copies its own (settings, history, memory) as today. A restore of a
-project takes the keeper's copy. An archive from elsewhere can be restored by root only, and the audit says that its approvals were not checked. The copy of `backup.after_command` to another machine stays the team's, and useful: it
+project takes the keeper's copy. An archive from elsewhere can be restored by root only, its records written again in a new file, and the audit says that its approvals were not checked. In simple, the archives are the team's like the rest, and a person may restore any. The copy of `backup.after_command` to another machine stays the team's, and useful: it
 can read the project through the bus, so nothing new leaves. It is not the one to trust for approvals.
 
 ## 5. What is left in S0

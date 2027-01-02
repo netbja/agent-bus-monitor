@@ -17,6 +17,8 @@ The person chose them, then approved r4 of the
 [spec](../../superpowers/specs/2027-01-02-server-mode-design.md), on 2027-01-02. Decided, not built.
 
 - In simple and secure a yes is proven by the uid that the kernel gives, looked up in a file of root's.
+- **No agent ever runs as the keeper's account.** Simple runs everything as `agentbus-team`; secure adds `agentbus`.
+  Promoting an account that had run agents would keep what they left to start later (review of PR 1501).
 - **No step S1 code before PR 1456 and PR 1487 are merged and Redis is entirely removed.** The person's rule.
 - A person acts on the team through a local socket with a closed list of acts, not through `sudo`.
 - After a planned reboot the team comes back by itself in the two service modes; classic still waits.
