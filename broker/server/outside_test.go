@@ -29,7 +29,7 @@ func change(t *testing.T, cfg Config, c wire.ExternalsChange) (wire.Externals, e
 // letIn is agent's pass for demo.
 func letIn(t *testing.T, cfg Config, agent string, right external.Right) (p external.Pass) {
 	t.Helper()
-	x, err := change(t, cfg, wire.ExternalsChange{Allow: &wire.ExternalAgent{Name: agent, Projects: []string{"demo"}, Right: string(right)}})
+	x, err := change(t, cfg, wire.ExternalsChange{Replace: true, Allow: &wire.ExternalAgent{Name: agent, Projects: []string{"demo"}, Right: string(right)}})
 	if err == nil {
 		err = json.Unmarshal(x.Pass, &p)
 	}

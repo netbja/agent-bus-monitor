@@ -101,6 +101,11 @@ func TestTakingPart(t *testing.T) {
 	must("a second status", err)
 	_, err = timon.Report(ctx, "timon", "report", "done")
 	must("report", err)
+	long := "first line\nsecond line " + strings.Repeat("and more ", 100)
+	_, err = timon.ReportActions(ctx, "timon", bus.ReportNote, long, []string{"timon"}, bus.NeedsAnswer, "t9", []bus.ReportAction{{Kind: bus.ActionOpen, Arg: "#12"}})
+	must("a whole report", err)
+	_, err = timon.ReportNotice(ctx, "timon", "timon", "1-1", "see it", bus.NeedsRead)
+	must("its notice to an agent", err)
 	_, err = timon.Notify(ctx, "timon", "note")
 	must("notify", err)
 	_, err = timon.Cmd(ctx, "timon", "master", bus.CmdDirective, "", "hello")
@@ -108,7 +113,7 @@ func TestTakingPart(t *testing.T) {
 	_, err = team.Cmd(ctx, "master", "timon", bus.CmdDirective, "", "do this")
 	must("master's cmd", err)
 	n, err := timon.DrainCmd(ctx, "timon", "c1", time.Hour, func(bus.Event) error { return nil })
-	if must("drain", err); n != 1 {
+	if must("drain", err); n != 2 {
 		t.Errorf("%d messages drained", n)
 	}
 	_, err = team.Request(ctx, "t1", "master", "timon", "", "a task", 0)
@@ -331,5 +336,121 @@ func TestReadOnly(t *testing.T) {
 	}
 	if _, err := raw.Take(ctx, broker.TakeRequest{Journal: "cmd", Reader: "timon", Consumer: "x"}); !errors.Is(err, broker.ErrDenied) {
 		t.Errorf("a take: %v", err)
+	}
+}
+
+// An answer stays with the question the person read.
+func TestAnAnswerStaysWithItsQuestion(t *testing.T) {
+	ctx := t.Context()
+	team, timon, raw := project(t, external.TakePart)
+	q := func(text string) []bus.AskQuestion {
+		return []bus.AskQuestion{{ID: "q1", Header: "h", Question: text, Options: []bus.AskOption{{Label: "yes"}, {Label: "no"}}},
+			{ID: "q2", Header: "h", Question: "And?", Options: []bus.AskOption{{Label: "yes"}, {Label: "no"}}}}
+	}
+	id, _, err := timon.Ask(ctx, bus.AskDef{From: "timon", Title: "t", Questions: q("Do you like tea?")}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := team.Answer(ctx, id, "q1", "charlie", "yes", ""); err != nil {
+		t.Fatal(err)
+	}
+	got, err := raw.Get(ctx, broker.All("asks"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	yes := got.Found[0].Fields[id+"|a|q1"]
+	if yes == "" {
+		t.Fatal("no answer to carry")
+	}
+	ref := func(s string) broker.Text { return broker.Join(broker.Ref(0), broker.T(s)) }
+	say := broker.Append("cmd", broker.AppendOptions{Keep: broker.KeepActivity}, broker.F("from", "timon"), broker.F("target", "people"), broker.F("type", "ask"))
+	def := func(qs []bus.AskQuestion) broker.Write {
+		b, _ := json.Marshal(bus.AskDef{From: "timon", Title: "t", Questions: qs})
+		return broker.Put("asks", ref(""), broker.T(string(b)))
+	}
+	carry := broker.Put("asks", ref("|a|q1"), broker.T(yes))
+	same := q("Do you like tea?")
+	relabelled := q("Do you like tea?")
+	relabelled[0].Options[0].Label = "sure"
+	twice := append(q("Do you like tea?"), q("May I delete the database?")[0])
+	for name, ws := range map[string][]broker.Write{
+		"another question":             {say, def(q("May I delete the database?")), carry},
+		"other labels":                 {say, def(relabelled), carry},
+		"another header":               {say, def(append([]bus.AskQuestion{{ID: "q1", Header: "other", Question: same[0].Question, Options: same[0].Options}}, same[1])), carry},
+		"one id for two questions":     {say, def(twice), carry},
+		"the question put twice":       {say, def(same), carry, def(q("May I delete the database?"))},
+		"no question":                  {say, carry},
+		"an open question as answered": {say, def(same), carry, broker.Put("asks", ref("|s"), broker.T("answered"))},
+		"questions it does not ask":    {say, def(same), broker.Put("asks", ref("|q"), broker.T("q1"))},
+	} {
+		if _, err := raw.Apply(ctx, broker.Change{Writes: ws}); !errors.Is(err, broker.ErrDenied) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := raw.Apply(ctx, broker.Change{Writes: []broker.Write{say, def(same), carry, broker.Put("asks", ref("|q"), broker.T("q1,q2")), broker.Put("asks", ref("|s"), broker.T("open"))}}); err != nil {
+		t.Errorf("the same question: %v", err)
+	}
+}
+
+// A request goes with its message, or the board of the whole team no longer reads.
+func TestANewRequestHasItsMessage(t *testing.T) {
+	ctx := t.Context()
+	team, _, raw := project(t, external.TakePart)
+	msg := func(ps ...broker.Pair) broker.Write {
+		return broker.Append("cmd", broker.AppendOptions{Keep: broker.KeepActivity}, append([]broker.Pair{broker.F("from", "timon"), broker.F("type", "directive")}, ps...)...)
+	}
+	good := msg(broker.F("target", "coder"), broker.F("task", "t1"))
+	entry := func(id, more string) broker.Text {
+		head, tail := `{"owner":"coder","state":"requested","updated":1,"request":{"from":"timon","target":"coder","delivery":"queued","created_at":1`, more+`}}`
+		if id == "ref" {
+			return broker.Join(broker.T(head+`,"id":`), broker.Quoted(broker.Ref(0)), broker.T(`,"thread":`), broker.Quoted(broker.Ref(0)), broker.T(tail))
+		}
+		return broker.T(head + id + tail)
+	}
+	put := func(task string, v broker.Text) broker.Write { return broker.Put("board", broker.T(task), v) }
+	for name, ws := range map[string][]broker.Write{
+		"no id":                     {good, put("t1", entry(``, ``))},
+		"an id that is none":        {good, put("t1", entry(`,"id":"junk","thread":"junk"`, ``))},
+		"an id written by hand":     {good, put("t1", entry(`,"id":"1-0","thread":"1-0"`, ``))},
+		"no message":                {put("t1", entry(`,"id":"1-0","thread":"1-0"`, ``))},
+		"a message to another":      {msg(broker.F("target", "master"), broker.F("task", "t1")), put("t1", entry("ref", ``))},
+		"a message of another task": {msg(broker.F("target", "coder"), broker.F("task", "t2")), put("t1", entry("ref", ``))},
+		"a message of no task":      {msg(broker.F("target", "coder")), put("t1", entry("ref", ``))},
+		"another thread":            {msg(broker.F("target", "coder"), broker.F("task", "t1"), broker.F("ref", "9-9")), put("t1", entry("ref", ``))},
+		"a retro":                   {good, put("t1", entry("ref", `,"retro_of":"t0"`))},
+		"a field that is no number": {good, put("t1", entry("ref", `,"expires_at":"soon"`))},
+		"paths that are no list":    {good, put("t1", entry("ref", `,"paths":"cmd/**"`))},
+		"a name with an escape":     {msg(broker.F("target", "coder"), broker.F("task", "t\x1b[2J")), put("t\x1b[2J", entry("ref", ``))},
+	} {
+		if _, err := raw.Apply(ctx, broker.Change{Writes: ws}); !errors.Is(err, broker.ErrDenied) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := raw.Apply(ctx, broker.Change{Writes: []broker.Write{good, put("t1", entry("ref", ``))}}); err != nil {
+		t.Errorf("a request with its message: %v", err)
+	}
+	if b, err := team.Board(ctx); err != nil || len(b) != 1 {
+		t.Errorf("the board: %v, %v", b, err)
+	}
+}
+
+// What an external agent needs of the person is an ask.
+func TestNeedsAreForAgents(t *testing.T) {
+	ctx := t.Context()
+	team, timon, _ := project(t, external.TakePart)
+	if _, err := team.Status(ctx, "master", "idle", "", bus.AgentIdent{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := timon.ReportNeeds(ctx, "timon", bus.ReportNote, "x", []string{"master"}, bus.NeedsAnswer); err != nil {
+		t.Errorf("to an agent: %v", err)
+	}
+	if _, err := timon.ReportNeeds(ctx, "timon", bus.ReportNote, "x", []string{"master", "charlie"}, bus.NeedsAnswer); !errors.Is(err, broker.ErrDenied) {
+		t.Errorf("a report to the person: %v", err)
+	}
+	if _, err := timon.ReportNotice(ctx, "timon", "charlie", "1-1", "x", bus.NeedsAnswer); !errors.Is(err, broker.ErrDenied) {
+		t.Errorf("a notice to the person: %v", err)
+	}
+	if _, err := timon.ReportNotice(ctx, "timon", "charlie", "1-1", "x", ""); err != nil {
+		t.Errorf("a message with no need: %v", err)
 	}
 }

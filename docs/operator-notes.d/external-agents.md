@@ -6,6 +6,9 @@
   - `external.Check` is an allow-list on raw requests. A new kind of record must be put in `Open` or `Closed`
     (`bus/external_test.go` fails otherwise); a command that writes one more field to an open kind is refused to
     external agents until `Check` takes it, and the broker's log says so.
+  - `add` on a name already let in is refused: `--replace` ends its pass, and gives the right and projects of that command.
+  - It gives no verdict, so `agentbus challenge` refuses it as a target. An answer of the person is carried to a new
+    ask only with the same question; `needs` goes to agents only.
   - `add` and `remove` go through the broker's check of the calling process, as a typed yes does: an agent's shell is refused.
   - A limit: a program of the same account can read a pass or edit `externals.json`. The gate holds what runs in a
     sandbox or on another machine.

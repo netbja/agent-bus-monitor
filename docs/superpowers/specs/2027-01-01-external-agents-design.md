@@ -55,12 +55,12 @@ So Go's answer to "distributed" is small here: one static binary on each side, a
 - Keys are Ed25519, in self-signed certificates used as envelopes. Each side accepts exactly the key it knows: no authority, no name check, no expiry.
   TLS 1.3 only, no session tickets.
 - **Found by itself:** with `AGENT_BUS_AGENT=timon` and a pass of that name, agentbus uses it, always, and not only after a refusal. `AGENT_BUS_PASS=<file>`
-  names one elsewhere, for a sandbox that closes the home folder. Timon's ordinary fence leaves it readable **[code]**; its strict one, for other accounts, does not.
+  names one elsewhere, and who it is for when `AGENT_BUS_AGENT` is not set, for a sandbox that closes the home folder. Timon's ordinary fence leaves it readable **[code]**; its strict one, for other accounts, does not.
 - With a pass, a project exists because the broker says so: `bus/nativehost.go` looks for no file, which another machine does not have.
 - **The port** is free, chosen at the first `add` and kept. Taken by another program at a later start: the broker serves its Unix socket as usual, and the
   health check says which external agents are cut. An impostor on that port gets nothing: the client refuses its key before it sends a request **[measured]**.
 - A name is refused if it is a role of the project, an observer, or reserved (the person's, the system's).
-- `remove` forgets the key, ends the open connections at once and deletes the local pass. `add` on a name that exists makes a new key.
+- `remove` forgets the key, ends the open connections at once and deletes the local pass. `add` on a name that exists is refused; `add --replace` makes a new key, with the right and projects of that command.
 - Backups never hold `externals.json` or a pass.
 
 Only the person adds, changes or removes: an operation on the Unix socket, under the check of the calling process that PR 1456 is adding for a typed yes. In a
@@ -81,11 +81,11 @@ What `take part` may write, from what the CLI really sends **[measured]**. Anyth
 
 | Record | Allowed when |
 |---|---|
-| `cmd`, `status`, `report`, `notify` (append) | the author (`from` or `agent`) is this agent; no `human`, no `typed` |
+| `cmd`, `status`, `report`, `notify` (append) | the author (`from` or `agent`) is this agent; no `human`, no `typed`. `needs` only to an agent that has declared itself here, never to the person: that is an ask |
 | `agents`, `handoff` | its own field |
 | its reader in `cmd`, `receiver:<it>` | its own |
-| `board` | a new request from it, with no priority; or one addressed to it, whose author, target, priority and merge stay as they were |
-| `asks` | its own ask; an answer is refused, and so is an ask to install a program |
+| `board` | a new request from it, with no priority, whose id is that of the message sent in the same change; or one addressed to it, whose author, target, priority and merge stay as they were |
+| `asks` | its own ask; an answer is refused, unless it is carried to the same question (header, words, labels) of the ask that replaces it, and so is an ask to install a program |
 | `ideas` | a new idea of its own; no decision on one |
 
 - **Never, whatever the right:** a record of `bus.PersonOnly`, a verdict or a gate, `plan`, `mergequeue`, `missionops`, a service's record; `save`, `restore`,
@@ -114,6 +114,7 @@ laptop                                             box
 
 `agentbus external add kimi --ssh me@box`:
 
+0. takes an SSH address, or the name of a machine that `agentbus node add` already knows (`--ssh box`);
 1. checks `agentbus` and its protocol there;
 2. makes the pass and hands it over through SSH's input to `agentbus external receive`, which writes it 0600. It is never an argument, nor kept here;
 3. prints the line for the other machine's `authorized_keys`, for a key of its own, as `agentbus node add` does:
@@ -149,7 +150,8 @@ timon  agent-bus-monitor   take part  this machine  2 min ago
 kimi   agent-bus-monitor   read       me@box        link down, next try in 4 min
 ```
 
-`--read` for the other right, `--project a,b` for several projects; without it, the current one.
+`--read` for the other right, `--project a --project b` for several projects; without it, the current one. `list --json` for a program. `--host` and `--url` are refused:
+it acts on this machine's broker.
 
 **In busmon**, Shift+C, a group of its own:
 

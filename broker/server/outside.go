@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -304,6 +305,13 @@ func (s *Server) externals(c wire.ExternalsChange) (*wire.Externals, error) {
 	}
 	if o.unread && (c.Allow != nil || c.Remove != "") {
 		return nil, refused("%v", o.trouble)
+	}
+	if c.Allow != nil && !c.Replace {
+		for _, a := range o.book.Agents {
+			if a.Name == c.Allow.Name {
+				return nil, invalid("%s is let in already (%s, in %s): external add --replace gives it a new pass, with the right and the projects of that command", a.Name, a.Right, strings.Join(a.Projects, ", "))
+			}
+		}
 	}
 	var out wire.Externals
 	switch {

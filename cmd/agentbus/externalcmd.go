@@ -25,7 +25,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/service"
 )
 
-const externalUsage = "usage: agentbus external add <agent> [--read] [--project <p>[,<p>...]] | list | remove <agent>"
+const externalUsage = "usage: agentbus external add <agent> [--read] [--replace] [--project <p>]... | list [--json] | remove <agent>"
 
 // externalDeps is what agentbus external asks of this machine.
 type externalDeps struct {
@@ -49,18 +49,25 @@ func realExternalDeps() externalDeps {
 
 // runExternal is `agentbus external …` (external-agents §7): the agents that agentbus
 // did not start and that the person lets into projects of this machine's broker.
-func runExternal(ctx context.Context, projects string, args []string, d externalDeps, stdout, stderr io.Writer) int {
+func runExternal(ctx context.Context, project string, args []string, d externalDeps, stdout, stderr io.Writer) int {
 	fail := func(err error) int {
 		fmt.Fprintf(stderr, "external: %v\n", err)
 		return 1
 	}
-	read := slices.Contains(args, "--read")
-	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--read" })
+	in := []string{project}
+	for more := ""; ; in = append(in, more) {
+		if args, more = extractFlag(args, "--project"); more == "" {
+			break
+		}
+	}
+	args, read := extractBool(args, "--read")
+	args, replace := extractBool(args, "--replace")
+	args, asJSON := extractBool(args, "--json")
 	verb := ""
 	if len(args) > 0 {
 		verb = args[0]
 	}
-	if want := map[string]int{"list": 1, "add": 2, "remove": 2}[verb]; want == 0 || len(args) != want || read && verb != "add" {
+	if want := map[string]int{"list": 1, "add": 2, "remove": 2}[verb]; want == 0 || len(args) != want || (read || replace) && verb != "add" || asJSON && verb != "list" {
 		fmt.Fprintln(stderr, externalUsage)
 		return 2
 	}
@@ -82,6 +89,11 @@ func runExternal(ctx context.Context, projects string, args []string, d external
 		x, err := a.Externals(ctx, wire.ExternalsChange{})
 		if err != nil {
 			return fail(err)
+		}
+		if asJSON {
+			out, _ := json.MarshalIndent(x, "", "  ")
+			fmt.Fprintln(stdout, string(out))
+			return 0
 		}
 		printExternals(stdout, x, time.Now())
 		return 0
@@ -116,12 +128,11 @@ func runExternal(ctx context.Context, projects string, args []string, d external
 		fmt.Fprintf(stdout, "%s is no longer let in.\n", name)
 		return 0
 	}
-	in := strings.Split(projects, ",")
 	slices.Sort(in)
 	in = slices.Compact(in)
 	for _, p := range in {
 		if !bus.ValidName(p) {
-			return fail(fmt.Errorf("which project? --project <p>[,<p>...], or AGENT_BUS_PROJECT; %q is none", p))
+			return fail(fmt.Errorf("which project? --project <p>, repeated for several, or AGENT_BUS_PROJECT; %q is none", p))
 		}
 	}
 	if err := d.taken(name); err != nil {
@@ -131,7 +142,7 @@ func runExternal(ctx context.Context, projects string, args []string, d external
 	if read {
 		right = external.Read
 	}
-	x, err := a.Externals(ctx, wire.ExternalsChange{Allow: &wire.ExternalAgent{Name: name, Projects: in, Right: string(right)}})
+	x, err := a.Externals(ctx, wire.ExternalsChange{Allow: &wire.ExternalAgent{Name: name, Projects: in, Right: string(right)}, Replace: replace})
 	if errors.Is(err, broker.ErrNoProject) {
 		err = fmt.Errorf("an external agent needs the native broker, and it has no such project: %w", err)
 	}
@@ -143,7 +154,7 @@ func runExternal(ctx context.Context, projects string, args []string, d external
 		err = p.Write(pass)
 	}
 	if err != nil {
-		return fail(fmt.Errorf("%s is let in, but its pass was not written; run this again: %w", name, err))
+		return fail(fmt.Errorf("%s is let in, but its pass was not written; run this again with --replace: %w", name, err))
 	}
 	auditExternal(ctx, d.Getenv, in, name, "let in: "+string(right), stderr)
 	may := "may take part in"
@@ -216,7 +227,7 @@ func printExternals(w io.Writer, x wire.Externals, now time.Time) {
 		if a.Open > 0 {
 			seen = "connected"
 		} else if !a.Seen.IsZero() {
-			seen = humanAge(now.Sub(a.Seen)) + " ago"
+			seen = humanAge(now.Sub(a.Seen))
 		}
 		fmt.Fprintf(t, "%s\t%s\t%s\tthis machine\t%s\n", a.Name, strings.Join(a.Projects, ","), a.Right, seen)
 	}

@@ -146,9 +146,9 @@ func globalArgs(raw []string) (globals, error) {
 }
 
 // takesSeveralProjects: the command reads every --project after the first
-// itself. backup and restore take several; mem person recall's is a filter.
+// itself. backup, restore and external add take several; mem person recall's is a filter.
 func takesSeveralProjects(args []string) bool {
-	if args[0] == "backup" || args[0] == "restore" {
+	if args[0] == "backup" || args[0] == "restore" || args[0] == "external" {
 		return true
 	}
 	var verb []string // without a --host or --url that stands among its words

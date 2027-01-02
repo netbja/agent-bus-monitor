@@ -114,6 +114,20 @@ func nativeHostAt(getenv func(string) string, host string) *nativeHost {
 	return n
 }
 
+// externalAgent is whether name is let in from outside. A broker that does not say, as an
+// older one, has none.
+func (b *Bus) externalAgent(ctx context.Context, name string) bool {
+	if !b.native || b.conn == nil || b.conn.native == nil || b.conn.native.pass != nil {
+		return false
+	}
+	a := b.conn.native.admin()
+	defer a.Close()
+	x, err := a.Externals(ctx, wire.ExternalsChange{})
+	return err == nil && slices.ContainsFunc(x.Agents, func(a wire.ExternalAgent) bool {
+		return a.Name == name && slices.Contains(a.Projects, b.project)
+	})
+}
+
 func (n *nativeHost) socket() string { return wire.Socket(n.paths.BrokerDir()) }
 
 // any is whether a project of this host can be opened without Redis.

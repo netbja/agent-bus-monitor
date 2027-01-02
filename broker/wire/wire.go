@@ -75,8 +75,10 @@ type Request struct {
 
 // ExternalsChange lets an agent in, or no longer; with neither, it changes nothing.
 type ExternalsChange struct {
-	Allow  *ExternalAgent `json:"allow,omitempty"`  // its name, projects and right; in the place of one of its name
-	Remove string         `json:"remove,omitempty"` // a name
+	Allow *ExternalAgent `json:"allow,omitempty"` // its name, projects and right
+	// Replace lets Allow take the place of one already let in, whose pass then ends.
+	Replace bool   `json:"replace,omitempty"`
+	Remove  string `json:"remove,omitempty"` // a name
 }
 
 // ExternalAgent is one the person lets in.
