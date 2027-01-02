@@ -410,6 +410,8 @@ type Bus struct {
 	project string
 	k       broker.Broker // the project's data
 	native  bool          // the project is on the native broker: r reaches nothing
+	// create makes the project there, for ClaimLife; nil but in a Bus of OpenNew.
+	create func(ctx context.Context, first ...broker.Write) error
 	// approvalArchive reads an ask's archived replies (SetApprovalArchive);
 	// nil: the cmd stream alone.
 	approvalArchive ApprovalArchive

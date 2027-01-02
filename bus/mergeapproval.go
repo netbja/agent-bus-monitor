@@ -67,6 +67,20 @@ var (
 	ErrMergeNoApproval      = errors.New("no yes from the person for this PR and head")
 )
 
+// errOldBroker is ErrMergeACLOff from a native broker, where broker.acl changes
+// nothing: one whose build does not check who writes the person's records.
+var errOldBroker error = oldBroker{}
+
+type oldBroker struct{}
+
+func (oldBroker) Error() string {
+	return "the native broker that runs is older than its check of who says yes, so no yes can be proven: run agentbus broker restart, then give it again (broker.acl is Redis's alone)"
+}
+
+func (oldBroker) Is(target error) bool {
+	return target == ErrMergeACLOff || target == ErrDrainACLOff || target == ErrInstallACLOff
+}
+
 const mergeRefPrefix = "merge:"
 
 // MergeApprovalPR is the PR number of a ref of the form merge:<n>:<16 lower
@@ -174,13 +188,21 @@ func (b *Bus) typedMergeApproval(ctx context.Context, person string, n int, head
 // no password nor with any password this host knows (this connection's own and
 // its broker URL's, REDIS_URL's whatever user it names, REDIS_PASSWORD, redis.env, the historical default, each ACL
 // user's redis-<user>.env). A probe that cannot
-// tell is an error: unknown is never enforced.
+// tell is an error: unknown is never enforced. The native broker has no users: it
+// enforces the same by looking at the process that writes, and says so (Hello).
 func (b *Bus) MergeACLEnforced(ctx context.Context) error {
 	if b.mergeACL != nil {
 		return b.mergeACL(ctx)
 	}
 	if b.native {
-		return fmt.Errorf("%w (the native broker has no ACL)", ErrMergeACLOff)
+		h, err := b.k.Hello(ctx)
+		if err != nil {
+			return fmt.Errorf("cannot tell whether the broker checks who says yes: %w", err)
+		}
+		if !h.PersonOnly {
+			return errOldBroker
+		}
+		return nil // it refuses the proof to any process but the person's
 	}
 	who, err := b.r.Do(ctx, "ACL", "WHOAMI").Text()
 	if err != nil {

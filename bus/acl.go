@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"fmt"
+	"github.com/netbja/agent-bus-monitor/broker"
 	"github.com/netbja/agent-bus-monitor/config"
 	"slices"
 	"sort"
@@ -61,6 +62,19 @@ var aclPersonOnly = map[string]bool{"mergeyes:*": true, "mergequeue:said": true,
 	"modelyes:*":   true, // model-follow §7: the person's typed yes to a new generation or codename
 	"guardyes:*":   true, // claude-bp §2.2: the person's typed guardrail word for one merge yes
 	"restored":     true, // project-lifecycle §2.5: where a restored project's streams ended; a restore, admin's, writes it
+}
+
+// PersonOnly is whether k, a record of a project, is the person's alone to write
+// (aclPersonOnly): the native broker asks it, as Redis asks its ACL.
+func PersonOnly(k broker.Key) bool {
+	kind, _, tail := strings.Cut(string(k), ":")
+	return aclPersonOnly[string(k)] || tail && aclPersonOnly[kind+":*"]
+}
+
+// AgentsOf are the agents registered in the project that k reaches.
+func AgentsOf(ctx context.Context, k broker.Broker) (map[string]AgentSnapshot, error) {
+	raw, err := allOf(ctx, k, agentsKey)
+	return agentsOf(raw), err
 }
 
 // aclDispatcherOnly are the leases and records the services' fenced scripts

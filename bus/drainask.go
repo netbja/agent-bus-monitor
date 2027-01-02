@@ -220,6 +220,8 @@ func (b *Bus) drainACL(ctx context.Context) error {
 	switch {
 	case err == nil:
 		return nil
+	case errors.Is(err, ErrDrainACLOff): // the native broker's own words
+		return err
 	case errors.Is(err, ErrMergeACLOff):
 		return fmt.Errorf("%w (%v)", ErrDrainACLOff, err)
 	}

@@ -774,7 +774,7 @@ var commands = []cli.Command{
 	{
 		Name: "create", NoProject: true, Usage: []string{"-p <project> create [<path>] [--dry-run] [--json]"},
 		Brief: "write a project's template",
-		Summary: "write the project's template for the folder (the current one by default), as start --save does, and claim the project's id on the broker; starts nothing, the broker included. " +
+		Summary: "write the project's template for the folder (the current one by default), as start --save does, and claim the project's id on the broker, the native one for a new project (broker.new_projects), which must answer: agentbus broker start; starts nothing, the broker included. " +
 			"A template that is there is kept as it is. The person's alone; the project comes from -p, never from AGENT_BUS_PROJECT, and the broker from the environment, as up's: --url and --host are refused",
 		Flags: []cli.Flag{{Long: "dry-run", Short: 'n', Help: "say what would be done; write nothing"},
 			{Long: "json", Short: 'j', Help: "the plan or the result as JSON: project, project_id, folder, template, outcome (planned, created, unchanged)"}},
@@ -1125,7 +1125,7 @@ var commands = []cli.Command{
 		Name: "broker", NoProject: true, Internal: true,
 		Usage:    []string{"broker status", "broker start | stop | restart | remove", "broker run [--dir <dir>]"},
 		Brief:    "the native broker, being built",
-		Summary:  "the broker that will replace Redis (native-broker §3): one process for every project of this account, on the unix socket <data home>/agentbus/broker/broker.sock, one SQLite file per project beside it. Nothing uses it yet: every project stays on Redis, and it makes none. status says what answers, its service and its projects (exit 1 when it has projects and does not answer). start, stop, restart and remove are the person's: its service, one per host (agentbus-broker.service under systemd, dev.agentbus.broker under launchd, a detached supervisor with neither), which starts at login; remove keeps the projects' files. agentbus up starts it when this machine has a project on it. run serves in this terminal until Ctrl-C: what the service runs",
+		Summary:  "the broker that will replace Redis (native-broker §3): one process for every project of this account, on the unix socket <data home>/agentbus/broker/broker.sock, one SQLite file per project beside it. A new project is made on it by up, start or create, unless broker.new_projects is redis, broker.acl is on, or Redis is on another machine; one that is on Redis stays there. status says what answers, its service and its projects (exit 1 when it has projects and does not answer). start, stop, restart and remove are the person's: its service, one per host (agentbus-broker.service under systemd, dev.agentbus.broker under launchd, a detached supervisor with neither), which starts at login; remove keeps the projects' files. agentbus up starts it when this machine has a project on it, or makes one. run serves in this terminal until Ctrl-C: what the service runs",
 		Examples: []string{"agentbus broker status", "agentbus broker restart"},
 		Flags:    []cli.Flag{{Long: "dir", Arg: "<dir>", Help: "run: the broker's directory, <data home>/agentbus/broker by default"}},
 	},
