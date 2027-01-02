@@ -98,7 +98,7 @@ Each has its fact and its time. They replace today's list and its order.
 - **CI is no step.** Green says `CI green`, red `CI red`, not read says nothing.
 - **`code` is done when the review is asked** (the request is in review or done, or a reviewer was asked), not at the first file: until then it is the step under way. Its fact is shown from the first file.
 - **The step under way** is the first that is not done of `accepted`, `branch`, `code`, `review`, `approved`, `PR`, `merged`. `commits` goes along with `code` and is never the one.
-- **It does not go back in a round.** A step seen done, and a share seen reached, stay while busmon runs; `code` says `no change now` if the files went back. A round ends when a step's merge sends the request back to its agent (`merged_steps` grows), and when a request the merge closed is reopened (`reopened.at` changes, `bus/reopen.go`). Another request under the same name (another `id`) has its own.
+- **It does not go back in a round.** A step seen done, and a share seen reached, stay while busmon runs; `code` says `no change now` if the files went back. A round ends when a step's merge sends the request back to its agent (`merged_steps` grows), and when a request the merge closed is reopened (`reopened.at` changes, `bus/reopen.go`). Another request under the same name (another `id`, once the first is dropped from the board) has its own.
 
 **The bar** is eight cells: one `▰` for each step done, in today's shades, then one cell for the step under way, then `▱`. The person asked that it count the step under way (ask 1798879571254-0, question 3).
 How far that step is, is an **estimate**, from what has happened and never from the time: the time was measured and is wrong (the brief, "Why, measured", 2).

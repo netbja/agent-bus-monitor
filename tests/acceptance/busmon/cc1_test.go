@@ -244,7 +244,10 @@ func TestCc1AReopenStartsAgain(t *testing.T) {
 	ShowDone(t, s)
 	ClickCard(t, s, "cc-again")
 	stepIs(t, s, "cc-again", "merged", "✓", "into dev "+hhmm) // busmon has seen it merged
-	w.Agentbus("master", "request", "reopen", "cc-again", "--reason", "it broke")
+	// What agentbus request reopen calls: the command itself wants master's own process.
+	if _, err := w.Bus.ReopenRequest(bgCtx(), "cc-again", "master", "it broke", false); err != nil {
+		t.Fatal(err)
+	}
 	s.WaitFor(codeWait, func(string) bool { _, _, ok := bar(second(s, "cc-again")); return ok })
 	awaitBar(t, s, "reopened", "cc-again", 3, "▌")
 }
@@ -261,6 +264,9 @@ func TestCc1TheSameNameAgain(t *testing.T) {
 	s.WaitAny(10*time.Second, "cc-name")
 	awaitBar(t, s, "a commit", "cc-name", 3, "▌")
 	if _, err := w.Bus.CompleteRequest(bgCtx(), "cc-name", "coder", "finished"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Bus.BoardDrop(bgCtx(), "cc-name"); err != nil { // the name is free once its card is off the Board
 		t.Fatal(err)
 	}
 	g.git("reset", "-q", "--hard", w.first)
