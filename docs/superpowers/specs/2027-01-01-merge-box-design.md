@@ -43,6 +43,7 @@ Both are additive: an older busmon ignores them, and a row without them says not
 - **`size`** comes from `git diff-tree -r --no-renames --numstat -z <merge base> <head>`. With `-z` each path is one record, `added<TAB>deleted<TAB>path<NUL>`, never quoted; a binary file has `-` for both counts: it is a file, with no lines.
   A path with a folder named `testdata` is counted in `test_data` and nowhere else. A rename is two files, as in the guardrail paths.
 - **A read that fails leaves the field out**, never a zero: git failed or timed out, or a record that does not parse. It changes no verdict: neither field is read by `Readiness`, by `review.Classify` nor by `merge approved`.
+- **The sizes are read last**, once every candidate of the pass is judged, in the time that is left: a candidate the pass does not reach is not checked, and `m` is refused on it. So a slow size costs a size, never a merge.
 - `adds_nothing` is true of the base's tip the pass read. A base that moves back in the next five minutes makes it false until the next pass. It decides which button is selected and nothing else, so the worst case is one more key.
 
 ## 4. The window (`mb2`)
@@ -73,7 +74,7 @@ Both are additive: an older busmon ignores them, and a row without them says not
 | The title, two lines at most, the second cut with `…` | the row. A last ` (<task>)` that repeats the task is left out | no row |
 | `<task> · <author> · commit <12 characters>` | the task's card the Board joins this head to, and its owner | the commit alone: a PR with a card of its own names no task. It is never cut; the two others are |
 | `✓  approved by A and B, 19m ago` | `Approvers`, `ApprovedAt` | no row. Too long for one line: without its age, then `approved by 3 reviewers` |
-| `60 files  +378 −260  and 456 test data files` | `size` (§3). `1 file`. No second part when it is 0 | no row |
+| `60 files  +378 −260  and 456 test data files` | `size` (§3). `1 file`. No second part when it is 0. Test data alone: `456 test data files`, with no zeros before it | no row |
 | The warnings, in orange, one each, two lines at most | §4.2 | |
 | The buttons | §4.3 | |
 
@@ -85,7 +86,7 @@ In this order. Each says one thing that is not ordinary; with none, the window h
 
 | When | It says |
 |---|---|
-| `adds_nothing` | `It adds nothing: dev has all of it already.` |
+| `adds_nothing` | `It adds nothing: dev has all of it already.` With no base known: `the base has all of it already` |
 | `yesBack` at this head | `You said yes at 19:29, and it is not merged yet.` |
 | `yesEnded` at this head | `Your yes of 19:29 has ended.` |
 | A guardrail change | `It changes 3 of the project's own checks, in tests/acceptance/busmon and 2 more folders.` One: `It changes one of …`. At the root: `in the top folder`. The count holds the row's own `+N`; its folders are not known, so it then ends with `and more` |
@@ -230,6 +231,7 @@ Each line is a wrong build that breaks one sentence alone. Each was made from a 
 **Not tested from outside**, so the coder's unit tests hold them:
 
 - §3, "a read that fails leaves the field out": git that fails or times out between two calls, a numstat record that does not parse. From outside, a head with no common ancestor stops at the merge, before the size is read.
+- §3, the sizes read last. §4.1, a change of test data alone. §4.2, adds nothing with no base known.
 - §4.1, which of the three forms of "approved by" a narrow window takes; two approvers of the same name.
 - §5, rule 1's repeat that the terminal reports as one, and the exact 50 ms and 700 ms: they need a clock that the test moves, as `merge_y_test.go` in `cmd/busmon` has today.
 - §5, a warning that changes during the 50 ms of a yes that waits: the yes is dropped.
