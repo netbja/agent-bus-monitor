@@ -300,4 +300,5 @@ Each sentence was proved on a throwaway prototype: the wrong build beside it, al
 - §4.1: three quarters of `merged` (the yes given); the cell in ASCII. §4.2: a card that waits for the person has `◆` and no mark.
 - §4.3: the bar leaving a quiet card: no column busmon draws is that narrow. §4.4: what a narrow inspector shortens.
 - §5.3: `reading…`, and `F` on a page. §5.4: a file git does not follow, the limits of 5 000 lines and 4 MiB, the folded test pictures opened.
+- §5.4: that each path and line goes through `Preview` or `DetailText`. `TestCc2HostileText` reads what reaches the terminal, and passes with either left out, because the grid cleans the text again. It proves the result, not the two calls.
 - §6: the 300 ms limit. §7: the warning about approvals before the editor, and a read-only project.
