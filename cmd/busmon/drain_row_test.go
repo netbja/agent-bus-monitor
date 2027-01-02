@@ -73,6 +73,17 @@ func TestReadDrainBetweenTwoLooks(t *testing.T) {
 			}
 		}
 	}
+	for bad := range 2 { // an unreadable lock at either look, whatever the other says
+		call := 0
+		if v, ok := readDrainBy(func() (int, error) {
+			if call++; call == bad+1 {
+				return 0, errors.New("no")
+			}
+			return 0, nil
+		}, func() holderdrain.Progress { return first }); ok {
+			t.Errorf("look %d failed, and the read counts: %+v", bad+1, v)
+		}
+	}
 	v, ok := readDrainBy(func() (int, error) { return 0, nil }, func() holderdrain.Progress { return first })
 	if !ok || v.running || v.run.Ended {
 		t.Errorf("a real cut reads %+v, %v", v, ok)
@@ -200,6 +211,11 @@ func TestDrainRowKeepsTheCountOfReasons(t *testing.T) {
 			t.Errorf("%d columns: %q", w, got)
 		}
 	}
+	// The count's words go before it does.
+	long := drainRow{sign: glyphFailed, role: RoleError, moved: 1, total: 7, lead: "stopped at ", name: strings.Repeat("abcdefgh", 4), rest: ": no proof", more: ", +1 more"}
+	if got := long.line(72, 0).text(); !strings.Contains(got, " 1/7 ") || !strings.Contains(got, ", +1 more") {
+		t.Errorf("a long name: %q", got)
+	}
 	for w, want := range map[int]string{0: "", 1: "…", 8: ": its n…", 9: ", +1 more", 10: ", +1 more", 12: ": …, +1 more"} {
 		if got := r.tail(w); got != want {
 			t.Errorf("%d cells: %q, want %q", w, got, want)
@@ -310,6 +326,22 @@ func TestDrainRowOfAnOlderRecord(t *testing.T) {
 		if w.poll(); (w.row() == "") != (c.want == "") || !strings.Contains(w.row(), c.want) {
 			t.Errorf("%s: %q, want %q", name, w.row(), c.want)
 		}
+	}
+}
+
+// An older agentbus's drain takes the lock before it has its own record: one that
+// has ended is the last run's.
+func TestDrainOlderRecordWhileOneRuns(t *testing.T) {
+	w := newDrainWorld(t)
+	w.lock()
+	failed := holderdrain.Line{Role: "docs", State: holderdrain.StateFailed, Text: "failed: x"}
+	w.record(failed, holderdrain.Line{State: holderdrain.StateEnded, Text: "over"})
+	if w.poll(); !strings.Contains(w.row(), "↻ Update  starting…") {
+		t.Errorf("the last run's: %q", w.row())
+	}
+	w.record(waits("docs", ""))
+	if w.poll(); !strings.Contains(w.row(), "0 of 1 moved   waiting for docs") {
+		t.Errorf("its own: %q", w.row())
 	}
 }
 
