@@ -132,9 +132,17 @@ func (w *codeWorld) putObs() error {
 	return w.Bus.FencedPutObserved(bgCtx(), leaseToken, w.obs)
 }
 
-// second is the second line of name's card, its frame and edge left out; "" when
-// the card is not drawn.
+// second is the second line of name's card, its frame, its edge and the sign of
+// its code left out; "" when the card is not drawn.
 func second(s *Screen, name string) string {
+	return strings.TrimRight(signRe.ReplaceAllString(secondWhole(s, name), ""), " ")
+}
+
+// signRe is the sign of the code, at a card's right (cc2).
+var signRe = regexp.MustCompile(`(?:±|\x{F022E} )(\d+)$`)
+
+// secondWhole is the same with the sign.
+func secondWhole(s *Screen, name string) string {
 	cols := columnsDrawn(s)
 	if cols == nil {
 		return ""
@@ -238,12 +246,7 @@ func says(t *testing.T, s *Screen, what, needle string) {
 }
 
 func saysNow(s *Screen, needle string) bool {
-	for _, l := range inspector(s) {
-		if strings.Contains(strings.Join(strings.Fields(l), " "), needle) {
-			return true
-		}
-	}
-	return false
+	return strings.Contains(strings.Join(strings.Fields(strings.Join(inspector(s), " ")), " "), needle) // a sentence may take two lines
 }
 
 // stepIs waits until the inspector gives step this mark and words: a regexp of

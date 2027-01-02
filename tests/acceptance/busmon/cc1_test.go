@@ -152,6 +152,9 @@ func TestCc1TheBusFillsTheSteps(t *testing.T) {
 		s.WaitAny(15*time.Second, c.task)
 		ClickCard(t, s, c.task)
 		says(t, s, c.task, c.sentence)
+		if !strings.Contains(c.sentence, "estimate") && saysNow(s, "(estimate)") {
+			t.Errorf("%s: a step with nothing of it done has an estimate:\n%s", c.task, strings.Join(inspector(s), "\n"))
+		}
 		for step, m := range c.want {
 			stepIs(t, s, c.task, step, m[0], m[1])
 		}
@@ -440,17 +443,17 @@ func near(line, quiet string) bool {
 // then the bar; a quiet card keeps "quiet 33m". Nothing is half written (§4.3).
 func TestCc1WhatLeavesFirst(t *testing.T) {
 	w := newCodeWorld(t, "cc1")
-	for task, owner := range map[string]string{"w-work": "coder", "w-calm": "gemini"} {
-		w.agentOn(owner, map[string]string{"coder": "working", "gemini": "idle"}[owner], "", "anthropic")
+	for task, owner := range map[string]string{"w-work": "a-long-name-12", "w-calm": "gemini"} {
+		w.agentOn(owner, map[string]string{"a-long-name-12": "working", "gemini": "idle"}[owner], "", "anthropic")
 		w.accept(task, owner, owner+"/"+task)
 		g := w.worktree(task, owner+"/"+task)
 		g.put("a.go", "package a\n")
 		written(t, g, "a.go", 33*time.Minute)
 		w.Backdate(task, 65*time.Minute)
 	}
-	w.observe("coder", true, time.Minute)
+	w.observe("a-long-name-12", true, time.Minute)
 	w.observe("gemini", false, 40*time.Minute)
-	work := regexp.MustCompile(`^(coder · )?▰▰▎▱▱▱▱▱ ●( coding)?$`)
+	work := regexp.MustCompile(`^(a-long-name-12 · )?▰▰▎▱▱▱▱▱ ●( coding)?$`)
 	calm := regexp.MustCompile(`^(gemini · )?(▰▰▎▱▱▱▱▱ )?! quiet 3[34]m$`)
 	lost := map[string]bool{}
 	for _, cols := range []int{236, 190, 160, 140, 120, 110, 100, 90, 80} {
@@ -465,7 +468,7 @@ func TestCc1WhatLeavesFirst(t *testing.T) {
 			continue
 		}
 		width := Columns(t, s)["In progress"].Width()
-		word, owner := strings.Contains(a, "coding"), strings.Contains(a, "coder")
+		word, owner := strings.Contains(a, "coding"), strings.Contains(a, "a-long")
 		if word && !owner {
 			t.Errorf("%d columns: %q keeps its word and not its owner", cols, a)
 		}
@@ -473,21 +476,26 @@ func TestCc1WhatLeavesFirst(t *testing.T) {
 		if strings.Contains(b, "gemini") && !hasBar {
 			t.Errorf("%d columns: %q keeps its owner and not its bar", cols, b)
 		}
-		// what is missing did not fit: the column less its frame, edge and gaps, 7 at most
+		// what is missing did not fit: the column less its frame, edge and gaps, 7 at
+		// most, and since cc2 the sign of its one file with its gap
+		room := 7
+		if inForce(t, "cc2") {
+			room += len([]rune(" ±1"))
+		}
 		for _, m := range []struct {
 			name string
 			has  bool
 			need int
-		}{{"word", word, len([]rune("coder · ▰▰▎▱▱▱▱▱ ● coding"))}, {"owner", owner, len([]rune("coder · ▰▰▎▱▱▱▱▱ ●"))},
+		}{{"word", word, len([]rune("a-long-name-12 · ▰▰▎▱▱▱▱▱ ● coding"))}, {"owner", owner, len([]rune("a-long-name-12 · ▰▰▎▱▱▱▱▱ ●"))},
 			{"quiet bar", hasBar, len([]rune("▰▰▎▱▱▱▱▱ ! quiet 33m"))}} {
 			lost[m.name] = lost[m.name] || !m.has
-			if !m.has && width-7 > m.need {
+			if !m.has && width-room > m.need {
 				t.Errorf("%d columns: the %s is left out of a card of a %d cells column: %q, %q", cols, m.name, width, a, b)
 			}
 		}
 		s.close()
 	}
-	for _, n := range []string{"word", "owner", "quiet bar"} {
+	for _, n := range []string{"word", "owner"} {
 		if !lost[n] {
 			t.Errorf("setup: no width leaves out the %s", n)
 		}

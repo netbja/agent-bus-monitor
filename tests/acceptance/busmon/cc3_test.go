@@ -2,6 +2,7 @@ package busmon
 
 import (
 	"fmt"
+	"image/color"
 	"strings"
 	"testing"
 	"time"
@@ -91,8 +92,11 @@ func TestCc3EveryLetterIsRead(t *testing.T) {
 							continue
 						}
 						fg, bg := s.Fg(x, y), s.Bg(x, y)
-						if fg == nil || bg == nil {
+						if fg == nil {
 							t.Fatalf("%q at %d,%d has no colour of its own", c.Content, x, y)
+						}
+						if bg == nil { // the terminal's own, which the dark theme leaves: One Dark's, as in TestDrAProgressBarStandsStill
+							bg = color.RGBA{0x28, 0x2c, 0x34, 0xff}
 						}
 						seen++
 						a, b := lightness(fg), lightness(bg)

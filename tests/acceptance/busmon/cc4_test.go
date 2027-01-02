@@ -113,9 +113,10 @@ func TestCc4MAsks(t *testing.T) {
 func TestCc4ReadTheCode(t *testing.T) {
 	q := newCodeQueueWorld(t)
 	s := q.board(t)
+	s.Until(codeWait, "the sign", func() bool { return signOn(s, "PR 101") != "" })
 	ClickCard(t, s, "PR 101")
 	asks(t, s, "101")
-	s.Press("F")
+	s.Press(KeyRight, "F") // out of the field of a guardrail change's word, where F is a letter
 	s.Until(5*time.Second, "the page of the code", func() bool { return pageUp(s) && strings.Contains(right(s), "roles.toml") })
 	s.Press(KeyEsc)
 	s.Until(5*time.Second, "esc comes back to the question", func() bool { return boxed("101").MatchString(s.Text()) })

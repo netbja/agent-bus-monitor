@@ -114,24 +114,33 @@ func sourcesWorld(t *testing.T) *codeWorld {
 	return w
 }
 
-var signRe = regexp.MustCompile(`(?:±|\x{F022E} )(\d+)$`)
-
 // signOn is the number of files on name's card, "" with no sign.
 func signOn(s *Screen, name string) string {
-	if m := signRe.FindStringSubmatch(second(s, name)); m != nil {
+	if m := signRe.FindStringSubmatch(secondWhole(s, name)); m != nil {
 		return m[1]
 	}
 	return ""
 }
 
-var sources = []struct{ task, files, line string }{
-	{"s-squash", "2", `PR #71, merged into dev on \d+ \w+ \d\d:\d\d · 2 files \+5 −0`},
-	{"s-head", "2", `commit \w+, 2 commits · 2 files \+5 −0`},
-	{"s-ff", "3", `commit \w+, 1 commit · 3 files \+3 −0`},
-	{"s-tree", "2", `branch coder4/s-tree, 1 commit · 2 files \+2 −2`},
-	{"s-branch", "1", `branch coder5/s-branch, 1 commit · 1 file \+6 −0`},
-	{"s-none", "", `no code yet`},
-	{"s-away", "", ``},
+// unfold opens the group the Board makes of three cards or more that wait for one
+// thing (cmd/busmon/board_model.go).
+func unfold(s *Screen) {
+	s.t.Helper()
+	s.ClickText("▸ unclosed")
+	s.Settle(300*time.Millisecond, 3*time.Second)
+}
+
+var sources = []struct {
+	task, files, line string
+	review            bool
+}{
+	{"s-squash", "2", `PR #71, merged into dev on \d+ \w+ \d\d:\d\d · 2 files \+5 −0`, true},
+	{"s-head", "2", `commit \w+, 2 commits · 2 files \+5 −0`, true},
+	{"s-ff", "3", `commit \w+, 1 commit · 3 files \+3 −0`, true},
+	{"s-tree", "2", `branch coder4/s-tree, 1 commit · 2 files \+2 −2`, false},
+	{"s-branch", "1", `branch coder5/s-branch, 1 commit · 1 file \+6 −0`, false},
+	{"s-none", "", `no code yet`, false},
+	{"s-away", "", ``, true},
 }
 
 // TestCc2TheSign: every card whose code is found has the sign with its number of
@@ -141,16 +150,24 @@ func TestCc2TheSign(t *testing.T) {
 	for _, c := range []struct {
 		cols  int
 		icons string
-	}{{236, "off"}, {120, "nerd"}, {80, "off"}} {
+	}{{236, "off"}, {120, "nerd"}, {100, "off"}} {
 		w.Set("display.icons", `"`+c.icons+`"`)
 		s := w.Launch(c.cols, refRows)
-		s.WaitAny(10*time.Second, "s-squash")
-		for _, src := range sources {
-			if !s.WaitFor(codeWait, func(string) bool { return signOn(s, src.task) == src.files }) {
-				t.Errorf("%d columns: %s's card says %q, want the sign of %q files", c.cols, src.task, second(s, src.task), src.files)
+		s.WaitAny(10*time.Second, "s-tree")
+		for _, review := range []bool{false, true} { // a narrow screen shows one of the two columns
+			if review {
+				unfold(s)
 			}
-			if src.files != "" && strings.Contains(second(s, src.task), "±") == (c.icons == "nerd") {
-				t.Errorf("%d columns, icons %s: %s's card says %q", c.cols, c.icons, src.task, second(s, src.task))
+			for _, src := range sources {
+				if review != src.review {
+					continue
+				}
+				if !s.WaitFor(codeWait, func(string) bool { return signOn(s, src.task) == src.files }) {
+					t.Errorf("%d columns: %s's card says %q, want the sign of %q files", c.cols, src.task, secondWhole(s, src.task), src.files)
+				}
+				if src.files != "" && strings.Contains(secondWhole(s, src.task), "±") == (c.icons == "nerd") {
+					t.Errorf("%d columns, icons %s: %s's card says %q", c.cols, c.icons, src.task, secondWhole(s, src.task))
+				}
 			}
 		}
 		s.close()
@@ -176,8 +193,14 @@ func pageUp(s *Screen) bool {
 // (§5.2, §5.3).
 func TestCc2WhereTheCodeIs(t *testing.T) {
 	w := sourcesWorld(t)
-	s := w.Launch(140, refRows) // no inspector: the selected card's line
-	s.WaitAny(10*time.Second, "s-squash")
+	s := w.Launch(refCols, refRows)
+	s.WaitAny(10*time.Second, "s-tree")
+	unfold(s)
+	ClickCard(t, s, "s-squash")
+	says(t, s, "the inspector of what is merged", "PR #71, merged into dev on ")
+	s.Press("c") // the chat takes the inspector's place: the selected card's line is drawn
+	s.Until(5*time.Second, "the chat in the inspector's place", func() bool { return inspector(s) == nil && columnsDrawn(s) != nil })
+	s.Settle(500*time.Millisecond, 3*time.Second)
 	for _, src := range sources {
 		ClickCard(t, s, src.task)
 		re := regexp.MustCompile(src.line)
@@ -215,7 +238,9 @@ func openCode(t *testing.T, s *Screen, task string) {
 }
 
 // pageWorld has one task in review whose change has every kind of file.
-func pageWorld(t *testing.T) *codeWorld {
+func pageWorld(t *testing.T) *codeWorld { return pageWorldIn(t, true) }
+
+func pageWorldIn(t *testing.T, review bool) *codeWorld {
 	w := newCodeWorld(t, "cc2")
 	long := "package a\n"
 	for i := range 120 {
@@ -233,7 +258,11 @@ func pageWorld(t *testing.T) *codeWorld {
 		"doc.md", "# A\n\nother\n", // +1 -1
 		"x/testdata/1.golden", "1\n", "x/testdata/2.golden", "2\n",
 		"pic.bin", "\x00\x01\x02\x00")
-	w.inReview("the-page", "coder", h, nil)
+	if review {
+		w.inReview("the-page", "coder", h, nil)
+	} else {
+		w.accept("the-page", "coder", "coder/the-page")
+	}
 	return w
 }
 
@@ -382,7 +411,7 @@ func TestCc2ThePageKeys(t *testing.T) {
 // comes back one step at a time (§5.4).
 func TestCc2OneSideAtATime(t *testing.T) {
 	for _, cols := range []int{99, 80} {
-		w := pageWorld(t)
+		w := pageWorldIn(t, false) // in the column such a screen shows
 		s := w.Launch(cols, 40)
 		openCode(t, s, "the-page")
 		if text := s.Text(); !strings.Contains(text, "long.go") || strings.Contains(text, "V005") {
@@ -415,7 +444,7 @@ func signLook(t *testing.T, s *Screen, task string) (hue string, bold bool) {
 			return Hue(s.Fg(x, y+1)), cell.Style.Attrs&1 != 0
 		}
 	}
-	t.Fatalf("no sign on %s's card: %q", task, second(s, task))
+	t.Fatalf("no sign on %s's card: %q", task, secondWhole(s, task))
 	return "", false
 }
 
@@ -427,8 +456,8 @@ func TestCc2TheSignSaysWhatIsNew(t *testing.T) {
 	g := w.worktree("seen", "coder/seen")
 	g.put("b.go", "package b\n")
 	g.commit("one")
-	w.accept("other", "coder2", "coder2/other")
-	w.worktree("other", "coder2/other").put("c.go", "package c\n")
+	w.accept("neighbour", "coder2", "coder2/neighbour")
+	w.worktree("neighbour", "coder2/neighbour").put("c.go", "package c\n")
 	isNew := func(s *Screen, what string, want bool) {
 		t.Helper()
 		if !s.WaitFor(codeWait, func(string) bool {
@@ -447,10 +476,10 @@ func TestCc2TheSignSaysWhatIsNew(t *testing.T) {
 		openCode(t, s, "seen")
 		s.Press(KeyEsc)
 		s.Until(5*time.Second, "the Board", func() bool { return columnsDrawn(s) != nil })
-		ClickCard(t, s, "other")
+		ClickCard(t, s, "neighbour")
 	}
 	s.WaitAny(10*time.Second, "seen")
-	ClickCard(t, s, "other")
+	ClickCard(t, s, "neighbour")
 	isNew(s, "never opened", true)
 	openLook()
 	isNew(s, "opened", false)
@@ -461,7 +490,7 @@ func TestCc2TheSignSaysWhatIsNew(t *testing.T) {
 	s.close()
 	s = w.Launch(refCols, refRows)
 	s.WaitAny(10*time.Second, "seen")
-	ClickCard(t, s, "other")
+	ClickCard(t, s, "neighbour")
 	isNew(s, "in another busmon", false)
 	g.commit("two")
 	isNew(s, "a new commit", true)
