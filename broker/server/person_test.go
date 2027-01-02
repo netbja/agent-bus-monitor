@@ -118,7 +118,7 @@ func TestRestoreRepairsADamagedProject(t *testing.T) {
 	}
 	newer := bytes.Clone(whole)
 	newer[63] = 99 // user_version: another build's, and not damaged
-	for name, damage := range map[string][]byte{"no header": []byte("no project"), "no page": cut, "empty": {}, "newer": newer} {
+	for name, damage := range map[string][]byte{"no header": []byte("no project"), "no page": cut, "empty": {}, "newer": newer, "unreadable": nil} {
 		t.Run(name, func(t *testing.T) {
 			cfg := config(shortDir(t))
 			if err := os.MkdirAll(cfg.Dir, 0o700); err != nil {
@@ -133,13 +133,16 @@ func TestRestoreRepairsADamagedProject(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			hurt := func(p string) {
-				t.Helper()
-				if err := os.WriteFile(ProjectFile(cfg.Dir, p), damage, 0o600); err != nil {
-					t.Fatal(err)
+			damaged, at := name != "newer" && name != "unreadable", ProjectFile(cfg.Dir, "hurt")
+			err := os.WriteFile(at, damage, 0o600)
+			if name == "unreadable" { // a folder opens, and each read of it fails
+				if err = os.Remove(at); err == nil {
+					err = os.Mkdir(at, 0o700)
 				}
 			}
-			hurt("hurt")
+			if err != nil {
+				t.Fatal(err)
+			}
 			refuse, saw := errors.New("it is an agent's"), []string(nil)
 			cfg.Person = &Person{Only: func(k Key) bool { return k == "yes" }, Check: func(ctx context.Context, _ int, _ uint64, each func(func(string, Broker) error) error) error {
 				saw = nil
@@ -158,20 +161,24 @@ func TestRestoreRepairsADamagedProject(t *testing.T) {
 				return err
 			}
 			restore := func(p string) error { return a.Restore(ctx, p, bytes.NewReader(file.Bytes()), true) }
-			if err := restore("hurt"); !errors.Is(err, ErrDenied) || name != "newer" && (!strings.Contains(err.Error(), refuse.Error()) || !slices.Equal(saw, []string{"demo"})) {
+			if err := restore("hurt"); !errors.Is(err, ErrDenied) || damaged && (!strings.Contains(err.Error(), refuse.Error()) || !slices.Equal(saw, []string{"demo"})) {
 				t.Errorf("an agent: %v %v", err, saw)
 			}
 			refuse = nil
 			if err := yes(); !errors.Is(err, ErrDenied) || !strings.Contains(err.Error(), "hurt") {
 				t.Errorf("a yes beside it: %v", err)
 			}
-			if name == "newer" {
-				if err := restore("hurt"); !errors.Is(err, ErrDenied) {
-					t.Errorf("another build's file: %v", err)
+			if !damaged { // it stands in the way of its own restore too, until it is moved away
+				if err := restore("hurt"); !errors.Is(err, ErrDenied) || !strings.Contains(err.Error(), at) {
+					t.Errorf("not damaged: %v", err)
 				}
-				return
+				stop()
+				if err := os.Rename(at, at+".aside"); err != nil {
+					t.Fatal(err)
+				}
+				defer start(t, cfg)()
 			}
-			if err := restore("demo"); !errors.Is(err, ErrDenied) || !strings.Contains(err.Error(), "hurt") {
+			if err := restore("demo"); damaged && (!errors.Is(err, ErrDenied) || !strings.Contains(err.Error(), "hurt")) {
 				t.Errorf("another's restore: %v", err)
 			}
 			if err := restore("hurt"); err != nil {

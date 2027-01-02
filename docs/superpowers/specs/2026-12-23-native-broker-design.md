@@ -143,12 +143,17 @@ a `create`), and before any restore, which may hold one.
   What such an ancestor hides, its variables, the process that asks has inherited and shows.
 
 A restore is how a damaged project is repaired, so that project alone does not stand in its own restore's way: when its file is damaged, which agents it had is not known, and who asks
-is judged on all the rest and on the agents of every other project. A file that another build wrote, or that could not be read this time, is not damaged. With two damaged projects each
+is judged on all the rest and on the agents of every other project. A file that another build wrote, or that could not be read this time, is not damaged: it refuses every restore, its own too, until it opens or the person moves it away. With two damaged projects each
 refuses the other's restore: the person stops the broker and moves the files of all but one away.
 
 **What this does not protect.** An agent runs under the person's account. One that sets out to deceive can write the project's file itself, ask
-`systemd-run` or the person's tmux for a process that nothing ties to it, clear its variables in a process that it let go of, or wait without a systemd for its parents to end. With `broker.acl` it can read the
+`systemd-run` for a process that nothing ties to it, clear its variables in a process that it let go of, or wait without a systemd for its parents to end. With `broker.acl` it can read the
 passwords' files, so this is no less than Redis gave. Only an account per agent would stop it, and the person found that too heavy.
+
+**The person's own tmux is not covered, and takes no deceit.** An agent that opens busmon in a tmux server that the person started (`tmux new-window busmon`) gets a process whose parent is that
+server and whose variables are the server's: no client above it, no `CLAUDECODE`, no agent's cgroup. Nothing tells it from a busmon that the person opened there, so its yes passes.
+The same holds for any server of the person's that starts programs when asked, such as `screen`.
+
 The other rules of `broker.acl`, such as a reviewer's own rights, have no equivalent here (§11, question 3).
 
 ## 4. The wire
