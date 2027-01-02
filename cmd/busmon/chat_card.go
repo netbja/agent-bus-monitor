@@ -820,26 +820,37 @@ func (m *Model) chatCardBeside(c *composeState, x, y int) (tea.Cmd, bool) {
 	return cmd, true
 }
 
-// cardTick is the end of an Enter's short wait on the card.
+// cardTick is an input's mark on the card: sent back deferDelay after it, it ends an
+// Enter's short wait. A key that was already waiting comes before it, however slow the
+// machine or a drawing is; the time between two keys does not say that.
 type cardTick struct{ seq int }
+
+// cardMark sends the last input's mark, once for each, when the card has the keyboard.
+func (m *Model) cardMark() tea.Cmd {
+	c := m.ui.compose
+	if c == nil || c.chat == nil || c.focus != chatDecision || !c.chat.behind {
+		return nil
+	}
+	m.ui.deferSeq++
+	seq := m.ui.deferSeq
+	c.chat.behind, c.chat.mark = false, seq
+	return tea.Tick(deferDelay, func(time.Time) tea.Msg { return cardTick{seq} })
+}
 
 // cardInput is an input (a key, a paste) while the chat is open, before it acts: an Enter that
 // waited on the card was not alone, so it is no press. pasted: this one came
-// within deferDelay of the one before.
-func (m *Model) cardInput(arrow bool) (pasted bool) {
+// within deferDelay of the one before, or was already waiting behind it on the card.
+func (m *Model) cardInput() (pasted bool) {
 	c := m.ui.compose
 	if c == nil || c.chat == nil {
 		return false
 	}
 	ch, at := c.chat, inputClock()
-	pasted = at.Sub(ch.keyAt) < deferDelay
+	pasted = at.Sub(ch.keyAt) < deferDelay || c.focus == chatDecision && (ch.behind || ch.mark != 0)
 	if ch.wait != 0 {
 		ch.wait, pasted = 0, true
 	}
-	ch.keyAt, ch.undrawn = at, true
-	if arrow && !pasted && c.focus == chatDecision { // no paste holds an arrow: this one starts none
-		ch.keyAt, ch.undrawn = time.Time{}, false
-	}
+	ch.keyAt, ch.undrawn, ch.behind, ch.mark = at, true, true, 0
 	return pasted
 }
 
@@ -866,17 +877,20 @@ func (m *Model) cardEnter(c *composeState) tea.Cmd {
 		m.ui.flash, m.ui.flashErr = why, false
 		return nil
 	}
-	m.ui.deferSeq++
-	seq := m.ui.deferSeq
-	ch.wait = seq
-	return tea.Tick(deferDelay, func(time.Time) tea.Msg { return cardTick{seq} })
+	mark := m.cardMark()
+	ch.wait = ch.mark
+	return mark
 }
 
-// gotCardTick: nothing came after the Enter, so it was a press; what it needs is
+// gotCardTick: nothing came after the input; an Enter was a press, and what it needs is
 // checked again.
 func (m *Model) gotCardTick(seq int) tea.Cmd {
 	c := m.ui.compose
-	if c == nil || c.chat == nil || c.chat.wait != seq || c.focus != chatDecision {
+	if c == nil || c.chat == nil || c.chat.mark != seq {
+		return nil
+	}
+	c.chat.mark = 0
+	if c.chat.wait != seq || c.focus != chatDecision {
 		return nil
 	}
 	c.chat.wait = 0

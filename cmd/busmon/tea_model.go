@@ -642,7 +642,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case tea.PasteStartMsg:
 		m.ui.sawPaste, m.ui.esc = true, escMark{}
 		m.mergePaste()
-		m.cardInput(false)
+		m.cardInput()
 		// A pending Enter or Tab is text from the paste's start: its body may
 		// come after the key's tick (reviewer-codex r1).
 		cmd := m.composeInput()
@@ -651,7 +651,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case tea.PasteMsg:
 		m.ui.sawPaste, m.ui.esc = true, escMark{}
 		m.mergePaste()
-		m.cardInput(false)
+		m.cardInput()
 		m.keyed()
 		pre := m.composeInput() // a pending Enter or Tab becomes text first (compose_enter.go)
 		switch {
