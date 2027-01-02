@@ -95,8 +95,8 @@ func TestCc1TheBusFillsTheSteps(t *testing.T) {
 			w.Agentbus(r, "verdict", "--subject", task, "--head", fakeHead, "coder", "approve", "read at the head")
 		}
 	}
-	ask := func(w *codeWorld, task string) {
-		w.Agentbus("coder", "challenge", "foureyes", "--subject", task, "review "+task+" at "+fakeHead)
+	ask := func(w *codeWorld, task, who string) {
+		w.Agentbus("coder", "challenge", who, "--subject", task, "review "+task+" at "+fakeHead)
 	}
 	item := func(n int, task, ci string, ready bool) bus.MergeItem {
 		it := mergeItem(n, "title of "+task, "coder/"+task, ready, task)
@@ -115,9 +115,15 @@ func TestCc1TheBusFillsTheSteps(t *testing.T) {
 	}
 	var items []bus.MergeItem
 	cases := []c{
-		{"b-asked", "Review", func(w *codeWorld, task string) { inReview(w, task); ask(w, task) },
-			"5 of 8 steps done", map[string][2]string{"code": {"✓", ".*"}, "review": {"✓", "foureyes " + hhmm}, "approved": {under, ""}}},
-		{"b-half", "Review", func(w *codeWorld, task string) { inReview(w, task); ask(w, task); approve(w, task, "reviewer-codex") },
+		{"b-asked", "Review", func(w *codeWorld, task string) { inReview(w, task); ask(w, task, "reviewer-codex") }, // which is idle
+			"5 of 8 steps done", map[string][2]string{"code": {"✓", ".*"}, "review": {"✓", "reviewer-codex " + hhmm}, "approved": {under, ""}}},
+		{"b-read", "Review", func(w *codeWorld, task string) { inReview(w, task); ask(w, task, "foureyes") }, // which is at work
+			"5 of 8 steps done, approved about a quarter (estimate)", map[string][2]string{"review": {"✓", "foureyes " + hhmm}}},
+		{"b-half", "Review", func(w *codeWorld, task string) {
+			inReview(w, task)
+			ask(w, task, "foureyes")
+			approve(w, task, "reviewer-codex")
+		},
 			"5 of 8 steps done, approved about half (estimate)", map[string][2]string{"review": {"✓", ".*"}, "approved": {under, ".*"}}},
 		{"b-open", "Merge", func(w *codeWorld, task string) {
 			inReview(w, task)
@@ -140,15 +146,18 @@ func TestCc1TheBusFillsTheSteps(t *testing.T) {
 		}, "3 of 8 steps done", map[string][2]string{"code": {under, ".*"}, "review": {"·", ""}, "approved": {"·", ""}, "PR": {"✓", "#44"}}},
 	}
 	w := newCodeWorld(t, "cc1")
-	for _, n := range []string{"foureyes", "reviewer-codex"} {
-		w.Status(n, "idle", "online")
-	}
+	w.Status("reviewer-codex", "idle", "online")
+	w.agentOn("foureyes", "working", "reads", "anthropic")
+	w.observe("foureyes", true, time.Minute)
 	for _, c := range cases {
 		c.do(w, c.task)
 	}
 	w.MergeQueue(items...)
 	s := w.Launch(refCols, refRows)
 	for _, c := range cases {
+		if _, _, ok := s.Find(c.task); !ok && strings.Contains(s.Text(), "▸ unclosed") {
+			unfold(s)
+		}
 		s.WaitAny(15*time.Second, c.task)
 		ClickCard(t, s, c.task)
 		says(t, s, c.task, c.sentence)

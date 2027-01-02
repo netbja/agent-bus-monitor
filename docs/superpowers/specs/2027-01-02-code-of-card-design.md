@@ -62,7 +62,7 @@ The first line that applies. "Branch" is `work_branch`, else the review's, else 
 ### 3.2 What is counted
 
 - The files between the two ends, with their lines, as `git diff --numstat --no-renames`. A file under a folder named `testdata` is not counted; the page tells how many there are.
-- In a worktree, a file git does not follow yet is a file with no line count (`--untracked-files=all`, git's ignored files left out).
+- In a worktree, a file git does not follow yet counts as a file and adds no line (`--untracked-files=all`, git's ignored files left out).
 - So the counts equal `git diff --shortstat` without `testdata`, plus those new files.
 - **Commits**: those from the merge base to the branch.
 - **Last written**: the newest of the changed files' times, read with `Lstat`, a link never followed.
@@ -93,8 +93,8 @@ Each has its fact and its time. They replace today's list and its order.
 
 - `·` no fact, `?` the source is silent, `✓` done. On a machine without the code, `code` and `commits` are `?`, never a zero. A commit on the bus still makes `commits` done, with no number.
 - **CI is no step.** Green says `CI green`, red `CI red`, not read says nothing.
-- **`code` is done when the review is asked**, not at the first file: until then it is the step under way. Its fact is shown from the first file.
-- **The step under way** is `branch`, then `code` until the review is asked, then `approved`, `PR`, `merged`: the first of these that is not done.
+- **`code` is done when the review is asked** (the request is in review or done, or a reviewer was asked), not at the first file: until then it is the step under way. Its fact is shown from the first file.
+- **The step under way** is the first that is not done of `accepted`, `branch`, `code`, `review`, `approved`, `PR`, `merged`. `commits` goes along with `code` and is never the one.
 - **It does not go back in a round.** A step seen done, and a share seen reached, stay while busmon runs; `code` says `no change now` if the files went back. A round ends when a step's merge sends the request back to its agent (`merged_steps` grows).
 
 **The bar** is eight cells: one `▰` for each step done, in today's shades, then one cell for the step under way, then `▱`. The person asked that it count the step under way (ask 1798879571254-0, question 3).
@@ -102,10 +102,9 @@ How far that step is, is an **estimate**, from what has happened and never from 
 
 | The step under way | A quarter `▎` | Half `▌` | Three quarters `▊` |
 |---|---|---|---|
-| `branch` | | | |
+| `branch`, `review`, `PR` | | | |
 | `code` | a file changed | one commit, or a commit whose number is not known here | two commits or more |
-| `approved` | a reviewer at work reads it (`pulsing`) | one approval of the two it needs | |
-| `PR` | | | |
+| `approved` | a reviewer asked about it is at work (`pulsing`) | one approval of the two it needs | |
 | `merged` | the PR is open | its CI is green | the person's yes is given |
 
 - Nothing of its row has happened: the cell is `▱`. The furthest one that happened decides.
@@ -166,7 +165,7 @@ The PR greps their names in the whole repository, and edits `docs/operator-notes
 
 ### 5.2 The selected card's line
 
-`PR #1437, merged into dev on 30 Dec 21:49 · 4 files +1255 −0`, or `branch coder/merge-enter, 4 commits · 12 files +413 −105`, after the title where `selectedLine` is drawn, and in the inspector in place of the `code` line's fact when the card is merged.
+`PR #1437, merged into dev on 30 Dec 21:49 · 4 files +1255 −0`, or `branch coder/merge-enter, 4 commits · 12 files +413 −105`, after the state where `selectedLine` is drawn (the chat in the inspector's place, or a narrow screen), and in the inspector in place of the `code` step's fact when the code is a merged PR's.
 The footer and `What to do` name `F read the code` only when there is code.
 
 ### 5.3 `F`
@@ -256,5 +255,8 @@ With `NO_COLOR`, `+` and `−` alone carry the change.
 
 ## Acceptance tests
 
-To write, under `tests/acceptance/busmon`, gated `cc1` to `cc4` in `knownPRs`, in a throwaway project with a repository of its own.
-Landed tests that say the opposite, to adapt behind the step that changes them: `TestPR5EachStepFromItsOwnFact`, `TestPR5CIAndMergedFromTheirSources` (eight names, CI as a step), `TestDrAProgressBarStandsStill` (a commit alone fills three cells).
+Under `tests/acceptance/busmon`, gated `cc1` to `cc4` in `knownPRs`: `cc1_test.go` to `cc4_test.go`, and `cc_helpers_test.go`. Each runs busmon in a terminal, on a project with a repository of its own.
+Landed tests that say the opposite, adapted behind `inForce(t, "cc1")`: `TestPR5EachStepFromItsOwnFact`, `TestPR5CIAndMergedFromTheirSources` (other steps, CI no step any more), `TestDrAProgressBarStandsStill` (a commit alone fills three cells).
+`columnsDrawn` leaves out the frame's own list of the columns on a narrow screen, which it took for their headers.
+
+WIP: the table of the sentences covered, each beside the wrong build that breaks it, and the list of what is not tested, come here.
