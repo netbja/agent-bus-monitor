@@ -45,6 +45,7 @@ func (f *mergeFake) TypedGuardrailMergeApproval(_ context.Context, person string
 func mkShell(t *testing.T, env map[string]string, ancestor string, err error) (Model, *mergeFake) {
 	t.Helper()
 	m := mreadyShell(t, 120, 40)
+	m.snap.mergeYes.max = 30 * time.Minute // merge.approval_max: a yes just given holds
 	f := &mergeFake{fakeWriter: &fakeWriter{}}
 	m.cfg.w = f
 	m.cfg.getenv = func(k string) string { return env[k] }
@@ -95,7 +96,7 @@ func TestMergeKeyWritesThePersonsYes(t *testing.T) {
 	if m.ui.merge == nil || m.ui.merge.problem {
 		t.Fatalf("no confirm: flash %q", m.ui.flash)
 	}
-	if g := m.grid().plain(); !strings.Contains(g, "Merge PR 309 ("+mrGreen[:12]+")?") {
+	if g := m.grid().plain(); !strings.Contains(g, "Merge PR #309 into dev?") {
 		t.Fatalf("the question:\n%s", g)
 	}
 	// Esc cancels: nothing written.
@@ -138,8 +139,8 @@ func TestMergeKeyNotReady(t *testing.T) {
 	}
 }
 
-// Q1: an amber row on CI not read alone is mergeable; its confirm states the
-// reason first, on its own line above the question.
+// Q1: an amber row on CI not read alone is mergeable; its question states the
+// reason, above the buttons.
 func TestMergeKeyCINotReadFirst(t *testing.T) {
 	m, _ := mkShell(t, nil, "", nil)
 	snap := m.snap
@@ -149,7 +150,7 @@ func TestMergeKeyCINotReadFirst(t *testing.T) {
 	m.refresh()
 	m = keys(t, onMergePage(t, m, mrGreen), 'm')
 	g := m.grid().plain()
-	why, q := strings.Index(g, "CI not read: ci.loop off."), strings.Index(g, "Merge PR 309 (")
+	why, q := strings.Index(g, "!  CI not read: ci.loop off"), strings.Index(g, "[ Merge ]")
 	if m.ui.merge == nil || why < 0 || q < 0 || why > q {
 		t.Fatalf("the reason first:\n%s", g)
 	}
@@ -271,7 +272,7 @@ func TestSendCopyToMaster(t *testing.T) {
 	}
 }
 
-// claude-bp §2.3 (Q4 = A): on a guardrail row the confirm lists the paths
+// claude-bp §2.3 (Q4 = A): on a guardrail row the question says where the paths are
 // and asks for the word guardrail; yes sends nothing and says so; guardrail
 // writes both proofs (the guardrail writer). A row whose paths were not
 // classified asks the same and says why. The row comes from the poller's
@@ -282,10 +283,11 @@ func TestMergeKeyGuardrailNeedsTheWord(t *testing.T) {
 		classified bool
 		shows      string
 	}{
-		"guardrail paths": {[]string{".claude/hooks/x", "scripts/check.sh"}, true, "scripts/check.sh"},
-		"not classified":  {nil, false, "paths not classified: treated as guardrail"},
+		"guardrail paths": {[]string{".claude/hooks/x", "scripts/check.sh"}, true, "It changes 2 of the project's own checks, in .claude/hooks and"},
+		"not classified":  {nil, false, "Its files could not be read: it is treated as a change"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			wait := handClock(t)
 			m, f := mkShell(t, nil, "", nil)
 			rec := mrRecord(shellNow)
 			rec.Items[0].Guardrail, rec.Items[0].Classified = c.guardrail, c.classified
@@ -304,7 +306,7 @@ func TestMergeKeyGuardrailNeedsTheWord(t *testing.T) {
 				t.Fatalf("no confirm: flash %q", m.ui.flash)
 			}
 			g := m.grid().plain()
-			for _, want := range []string{"guardrail change", c.shows, "Merge PR 309 (" + mrGreen[:12] + ")? Type guardrail"} {
+			for _, want := range []string{c.shows, "Merge PR #309 into dev?", "Type the word guardrail to merge."} {
 				if !strings.Contains(g, want) {
 					t.Fatalf("the confirm lacks %q:\n%s", want, g)
 				}
@@ -315,7 +317,8 @@ func TestMergeKeyGuardrailNeedsTheWord(t *testing.T) {
 			}
 			m = keys(t, m, kBackspce, kBackspce, kBackspce)
 			m = keys(t, m, wordKeys("guardrail")...)
-			m = pressRun(t, m, kEnter)
+			wait(time.Second)
+			m = sayKey(t, m, kEnter)
 			if m.ui.merge != nil || len(f.calls) != 1 || f.calls[0] != "guardrail charlie "+mrGreen || m.ui.flashErr {
 				t.Fatalf("after guardrail: dialog %v, calls %v, flash %q", m.ui.merge != nil, f.calls, m.ui.flash)
 			}
@@ -343,17 +346,4 @@ func wordKeys(s string) []any {
 		out = append(out, r)
 	}
 	return out
-}
-
-// The confirm lists at most guardrailMax lines of paths, the rest counted,
-// the row's own "+N" included: 7 named and 3 more, 5 shown.
-func TestGuardrailLinesCount(t *testing.T) {
-	it := bus.MergeItem{Classified: true, Guardrail: []string{"a", "b", "c", "d", "e", "f", "g", "+3"}}
-	got := guardrailLines(it)
-	if len(got) != 1+guardrailMax || !strings.Contains(lineText(got[len(got)-1]), "… 5 more") {
-		t.Fatalf("%d lines, last %q", len(got), lineText(got[len(got)-1]))
-	}
-	if got := guardrailLines(bus.MergeItem{Classified: true}); got != nil {
-		t.Fatalf("an ordinary row: %v", got)
-	}
 }

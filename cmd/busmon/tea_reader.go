@@ -42,6 +42,8 @@ type page struct {
 	at     time.Time
 	thread threadState
 
+	again *mergeAgain // ovMerge: the question its esc comes back to (merge_keys.go), nil none
+
 	win  bool      // drawn in a window over the Board's columns (card_window.go)
 	card string    // win: the card's key
 	at0  Rect      // win: its place, as built
@@ -303,6 +305,7 @@ func (m *Model) push(p page) tea.Cmd {
 	if p.kind == ovHealth {
 		m.cfg.acl.Kick() // F5 checks the broker ACL again (acl-sync §5)
 	}
+	m.forgetMergeAgain()
 	m.rd.serial++
 	p.serial = m.rd.serial
 	m.rd.pages = append(m.rd.pages, p)
@@ -1081,6 +1084,10 @@ func (m *Model) readerKey(act Action, k Key) tea.Cmd {
 	rows := m.pageRows(p) // the agent page's Info rows, else the reader's
 	switch act {
 	case ActClose:
+		if p.again != nil {
+			m.mergeAskAgain(p)
+			return nil
+		}
 		m.pop()
 		return nil
 	case ActCopy:

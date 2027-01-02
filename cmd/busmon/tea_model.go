@@ -206,7 +206,7 @@ type uiState struct {
 	sleepSeq       int               // the last run's id
 	drain          drainUI           // /drain: its look, its run, its last question (drain.go)
 	reminder       *reminderDialog   // the reminder, when open
-	merge          *mergeDialog      // m's confirm (y, Enter or a click; a guardrail row's word) or p's picker (merge_keys.go), when open
+	merge          *mergeDialog      // m's question (merge_box.go, merge_y.go) or p's picker (merge_keys.go), when open
 	promote        *promoteDialog    // the typed promotion's confirm (promote_keys.go), when open
 	cleanup        *cleanupDialog    // /cleanup's overlay (cleanup.go), when open
 	cleanupAsking  bool              // its directive to master is on its way
@@ -242,7 +242,7 @@ type uiState struct {
 
 	// inputAt is the compose window's last input, by inputClock (compose_enter.go).
 	inputAt time.Time
-	// mergeDone is when a y or an Enter closed m's box, or its last dropped key (merge_y.go).
+	// mergeDone is when a yes or an Enter closed m's window, or its last dropped key (merge_y.go).
 	mergeDone time.Time
 	// cardDone is when a button of the chat's card was pressed, or its last dropped
 	// Enter; the key being read: a held one's repeat, or come as a paste (chat_card.go).
@@ -792,6 +792,7 @@ func (m *Model) refresh() {
 		m.cache.refreshes++
 	}
 	m.syncMergeBox()
+	m.syncMergeAgain()
 	m.syncBeside()
 	m.keepExpansion()
 	m.syncAgentOpen()

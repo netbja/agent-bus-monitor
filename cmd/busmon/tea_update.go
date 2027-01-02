@@ -725,7 +725,7 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		cmd := m.tourClick(ms.X, ms.Y)
 		m.refresh()
 		return cmd
-	case m.ui.merge != nil: // modal: the buttons of an ordinary PR's confirm (merge_y.go)
+	case m.ui.merge != nil: // modal: its buttons and its word's field (merge_y.go)
 		cmd := m.mergeClick(ms.X, ms.Y)
 		m.refresh()
 		return cmd

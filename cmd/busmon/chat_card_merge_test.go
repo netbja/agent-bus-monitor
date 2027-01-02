@@ -182,7 +182,7 @@ func TestChatCardMergeOfAGuardrail(t *testing.T) {
 	if cardPicked(m) != "Merge…" {
 		t.Fatalf("on %q", cardPicked(m))
 	}
-	if m = tap(t, m, kEnter); m.ui.merge == nil || len(f.calls) != 0 || !strings.Contains(screen(m), "Type guardrail") {
+	if m = tap(t, m, kEnter); m.ui.merge == nil || len(f.calls) != 0 || !strings.Contains(screen(m), "Type the word guardrail") {
 		t.Fatalf("no dialog: calls %v, flash %q\n%s", f.calls, m.ui.flash, screen(m))
 	}
 	m, f, _ = mergeCard(t, guardrail)

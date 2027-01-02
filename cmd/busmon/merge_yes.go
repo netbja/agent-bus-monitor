@@ -77,12 +77,17 @@ func (y mergeYeses) since(it bus.MergeItem, now time.Time) (string, bool) {
 	if st, _ := y.of(it, now); st != yesWith {
 		return "", false
 	}
+	return humanAge(now.Sub(y.at(it, now))), true
+}
+
+// at is when the yes that of reads was given to it.
+func (y mergeYeses) at(it bus.MergeItem, now time.Time) time.Time {
 	f := bus.MergeSaidField(it.Number, it.Head)
 	at := y.asked[f].At
-	if o := y.own[f].At; o.After(at) {
-		at = o
+	if o, mine := y.own[f]; mine && now.Sub(o.At) < mergeYesWait && o.At.After(at) {
+		at = o.At
 	}
-	return humanAge(now.Sub(at)), true
+	return at
 }
 
 // asks are items without the merges that are with master.
