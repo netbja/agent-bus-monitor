@@ -144,6 +144,40 @@ func TestMergeQueueChoreGuardrailClassification(t *testing.T) {
 	}
 }
 
+// merge-box §3: the pass writes the two facts on the row, clean or
+// conflicting, and none on a head git could not judge.
+func TestMergeQueueChoreTwoFacts(t *testing.T) {
+	ctx := context.Background()
+	size := bus.MergeSize{Files: 2, Added: 3, Deleted: 1, TestData: 4}
+	for name, tc := range map[string]struct {
+		j               mergequeue.Judged
+		items, blocked  int
+		adds, withASize bool
+	}{
+		"clean":       {mergequeue.Judged{AddsNothing: true, Size: &size}, 1, 0, true, true},
+		"conflicting": {mergequeue.Judged{Conflict: true, Files: []string{"f"}, Size: &size}, 0, 1, false, true},
+		"not judged":  {mergequeue.Judged{Why: "not checked this pass (time): next pass"}, 1, 0, false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, b := mqChore(t, "git@github.com:netbja/agent-bus-monitor.git")
+			c.scratch = t.TempDir()
+			var calls []judgeCall
+			c.conflicts = judgeAs(&calls, map[string]mergequeue.Judged{"#309": tc.j}, "")
+			if err := c.pass(ctx, "mq"); err != nil {
+				t.Fatal(err)
+			}
+			rec, _ := b.MergeQueue(ctx)
+			if len(rec.Items) != tc.items || len(rec.Blocked) != tc.blocked {
+				t.Fatalf("%d items and %d blocked: %+v", len(rec.Items), len(rec.Blocked), rec)
+			}
+			it := append(rec.Items, rec.Blocked...)[0]
+			if it.AddsNothing != tc.adds || (it.Size != nil) != tc.withASize || it.Size != nil && *it.Size != size {
+				t.Errorf("the row: adds nothing %v, size %+v", it.AddsNothing, it.Size)
+			}
+		})
+	}
+}
+
 // claude-bp §3.2: the row carries git's class under the project's
 // review.depth: paths (the default) keeps it, off writes none (two
 // approvals as before), an unreadable config.toml writes risky, on a clean
