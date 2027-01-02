@@ -270,7 +270,7 @@ func ours(path string) error {
 	defer f.Close()
 	head := make([]byte, 72)
 	if _, err := io.ReadFull(f, head); err != nil || string(head[:16]) != "SQLite format 3\x00" || binary.BigEndian.Uint32(head[68:]) != applicationID {
-		return errors.New("it is not a project of agentbus")
+		return notWhole("it is not a project of agentbus")
 	}
 	return nil
 }
@@ -300,7 +300,7 @@ func (c *conn) check(project string) error {
 		return fmt.Errorf("it is project %q, not %q", name, project)
 	}
 	if ok, err := c.one("SELECT value FROM meta WHERE name='life'", nil, &c.life); err != nil || !ok || c.life == "" {
-		return errors.Join(errors.New("it does not say which life it is of"), err)
+		return errors.Join(notWhole("it does not say which life it is of"), err)
 	}
 	return nil
 }
@@ -317,7 +317,7 @@ func (c *conn) counter() (rev int64, err error) {
 		return 0, err
 	}
 	if !ok || rev < 0 {
-		return 0, errors.New("it does not say how many changes it had")
+		return 0, notWhole("it does not say how many changes it had")
 	}
 	if rev > maxCounter {
 		return 0, fmt.Errorf("it counts %d changes, more than a project can have had", rev)
@@ -348,7 +348,26 @@ func asBroker(err error) error {
 	if err == nil || errors.As(err, &own) || errors.As(err, &conflict) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
-	return &broker.Error{Kind: broker.ErrFailed, Text: "broker: " + err.Error()}
+	out := &broker.Error{Kind: broker.ErrFailed, Text: "broker: " + err.Error()}
+	if corrupt(err) {
+		return damaged{out}
+	}
+	return out
 }
+
+// damaged is a broker's error whose cause is the file.
+type damaged struct{ error }
+
+func (d damaged) Unwrap() error { return d.error }
+
+// Damaged is whether err, of this package, says that the project's file is damaged: not
+// that another build wrote it, nor that it could not be read this time.
+func Damaged(err error) bool { return errors.As(err, new(damaged)) }
+
+// notWhole is what this package itself finds missing in a file, where SQLite finds
+// nothing wrong.
+type notWhole string
+
+func (n notWhole) Error() string { return string(n) }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }

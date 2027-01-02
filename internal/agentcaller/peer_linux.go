@@ -9,6 +9,8 @@ import (
 	"strings"
 	"syscall"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/netbja/agent-bus-monitor/dispatch"
 )
 
@@ -58,8 +60,18 @@ func lookProc(dir, self string, read func(string) ([]byte, error), link func(str
 		return p, err
 	}
 	_, ours, err := standing(b)
-	p.hidden, p.stronger = true, caps&^ours != 0
+	p.hidden, p.desktop = true, fromDesktop(caps&^ours, p.cgroup, uid)
 	return p, err
+}
+
+// fromDesktop is whether uid's desktop session started a process that has the
+// capabilities more, and no other, above the broker's, in cgroup. pam_systemd gives
+// CAP_WAKE_ALARM, that one alone, to who logs in at a seat and to the systemd --user it
+// starts (pick_default_capability_ambient_set); all that runs there inherits it, and no
+// account gives it to itself. Both run in the slice of the account (pam_systemd(8)). A
+// service of systemd --user, as the broker is, does not get it (its main.c clears it).
+func fromDesktop(more uint64, cgroup string, uid int) bool {
+	return more == 1<<unix.CAP_WAKE_ALARM && strings.Contains(cgroup+"/", fmt.Sprintf("/user.slice/user-%d.slice/", uid))
 }
 
 // standing is the effective uid and the permitted capabilities in a status file.

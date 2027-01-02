@@ -69,6 +69,7 @@ import (
 	// herdr exit 6c3): busmon's Detect and Local then see the supervisors.
 
 	_ "github.com/netbja/agent-bus-monitor/holder"
+	_ "github.com/netbja/agent-bus-monitor/internal/openproc" // the broker must see whose process this is
 )
 
 // streamKinds are the four streams busmon tails into the ACTIVITY feed.

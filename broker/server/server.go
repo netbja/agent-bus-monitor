@@ -332,21 +332,28 @@ func (s *Server) personal(here context.Context, who caller, r wire.Request) erro
 		return nil
 	}
 	if r.Op == wire.OpRestore {
-		return s.person(here, who, "a whole project")
+		replaced := ""
+		if r.Restore != nil {
+			replaced = r.Restore.Project
+		}
+		return s.person(here, who, "a whole project", replaced)
 	}
 	for _, w := range r.Writes() {
 		if s.cfg.Person.Only(w.Key) {
-			return s.person(here, who, string(w.Key))
+			return s.person(here, who, string(w.Key), "")
 		}
 	}
 	return nil
 }
 
-// person refuses who to write what, unless it is the person's own process.
-func (s *Server) person(here context.Context, who caller, what string) error {
+// person refuses who to write what, unless it is the person's own process. replaced is
+// the project that a restore puts, "" for none: when its file is damaged nobody can say
+// which agents it had, and it does not stand in the way of what repairs it. Who asks is
+// judged on all else, and on the agents of every other project.
+func (s *Server) person(here context.Context, who caller, what, replaced string) error {
 	err := who.err
 	if err == nil {
-		err = s.cfg.Person.Check(here, who.pid, who.start, s.each)
+		err = s.cfg.Person.Check(here, who.pid, who.start, func(f func(string, broker.Broker) error) error { return s.each(replaced, f) })
 	}
 	if err == nil {
 		return nil
@@ -358,35 +365,41 @@ func (s *Server) person(here context.Context, who caller, what string) error {
 	return &broker.Error{Kind: broker.ErrDenied, Text: fmt.Sprintf("broker: only the person writes %s, and %v", what, err)}
 }
 
-// each calls f with every project there is.
-func (s *Server) each(f func(project string, b broker.Broker) error) error {
+// each calls f with every project there is, but replaced when its file is damaged.
+func (s *Server) each(replaced string, f func(project string, b broker.Broker) error) error {
 	all, err := s.list()
 	if err != nil {
 		return err
 	}
 	for _, one := range all {
-		p, err := s.use(one.Name)
-		if errors.Is(err, broker.ErrNoProject) { // deleted meanwhile
-			continue
-		}
-		if err != nil {
-			return fmt.Errorf("%s: %w", one.Name, err)
-		}
-		for {
-			var b *sqlitebroker.Store
-			if b, err = s.open(one.Name, p); err == nil {
-				err = f(one.Name, b)
-			}
-			if !errors.Is(err, sqlitebroker.ErrClosed) { // replaced meanwhile: again
-				break
-			}
-		}
-		s.leave(one.Name, p)
-		if err != nil && !errors.Is(err, broker.ErrNoProject) {
+		err := s.with(one.Name, f)
+		switch {
+		case err == nil, errors.Is(err, broker.ErrNoProject): // deleted meanwhile
+		case one.Name == replaced && sqlitebroker.Damaged(err):
+			s.cfg.Log("%s is damaged, and a restore replaces it: which agents it had is not known", one.Name)
+		default:
 			return fmt.Errorf("%s: %w", one.Name, err)
 		}
 	}
 	return nil
+}
+
+// with calls f with the project name.
+func (s *Server) with(name string, f func(project string, b broker.Broker) error) error {
+	p, err := s.use(name)
+	if err != nil {
+		return err
+	}
+	defer s.leave(name, p)
+	for {
+		b, err := s.open(name, p)
+		if err == nil {
+			err = f(name, b)
+		}
+		if !errors.Is(err, sqlitebroker.ErrClosed) { // else replaced meanwhile: again
+			return err
+		}
+	}
 }
 
 // greet checks a hello. now is the project the connection has once it was greeted,
