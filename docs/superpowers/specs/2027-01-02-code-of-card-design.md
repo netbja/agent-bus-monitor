@@ -268,7 +268,7 @@ Each sentence was proved on a throwaway prototype: the wrong build beside it, al
 
 | Sentence | Test | The wrong build |
 |---|---|---|
-| §3 the repository's programs are never run, its index never written | `TestCc1OnlyReads` | the guards of the environment left out; git's optional locks on; `diff.autoRefreshIndex` left as it is |
+| §3 the repository's programs are never run, its index never written | `TestCc1OnlyReads` | the guards of the environment left out; `diff.autoRefreshIndex` left as it is |
 | §3.1 the PR's commit: the title ends with its number | `TestCc2TheSign` | the number anywhere in the title |
 | §3.1 the delivery's head before the review's | `TestCc2TheSign` | the delivery not read |
 | §3.1 a head already in the base: `review_base` | `TestCc2TheSign` | `review_base` not read |
