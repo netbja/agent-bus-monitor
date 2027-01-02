@@ -347,15 +347,24 @@ func TestCc1TheMarkStandsStill(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := markWorld(t)
-			act(w)
+			stops := name == "no dispatcher"
+			if !stops {
+				act(w)
+			}
 			s := w.Launch(refCols, refRows)
 			s.WaitAny(10*time.Second, "m-new")
 			s.WaitFor(codeWait, func(string) bool { return strings.HasPrefix(afterBar(second(s, "m-new")), "●") })
 			if got := afterBar(second(s, "m-new")); !strings.HasPrefix(got, "●") {
 				t.Fatalf("m-new's card says %q, want a ● after its bar", got)
 			}
-			time.Sleep(6 * time.Second)  // a poll, and the other cards' facts
-			if name == "no dispatcher" { // what it saw of the agents is still there, and still fresh
+			if stops { // just after it saw the agents, so that what it saw is fresh to the end
+				if err := w.putObs(); err != nil {
+					t.Fatal(err)
+				}
+				act(w)
+			}
+			time.Sleep(6 * time.Second) // a poll, and the other cards' facts
+			if stops {                  // what it saw of the agents is still there, and still fresh
 				obs, err := w.Bus.Observed(bgCtx())
 				if o := obs["coder"]; err != nil || !o.Busy || time.Since(time.UnixMilli(o.At)) > 45*time.Second {
 					t.Fatalf("setup: coder's observation is %+v, %v", o, err)
