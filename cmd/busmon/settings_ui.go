@@ -93,6 +93,7 @@ type settingsMsg struct {
 	refs    []notifyTargetRef
 	backup  *backupFacts
 	keys    []string // the keys written or unset (none = an open)
+	note    string   // what a write that succeeded has to say besides
 	err     error
 }
 
@@ -199,6 +200,9 @@ func (m *Model) gotSettings(msg settingsMsg) {
 		m.ui.flash, m.ui.flashErr = strings.Join(said, "; "), false
 		if len(msg.keys) > 1 {
 			m.ui.flash = fmt.Sprintf("%d keys reset: %s", len(msg.keys), m.ui.flash)
+		}
+		if msg.note != "" {
+			m.ui.flash = msg.note
 		}
 	}
 	m.refresh()
@@ -666,14 +670,26 @@ func (m *Model) settingsEditKey(k Key, row settingRow) tea.Cmd {
 			}
 		case keyEnter:
 			v, getenv := choices[s.choice], m.settingsGetenv()
-			return m.settingsCmd(func() error {
+			note := ""
+			write := m.settingsCmd(func() (err error) {
 				if row.Key == "broker.redis" && v == "off" {
-					if err := redisLeft(getenv); err != nil {
+					if note, err = redisLeft(getenv); err != nil {
 						return err
 					}
 				}
 				return config.SetAsPerson(path, row.Key, v)
 			}, row.Key)
+			if write == nil {
+				return nil
+			}
+			return func() tea.Msg {
+				msg := write()
+				if sm, ok := msg.(settingsMsg); ok {
+					sm.note = note
+					return sm
+				}
+				return msg
+			}
 		}
 		return nil
 	}
@@ -1348,7 +1364,7 @@ var settingHelps = map[string]string{
 	"dispatch.auto_pop_live_max":   "the most pop roles running at once that the dispatcher may reach by starting one for waiting work; 0 turns that start off",
 	"dispatch.self_repair_per_day": "per agent: past this many relaunches in 24 h it is a crash loop, escalated, not relaunched until agentbus self-repair reset; counted from the relaunches on records",
 	"services.start_at_login":      "starts each project's services when you log in (systemd or launchd; no linger); applies at the next agentbus up, or at once with agentbus service login",
-	"broker.redis":                 "off once every project is on the native broker: nothing reads Redis or calls docker any more; refused while a project is still on Redis; restart the services after it",
+	"broker.redis":                 "off once every project is on the native broker: nothing reads Redis any more; refused while a project is still on Redis, or when Redis does not say; restart the services after it",
 	"dev":                          "development mode: unlocks extra values such as self-repair's shadow, never weakens a check; busmon's header says dev",
 	"sentinel.reload": "a new version of an agent's client is installed. on: sentinel restarts each idle agent on it, resuming its conversation, master last (needs a registered sentinel; without one, you are asked) " +
 		GlyphNone + " propose: you approve each restart " + GlyphNone + " off: nothing restarts. A project's agentbus up --reload overrides it",

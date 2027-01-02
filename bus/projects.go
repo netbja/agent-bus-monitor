@@ -211,6 +211,9 @@ func DeleteProject(ctx context.Context, c *Conn, project string) (int64, error) 
 	if b.native {
 		keys, err := b.Keys(ctx)
 		if err == nil {
+			err = b.hides(ctx)
+		}
+		if err == nil {
 			err = c.dropOld(ctx, project)
 		}
 		if err == nil {

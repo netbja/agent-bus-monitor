@@ -325,7 +325,7 @@ agentbus run --cap --on box -- go test ./... -count=1 -timeout 25m
   `broker.new_projects`, set to `redis`, keeps new ones on Redis: for a Redis that several machines share through a tunnel.
 - **Without Redis and Docker.** Once every project is on the native broker (`scripts/redis-to-sqlite` moves one), set
   `broker.redis` to `off` in busmon's settings (Shift+C, Services), or in `config.toml`, and restart the services (`agentbus update` or
-  `agentbus down` and `up`). Nothing then dials Redis or calls docker, and you can stop the container.
+  `agentbus down` and `up`). Nothing then dials Redis, and you can stop the container.
 - **Connection order.** Both `agentbus` and `busmon` connect with `REDIS_URL` when it is set. Otherwise
   they use `REDIS_HOST` / `REDIS_PORT` (`localhost` / `6380`), with the password from `REDIS_PASSWORD`,
   else `~/.config/agentbus/redis.env`. `--host` overrides `REDIS_HOST`. `--url` (`-u`) takes a

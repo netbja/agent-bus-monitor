@@ -138,6 +138,9 @@ func lifeUp(project string, broker func(project string) error, native func() err
 	}
 	if now && !was {
 		fmt.Fprintf(out, "%s: a new project, on the native broker\n", project)
+		if c.Off() {
+			fmt.Fprintf(out, "  broker.redis is off: whether Redis has an older project of that name was not looked at\n")
+		}
 	}
 	return nil
 }

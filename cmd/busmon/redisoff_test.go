@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"net"
 	"os"
 	"strings"
 	"testing"
@@ -51,6 +52,49 @@ func TestSettingsRedisOffKeepsItsProjects(t *testing.T) {
 	r.FlushDB(ctx)
 	if _, got := off(); got != "off" {
 		t.Errorf("with nothing there: %q", got)
+	}
+}
+
+// A Redis that is there and does not say refuses the change; one that is not there lets it
+// through, and it is said that nobody looked.
+func TestSettingsRedisOffNobodyLooked(t *testing.T) {
+	testredis.Configure(t)
+	good, err := redis.ParseURL(os.Getenv("REDIS_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrong := "redis://nobody:wrong@" + good.Addr
+	if good.Network == "unix" {
+		wrong = "unix://nobody:wrong@" + good.Addr
+	}
+	hangs, err := net.Listen("tcp", "127.0.0.1:0") // it takes the connection, and says nothing
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hangs.Close()
+	gone, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gone.Close()
+	for what, tt := range map[string]struct{ url, err, said string }{
+		"a wrong password": {wrong, "WRONGPASS", ""},
+		"no answer":        {"redis://" + hangs.Addr().String(), "unknown", ""},
+		"a closed port":    {"redis://" + gone.Addr().String(), "", "nobody looked"},
+		"no socket":        {"unix://" + t.TempDir() + "/none.sock", "", "nobody looked"},
+	} {
+		t.Run(what, func(t *testing.T) {
+			getenv := settingsEnv(t, "", "", map[string]string{"AGENT_BUS_NO_UPDATE_CHECK": "1", "XDG_STATE_HOME": t.TempDir(), "REDIS_URL": tt.url, "HOME": t.TempDir()})
+			var themed string
+			m := selectSetting(t, press(t, settingsShell(t, getenv, &themed), 'C'), "broker.redis")
+			for _, k := range []tea.Key{{Code: tea.KeyEnter}, kSpace, {Code: tea.KeyEnter}} {
+				m = press(t, m, k)
+			}
+			got, shown := fileValue(t, getenv, "broker.redis"), m.rd.top().set.err
+			if tt.err != "" && (got != "" || !strings.Contains(shown, tt.err)) || tt.err == "" && (got != "off" || shown != "" || !strings.Contains(m.ui.flash, tt.said)) {
+				t.Errorf("written %q, refused with %q, said %q", got, shown, m.ui.flash)
+			}
+		})
 	}
 }
 

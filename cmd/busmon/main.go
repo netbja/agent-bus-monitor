@@ -610,6 +610,9 @@ func listProjects(host string, out io.Writer, now time.Time) error {
 		fmt.Fprintln(os.Stderr, "no projects on this bus yet")
 		return nil
 	}
+	if hidden, err := bus.Hidden(context.Background(), client); err == nil && len(hidden) > 0 { // Redis that is down has failed above
+		fmt.Fprintf(os.Stderr, "warning: what Redis has under the same name looks like another project, which this list hides: %s\n", strings.Join(hidden, ", "))
+	}
 	_, err = io.WriteString(out, projectTable(list, now))
 	return err
 }

@@ -502,10 +502,12 @@ by the person, in a release that still has both brokers.
 
 - A name with no file on the native broker is no project. It reads as an empty one, a write to it is refused, and only `up`, `start` and `create` make it.
 - Lists, deletions, backups and the check that a command is the person's ask the native broker alone. Redis is never dialed, its password is not
-  read, and docker is not called: not by `setup.sh`, `up`, the health checks or busmon.
+  read, and docker is not called by an install or an update, `up`, the health checks or busmon. `setup.sh uninstall` and `acl on` still call it.
 - `broker.acl`, `broker.new_projects`, `REDIS_URL` and `REDIS_HOST` are about Redis, and say nothing there. `--host` and `--url` still name a Redis.
-- Projects that are still on Redis are in no list. busmon refuses to turn Redis off while it has some. A Redis that does not
-  answer is no refusal, or a machine that never had one could not say so; the file, edited by hand, is not checked.
+- Projects that are still on Redis are in no list. busmon refuses to turn Redis off while it has some, or when a Redis is there and does not say. When nothing listens
+  it lets it, and says that nobody looked; the file, edited by hand, is not checked.
+- A project made then under the name of one left on Redis hides that one once Redis is on again. A move keeps the project's id, so two ids that differ tell them apart:
+  `busmon --list` warns, and no deletion takes what Redis has with the new one: it is refused.
 - What Redis keeps of a project that moved stays in its data volume. Turned on again after that project was deleted, Redis would show it as it was before the
   move: remove the container with its volume once it is no longer needed.
 - An archive made from Redis needs a Redis to be restored.

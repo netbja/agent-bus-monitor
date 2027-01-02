@@ -114,3 +114,88 @@ func TestLeftOnRedis(t *testing.T) {
 		t.Error("a Redis that is down says nothing is left")
 	}
 }
+
+// Off, a project made under the name of one left on Redis, then on again: both are there,
+// it is told, and no deletion takes what Redis has until the two are the same project.
+func TestMadeOverAProjectLeftOnRedis(t *testing.T) {
+	c, left, moved := nativeAndRedis(t)
+	ctx := context.Background()
+	was, err := Open(c, left)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := was.ClaimLife(ctx, NewProjectID()); err != nil {
+		t.Fatal(err)
+	}
+	onRedis := func() []string {
+		t.Helper()
+		keys, err := redisKeys(ctx, c, left)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return keys
+	}
+	kept := onRedis()
+
+	t.Setenv("AGENT_BUS_BROKER_REDIS", "off")
+	off, err := Connect("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer off.Close()
+	made := func() *Bus {
+		t.Helper()
+		b, err := Open(off, left)
+		if err == nil {
+			_, err = b.ClaimLife(ctx, NewProjectID())
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	b := made()
+	if hidden, err := Hidden(ctx, off); len(hidden) != 0 || err != nil {
+		t.Errorf("off: %v, %v", hidden, err)
+	}
+
+	if hidden, err := Hidden(ctx, c); !slices.Equal(hidden, []string{left}) || err != nil {
+		t.Errorf("on again: %v, %v, want %s and not %s", hidden, err, left, moved)
+	}
+	var h *HiddenOnRedis
+	for what, del := range map[string]func() error{
+		"delete":           func() error { _, err := DeleteProject(ctx, c, left); return err },
+		"delete, if quiet": func() error { _, _, err := DeleteProjectIfQuiet(ctx, c, left); return err },
+		"the look":         func() error { return ProjectQuiet(ctx, c, left) },
+	} {
+		if err := del(); !errors.As(err, &h) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	if got := onRedis(); !slices.Equal(got, kept) || b.Unmade() {
+		t.Errorf("Redis has %v, not %v; the new one is gone: %v", got, kept, b.Unmade())
+	}
+
+	// The way out it names: off, the new one goes alone.
+	if _, _, err := DeleteProjectIfQuiet(ctx, off, left); err != nil || !b.Unmade() || !slices.Equal(onRedis(), kept) {
+		t.Errorf("%v, unmade %v, Redis has %v", err, b.Unmade(), onRedis())
+	}
+
+	// A project that moved has its id on both, and goes from both.
+	id, err := was.ProjectID(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err = Open(off, left); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.ClaimLife(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	if hidden, err := Hidden(ctx, c); len(hidden) != 0 || err != nil {
+		t.Errorf("moved: %v, %v", hidden, err)
+	}
+	if _, _, err := DeleteProjectIfQuiet(ctx, c, left); err != nil || len(onRedis()) != 0 || !b.Unmade() {
+		t.Errorf("moved, deleted: %v, Redis has %v", err, onRedis())
+	}
+}
