@@ -3,6 +3,7 @@ package busmon
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -353,7 +354,13 @@ func TestCc1TheMarkStandsStill(t *testing.T) {
 			if got := afterBar(second(s, "m-new")); !strings.HasPrefix(got, "●") {
 				t.Fatalf("m-new's card says %q, want a ● after its bar", got)
 			}
-			time.Sleep(6 * time.Second) // a poll, and the other cards' facts
+			time.Sleep(6 * time.Second)  // a poll, and the other cards' facts
+			if name == "no dispatcher" { // what it saw of the agents is still there, and still fresh
+				obs, err := w.Bus.Observed(bgCtx())
+				if o := obs["coder"]; err != nil || !o.Busy || time.Since(time.UnixMilli(o.At)) > 45*time.Second {
+					t.Fatalf("setup: coder's observation is %+v, %v", o, err)
+				}
+			}
 			if moved := movedCells(s, 5*time.Second); len(moved) != 0 {
 				t.Errorf("%d cells of the Board changed in 5 s: %v", len(moved), moved)
 			}
@@ -565,6 +572,10 @@ func TestCc1OnlyReads(t *testing.T) {
 		w.g.git("config", k, w.path("evil"))
 	}
 	index := strings.TrimSpace(g.git("rev-parse", "--path-format=absolute", "--git-path", "index"))
+	past := time.Now().Add(-time.Hour) // a file only touched: git status would note it in the index
+	if err := os.Chtimes(filepath.Join(g.dir, "doc.md"), past, past); err != nil {
+		t.Fatal(err)
+	}
 	before, err := os.Stat(index)
 	if err != nil {
 		t.Fatal(err)

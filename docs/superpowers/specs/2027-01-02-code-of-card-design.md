@@ -259,4 +259,45 @@ Under `tests/acceptance/busmon`, gated `cc1` to `cc4` in `knownPRs`: `cc1_test.g
 Landed tests that say the opposite, adapted behind `inForce(t, "cc1")`: `TestPR5EachStepFromItsOwnFact`, `TestPR5CIAndMergedFromTheirSources` (other steps, CI no step any more), `TestDrAProgressBarStandsStill` (a commit alone fills three cells).
 `columnsDrawn` leaves out the frame's own list of the columns on a narrow screen, which it took for their headers.
 
-WIP: the table of the sentences covered, each beside the wrong build that breaks it, and the list of what is not tested, come here.
+Each sentence was proved on a throwaway prototype: the wrong build beside it, alone, makes its test fail.
+
+| Sentence | Test | The wrong build |
+|---|---|---|
+| §3 the repository's programs are never run, its index never written | `TestCc1OnlyReads` | the guards of the environment left out; git's optional locks on |
+| §3.1 the PR's commit: the title ends with its number | `TestCc2TheSign` | the number anywhere in the title |
+| §3.1 the delivery's head before the review's | `TestCc2TheSign` | the delivery not read |
+| §3.1 a head already in the base: `review_base` | `TestCc2TheSign` | `review_base` not read |
+| §3.1 the branch named after the owner and the task | `TestCc2TheSign` | only the bus's branch |
+| §3.1 no checkout here: no sign, and why | `TestCc2NoRepositoryHere` | the reason not said |
+| §3.2 a new file counts, `testdata` does not | `TestCc1TheWorkFillsTheSteps` | new files left out; `testdata` counted |
+| §4.1 `code` is done at the review, `commits` at the first | `TestCc1TheWorkFillsTheSteps` | `code` done at a commit |
+| §4.1 `?` and never a zero with no code here; a commit on the bus counts | `TestCc1WithNoCodeHere` | a zero; `·` for `?`; the bus's commit not read |
+| §4.1 the share of `code`, `approved`, `merged` | `TestCc1TheWorkFillsTheSteps`, `TestCc1TheBusFillsTheSteps` | two commits as one; one approval as none; a green CI as none |
+| §4.1 CI red in red; three groups | `TestCc1TheBusFillsTheSteps` | red as plain text; a step in the wrong group |
+| §4.1 a round never goes back, the next starts again | `TestCc1TheBarDoesNotGoBack` | the share follows the files; `merged_steps` not read |
+| §4.1 closed with no merge record is `?` | `TestCc1Merged` | `·` |
+| §4.2 each line of the mark's table, but the first | `TestCc1TheMark` | the second card at work; the oldest card the current one; held, background and declared not told apart; the mark still |
+| §4.2 it stands still with no animation or no dispatcher | `TestCc1TheMarkStandsStill` | each of the two not read |
+| §4.2 quiet: 20 minutes from the newest of four facts, all known | `TestCc1Quiet` | each fact left out; 16 and 23 minutes; an agent not seen; a muted mark |
+| §4.3 the word leaves, then the owner | `TestCc1WhatLeavesFirst` | the owner first; the owner never there |
+| §4.4, §4.5 each fact once | `TestCc1EachFactOnce` | the age given twice |
+| §5.1 the sign's two looks; blue until this commit is opened | `TestCc2TheSign`, `TestCc2TheSignSaysWhatIsNew` | the looks swapped; a new commit not new; a file makes it new; not kept |
+| §5.1 a click beside the sign selects | `TestCc2AClickOnTheSign` | it opens |
+| §5.2, §5.3 `F` named only with code, and opening nothing without | `TestCc2WhereTheCodeIs` | always named; it opens |
+| §5.4 the groups, the order, the changes, the words, the colours behind | `TestCc2ThePage` | tests by name only; by name alone; 30 lines around; no word marked; removed as added |
+| §5.4 the keys | `TestCc2ThePageKeys` | `N` does nothing; `n` stops at the end; the arrows never scroll the text; a binary file with no words |
+| §5.4 one side under 100 columns, Esc one step back | `TestCc2OneSideAtATime` | two sides at 99; Esc closes all |
+| §5.4 nothing moves under the reader, and it says so | `TestCc2ThePageHoldsStill` | the text follows; not said |
+| §5.4 a card in review shows its head, and says its worktree moved | `TestCc2TheWorktreeMoved` | the branch shown; not said |
+| §6 the language's colours, their limit, 4.5:1 | `TestCc3Colours`, `TestCc3EveryLetterIsRead` | a comment as text; no limit; today's blue on white; today's grey on green |
+| §6 `d`, `s`, `f`, and no colour | the other `TestCc3…` | removed lines in the whole file; side by side at 159; a search that stays, or moves with no match; no `−` |
+| §7 the queue's head, its guardrail files first | `TestCc4TheQueuesHead` | the branch's head; no such group |
+| §7 `m` for the head read only; back to the question | `TestCc4MAsks`, `TestCc4ReadTheCode` | another head asked about; Esc to the Board |
+| §7 the editor: asked once, its whole path, no link, not an agent's | `TestCc4TheEditor`, `TestCc4NoEditor` | `e` twice opens; a short path; a link, a folder that is one; an agent's busmon |
+
+**Not tested**, for the reviewer of each PR to read in the code:
+- §3.1: a head whose start the bus does not say; a worktree found by its folder's name. §3.3: no read while the Board is not shown, and the 60 seconds after a failed read.
+- §4.1: three quarters of `merged` (the yes given); the cell in ASCII. §4.2: a card that waits for the person has `◆` and no mark.
+- §4.3: the bar leaving a quiet card: no column busmon draws is that narrow. §4.4: what a narrow inspector shortens.
+- §5.3: `reading…`, and `F` on a page. §5.4: a file git does not follow, the limits of 5 000 lines and 4 MiB, the folded test pictures opened.
+- §6: the 300 ms limit. §7: the warning about approvals before the editor, and a read-only project.
