@@ -218,6 +218,7 @@ func stoppedBy(lines []Line) []Line {
 // well formed and its texts are one plain line each, and that is all.
 type Progress struct {
 	PID     int     // the run's process, 0 when it is not said
+	Started int64   // its first line, ms
 	Agents  []Agent // where each agent stands, in the order they came; none that is gone
 	Asking  bool    // the question is on the screen the drain runs in
 	Ended   bool
@@ -225,6 +226,15 @@ type Progress struct {
 	Summary string // its last line, once ended
 	At      int64  // when it ended, ms
 }
+
+// RunID tells one run's record from another's.
+type RunID struct {
+	PID     int   `json:"pid"`
+	Started int64 `json:"started"` // ms
+}
+
+// ID is the run's.
+func (r Progress) ID() RunID { return RunID{r.PID, r.Started} }
 
 // Agent is where an agent stands in a drain: its last line.
 type Agent struct {
@@ -241,6 +251,9 @@ func ReadProgress(path string) Progress {
 	var r Progress
 	at := map[string]int{}
 	lines := recordLines(path)
+	if len(lines) > 0 {
+		r.Started = lines[0].At
+	}
 	for _, l := range lines {
 		l.Text, l.Kind = Plain(l.Text), Plain(l.Kind)
 		if l.Role == "" {

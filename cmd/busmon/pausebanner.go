@@ -12,8 +12,11 @@ import (
 // suspended first, its way back still named.
 
 // bannerShown: the row under the header holds an alert (busmon-future §3):
-// the pause's, the stopped project's, or a health alert.
-func (m Model) bannerShown() bool { return len(m.alerts()) > 0 }
+// the pause's, the stopped project's, a health alert, or the update's row.
+func (m Model) bannerShown() bool {
+	out, at := m.alertsDrain()
+	return len(out) > 0 || at == 0
+}
 
 // pauseBannerLine is the band: the word and /resume first (a narrow screen
 // keeps them), then since when, by whom and why, filled to width on the

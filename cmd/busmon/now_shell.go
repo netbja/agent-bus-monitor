@@ -15,7 +15,8 @@ import (
 // under the header, and master's line over every lower tab.
 
 // alerts are §3's candidates, most urgent first, each one unfitted line:
-// the pause or stopped-project banner, master down, the holder draining,
+// the pause or stopped-project banner, master down, the holder draining (or the
+// row of the agents' update in its place),
 // the stall guard's two, an escalation joined to no row. Agent-written or
 // dispatcher-written text is drawn through Preview (security N5).
 func (m Model) alerts() []Line {
@@ -23,16 +24,19 @@ func (m Model) alerts() []Line {
 	return out
 }
 
-// drainAlertFirst: the alert line shows the holder draining's, which a click
-// opens /drain from.
+// drainAlertFirst: the alert line shows the holder draining's, or the update's
+// row in its place, which a click opens /drain from.
 func (m Model) drainAlertFirst() bool {
 	_, at := m.alertsDrain()
 	return at == 0
 }
 
-// alertsDrain is alerts, and which of them is the holder draining's (-1 none).
-func (m Model) alertsDrain() (out []Line, drain int) {
-	drain = -1
+// alertsDrain is alerts, and how many of them are more urgent than the holder
+// draining's, which is out[at]; -1 when there is none. While the update of the
+// agents has its row (drain_row.go) that row is in this alert's place: the alert is
+// not in out, and at is where the row stands.
+func (m Model) alertsDrain() (out []Line, at int) {
+	at = -1
 	sep := " " + GlyphNone + " "
 	// Quiet (step 1b §1): the glyph alone carries the colour, amber for a
 	// warning and red for a failure; the words in ink; hints dim.
@@ -80,7 +84,9 @@ func (m Model) alertsDrain() (out []Line, drain int) {
 			out = append(out, loud(Preview(nowScrub(r.Subject)), RoleError))
 		}
 	}
-	if rec, ok := m.snap.guardianHealth["holder-draining"]; ok {
+	if _, row := m.drainRow(); row {
+		at = len(out)
+	} else if rec, ok := m.snap.guardianHealth["holder-draining"]; ok && !m.drainStaleAlert(rec.ObservedAt) {
 		if d, ok := guardian.ByID(rec.ID); ok {
 			if st := guardian.EffectiveStatus(rec, now.UnixMilli(), d.Interval); st == guardian.Warn || st == guardian.Fail {
 				role := RoleAttention
@@ -93,7 +99,7 @@ func (m Model) alertsDrain() (out []Line, drain int) {
 				}
 				// The record has no build or count field: its Detail, the
 				// dispatcher's, is shown as it is; nothing is parsed from it.
-				drain = len(out)
+				at = len(out)
 				out = append(out, warn(Preview(nowFirstLine(rec.Detail))+age(since), role, "/drain", "F5"))
 			}
 		}
@@ -111,12 +117,20 @@ func (m Model) alertsDrain() (out []Line, drain int) {
 			out = append(out, warn(Preview(nowFirstLine(it.Text)), RoleAttention))
 		}
 	}
-	return out, drain
+	return out, at
 }
 
-// alertLine is the most urgent alert, then how many more (F5 lists them).
+// alertLine is the most urgent alert, then how many more (F5 lists them). The
+// update's row has the place of its alert: it counts those after it, and those
+// before it keep a line of their own (updateLine).
 func (m Model) alertLine(width int) Line {
-	lines := m.alerts()
+	lines, at := m.alertsDrain()
+	if r, ok := m.drainRow(); ok {
+		if at == 0 {
+			return r.line(width, len(lines))
+		}
+		lines = lines[:at]
+	}
 	if len(lines) == 0 {
 		return nil
 	}
@@ -126,6 +140,17 @@ func (m Model) alertLine(width int) Line {
 		l = append(l, Seg{Text: " " + GlyphNone + " +" + textfmt.Count(n, "alert") + " (F5)", Role: RoleDim, Pill: last.Pill})
 	}
 	return FillLine(l, width) // a pause's is a band
+}
+
+// updateLine is the update's row under an alert more urgent than it, nil when
+// there is none: alone, it is the alert line.
+func (m Model) updateLine(width int) Line {
+	lines, at := m.alertsDrain()
+	r, ok := m.drainRow()
+	if !ok || at == 0 {
+		return nil
+	}
+	return r.line(width, len(lines)-at)
 }
 
 // masterName is the pilot, master by default.

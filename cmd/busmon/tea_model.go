@@ -822,7 +822,7 @@ func (m *Model) refresh() {
 	m.ro.set(m.readOnly())
 	banner := m.bannerShown() // the pause banner, else the stopped project's (pausebanner.go)
 	page := m.pageWidth()
-	m.layout = withDrain(len(m.drainRows()), m.height, func(h int) shellLayout {
+	m.layout = withDrain(m.updateLine(page) != nil, m.height, func(h int) shellLayout {
 		if banner {
 			return withBanner(shellLayoutFor(page, h-1, c, m.ui.view, m.ui.tab))
 		}

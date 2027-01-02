@@ -564,6 +564,7 @@ const (
 	GlyphReturn   = "↵" // an expansion's last line: Enter again opens the full text
 	GlyphTimes    = "×" // a repeat count: a subject reviewed three times reads `a ×3`
 	GlyphCross    = "✗" // code-intel's cell when it serves nothing (code-intel §8), as GlyphDone when it serves
+	GlyphUpdate   = "↻" // the update of the agents, on its row (drain-line §4)
 	// An agent's scheduled wakeups (background-work-visible Q2, the person's
 	// ⏰): the clock face, one cell, as ⏰ is an emoji two cells wide.
 	GlyphClock = "◷"
@@ -758,7 +759,7 @@ var UIGlyphs = []string{
 	GlyphClock, GlyphAtLeast, GlyphPause, GlyphSources, GlyphTreeMid, GlyphTreeLast, GlyphCross,
 	GlyphSmallDot, GlyphSquare, GlyphEnDash, GlyphSvcBus, GlyphSvcHealth, GlyphSvcDispatch, GlyphSvcMissions,
 	GlyphChallenge, GlyphChipCard, GlyphUnread, GlyphStale, GlyphProgFull, GlyphProgEmpty,
-	GlyphLight, GlyphDark, GlyphCardFocus, GlyphOpened, GlyphMinus,
+	GlyphLight, GlyphDark, GlyphCardFocus, GlyphOpened, GlyphUpdate, GlyphMinus,
 }
 
 // pulseLevels are the chat pulse's LED levels, in percent, brightest first

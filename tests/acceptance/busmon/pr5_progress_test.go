@@ -97,6 +97,9 @@ type stepCase struct {
 
 func TestPR5EachStepFromItsOwnFact(t *testing.T) {
 	req := forPR(t, "pr5")
+	if inForce(t, "cc1") {
+		t.Skip("since cc1 the steps are others, in another order: TestCc1TheWorkFillsTheSteps, TestCc1TheBusFillsTheSteps, TestCc1Merged")
+	}
 	cases := []stepCase{
 		{"accepted", func(w *World, task string) { w.Accepted(task, "coder") },
 			map[string]string{"accepted": markYes, "CI green": markWhat}},
@@ -175,6 +178,9 @@ func TestPR5EachStepFromItsOwnFact(t *testing.T) {
 // then the merge item; merged from the merge record alone.
 func TestPR5CIAndMergedFromTheirSources(t *testing.T) {
 	req := forPR(t, "pr5")
+	if inForce(t, "cc1") {
+		t.Skip("since cc1 the steps are others, in another order: TestCc1TheWorkFillsTheSteps, TestCc1TheBusFillsTheSteps, TestCc1Merged")
+	}
 	t.Run("ci-unknown-without-sources", func(t *testing.T) {
 		w := NewWorld(t, req)
 		w.Accepted("ci-none", "coder")

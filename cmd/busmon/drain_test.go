@@ -70,8 +70,43 @@ func newDrainWorld(t *testing.T) *drainWorld {
 // poll delivers what the watcher read, through takeSnapshot.
 func (w *drainWorld) poll() {
 	w.t.Helper()
-	w.st.drain = readDrain(w.dir)
-	w.m = step(w.t, w.m, pollMsg{snap: takeSnapshot(w.st, drainNow), at: drainNow})
+	w.pollAt(drainNow)
+}
+
+// pollAt is poll when the clock says at.
+func (w *drainWorld) pollAt(at time.Time) {
+	w.t.Helper()
+	if v, ok := readDrain(w.dir); ok {
+		w.st.drain = v
+	}
+	w.m = step(w.t, w.m, pollMsg{snap: takeSnapshot(w.st, at), at: at})
+}
+
+// lock holds the drain's lock, as a drain that runs does, until the returned
+// function frees it.
+func (w *drainWorld) lock() (free func()) {
+	w.t.Helper()
+	f, err := pidlock.Take(filepath.Join(w.dir, holderdrain.LockFile))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.t.Cleanup(func() { f.Close() })
+	return func() { f.Close() }
+}
+
+// row is the update's row as drawn, "" for none.
+func (w *drainWorld) row() string {
+	w.t.Helper()
+	var out []string
+	for l := range strings.Lines(w.screen()) {
+		if rs := []rune(l); len(rs) > 9 && string(rs[2:9]) == " Update" {
+			out = append(out, strings.TrimSpace(l))
+		}
+	}
+	if len(out) > 1 {
+		w.t.Fatalf("%d rows: %q", len(out), out)
+	}
+	return strings.Join(out, "")
 }
 
 // open runs /drain to the end of its look.
@@ -312,7 +347,7 @@ func TestDrainLastQuestionOnlyOfItsOwnDrain(t *testing.T) {
 }
 
 // Another dialog is open, or the screen too small: the question waits, said on
-// the drain's row, and takes no key.
+// the update's row, and takes no key.
 func TestDrainLastQuestionWaitsForTheScreen(t *testing.T) {
 	w := newDrainWorld(t)
 	w.open()
@@ -330,74 +365,13 @@ func TestDrainLastQuestionWaitsForTheScreen(t *testing.T) {
 		t.Fatalf("ran %v, said %q", w.runs, w.m.ui.flash)
 	}
 	w.poll()
-	if dialogText(w.m) != "" || !strings.Contains(w.screen(), "2 agents left for your yes") {
+	if dialogText(w.m) != "" || !strings.Contains(w.row(), "docs: needs your yes, +1 more") {
 		t.Fatalf("dialog %q:\n%s", dialogText(w.m), w.screen())
 	}
 	w.m = step(t, w.m, tea.WindowSizeMsg{Width: 160, Height: 48})
 	w.poll()
 	if !strings.HasPrefix(dialogText(w.m), "Move 2 agents too?") {
 		t.Errorf("not asked once the screen is free: %q", dialogText(w.m))
-	}
-}
-
-// A drain that a shell runs is drawn; its question is answered there.
-func TestDrainDrawsAShellsDrain(t *testing.T) {
-	w := newDrainWorld(t)
-	f, err := pidlock.Take(filepath.Join(w.dir, holderdrain.LockFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ls := []holderdrain.Line{
-		{Role: "coder", State: holderdrain.StateWaiting, Text: "waiting: \x1b]0;PWNED\x07working"},
-		{Role: "docs", State: holderdrain.StateMoved, Text: "moved"},
-	}
-	w.record(ls...)
-	w.poll()
-	s := w.screen()
-	if !strings.Contains(s, "coder: waiting: ") || !strings.Contains(s, "docs: moved") || strings.ContainsAny(s, "\x1b\x07") {
-		t.Fatalf("not drawn, or unfiltered:\n%q", s)
-	}
-	w.record(append(ls, holderdrain.Line{State: holderdrain.StateAsking})...)
-	w.poll()
-	if s := w.screen(); !strings.Contains(s, "the drain waits for your answer in the shell where it runs") || dialogText(w.m) != "" {
-		t.Fatalf("dialog %q:\n%s", dialogText(w.m), s)
-	}
-	f.Close() // killed: it wrote no end
-	w.poll()
-	if s := w.screen(); strings.Contains(s, "coder: waiting") {
-		t.Errorf("a dead drain is drawn as running:\n%s", s)
-	}
-	w.record(append(ls, holderdrain.Line{State: holderdrain.StateEnded, Text: "holder drain: 1 moved", At: drainNow.UnixMilli()})...)
-	w.poll()
-	if !strings.Contains(w.screen(), "Drain 1 moved") {
-		t.Errorf("its last line is not drawn:\n%s", w.screen())
-	}
-	w.m = step(t, w.m, pollMsg{snap: takeSnapshot(w.st, drainNow.Add(drainShown)), at: drainNow.Add(drainShown)})
-	if strings.Contains(w.screen(), "Drain 1 moved") {
-		t.Errorf("it stays for ever")
-	}
-}
-
-// The rows never cost a tier, and a long list is cut with its count.
-func TestDrainRowsLayout(t *testing.T) {
-	rows := []Line{{{Text: "head"}}, {{Text: "a"}}, {{Text: "b"}}, {{Text: "c"}}}
-	if got := cutDrainRows(rows, 3); len(got) != 3 || !strings.Contains(got[2].text(), "+2 more") {
-		t.Errorf("cut to %v", got)
-	}
-	for _, h := range []int{12, 16, 24, 48} {
-		for _, wd := range []int{60, 100, 160} {
-			lay := func(h int) shellLayout { return shellLayoutFor(wd, h, shellCounts{Agents: 3}, PanelNow, PanelNow) }
-			full, l := lay(h), withDrain(9, h, lay)
-			if l.Tier != full.Tier {
-				t.Errorf("%dx%d: tier %v, was %v", wd, h, l.Tier, full.Tier)
-			}
-			if l.Tier != TierTooSmall && l.Footer.Y+l.Footer.H != h {
-				t.Errorf("%dx%d: the footer ends at %d", wd, h, l.Footer.Y+l.Footer.H)
-			}
-			if l.Drain.H > 0 && l.Drain.Y < l.Header.Y+l.Header.H {
-				t.Errorf("%dx%d: the rows cover the header", wd, h)
-			}
-		}
 	}
 }
 
@@ -432,6 +406,31 @@ func TestDrainNoticeClick(t *testing.T) {
 	click()
 	if w.m.ui.drain.looking {
 		t.Error("a click on another alert looks for a drain")
+	}
+
+	// A drain runs: its row, in the alert's place, then under the pause's.
+	w.lock()
+	w.record(holderdrain.Line{Role: "docs", State: holderdrain.StateWaiting})
+	snap = takeSnapshot(w.st, drainNow)
+	snap.drain, _ = readDrain(w.dir)
+	w.m = step(t, w.m, pollMsg{snap: snap, at: drainNow})
+	if cmd := click(); cmd == nil || !w.m.ui.drain.looking {
+		t.Error("a click on the update's row does nothing")
+	}
+	w.m.ui.drain.looking = false
+	snap = futureSnap(shellNow)
+	snap.drain, _ = readDrain(w.dir)
+	w.m = step(t, w.m, pollMsg{snap: snap, at: shellNow})
+	if click(); w.m.ui.drain.looking {
+		t.Error("a click on the pause looks for a drain")
+	}
+	d := w.m.layout.Drain
+	if d.H != 1 {
+		t.Fatalf("no row of its own under the pause: %+v", d)
+	}
+	next, cmd := w.m.Update(tea.MouseClickMsg{X: d.X + 5, Y: d.Y, Button: tea.MouseLeft})
+	if w.m = next.(Model); cmd == nil || !w.m.ui.drain.looking {
+		t.Error("a click on the row under the pause does nothing")
 	}
 }
 

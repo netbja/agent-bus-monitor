@@ -798,7 +798,7 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		m.refresh()
 		return cmd
 	}
-	if b := l.Banner; b.H > 0 && ms.Y == b.Y && m.drainAlertFirst() { // the notice that a holder is draining (drain.go)
+	if b, d := l.Banner, l.Drain; b.H > 0 && ms.Y == b.Y && m.drainAlertFirst() || d.H > 0 && ms.Y == d.Y { // the notice that a holder is draining, or the update's row (drain.go)
 		cmd := m.openDrain()
 		m.refresh()
 		return cmd
