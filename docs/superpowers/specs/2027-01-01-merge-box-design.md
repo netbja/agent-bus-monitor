@@ -180,15 +180,62 @@ Written by the architect on this branch, merged before any of the three PRs star
 
 Each line is a wrong build that breaks one sentence alone. Each was made from a throwaway prototype, and its test failed for that reason.
 
-**WIP: the wrong builds are not run yet; the sentence above is not true until they are. Their table goes here.**
+| Sentence | Wrong build | Test |
+|---|---|---|
+| §3 `adds_nothing` is the two trees being one | never set | `TestMb1TheTwoFacts` |
+| | set for a head that only removes a file | same |
+| | set on a conflict | same |
+| §3 `size` is since the merge base | since the base's tip | same |
+| | without `-z`: git quotes a path | same |
+| | renames followed | same |
+| §3 a folder named `testdata`, counted apart | `testdata` anywhere in the path | same |
+| | counted as a file too | same |
+| §4.1 `3 wait for you`, when more than one does | never; for one alone | `TestMb2WhatItSays` (2 builds) |
+| §4.1 the title, two lines | three | same |
+| §4.1 a fact not known has no row | a size of 0 | same |
+| §4.1 the title does not repeat the task | it does | `TestMb2TheTaskOfIt` |
+| §4.1 the author | left out | same |
+| §4.2 each warning, in orange | one left out (adds nothing, yes back, yes ended, not classified, reasons, same-model) | `TestMb2TheWarnings` (6) |
+| | `+N` not counted; one folder too many; not orange | same (3) |
+| | the top folder named `.` | same |
+| §4.3 Cancel first when it adds nothing | Merge first; the field first with the word asked | `TestMb2WhatIsSelected`, `TestMb2TheField` |
+| §4.3 the arrows stop at the ends | they go round | `TestMb2WhatIsSelected` |
+| §4.3 the footer says what Enter does | it does not follow; it names Enter before the word is whole | same, `TestMb2TheField` |
+| §4.3 a letter goes to the field | lost on another button | `TestMb2TheField` |
+| §4.3 Esc comes back from the code | it ends on the Board | `TestMb2ReadTheCode` |
+| §4.3 no such button from the page | there is | same |
+| §4.3 `F`, and a click on it | each does nothing | same (2) |
+| §4.3 a click, with the word asked too | ignored; anywhere closes | `TestMb2AClickWithTheWordAsked` (2) |
+| §4.4 under its card | in the middle | `TestMb2WhereItStands` |
+| §4.4 grey, but the card | the card too; nothing | same (2) |
+| §4.4 what leaves first | the size before the blank rows; a warning | `TestMb2OnALowTerminal` (2) |
+| §4.4 the footer says why | it does not | same |
+| §4.5 the next card is selected | it stays; one whose yes is with master | `TestMb2TheNextOne` (2) |
+| §4.5 what is left is said | today's words | same |
+| §5.1 the word's Enter | taken from a paste | `TestMb2TheWordIsGuarded` |
+| §5.2 drawn now | for no form; for all but the word | `TestMb2OnALowTerminal`, `TestMb2TheWordIsGuarded` |
+| §5.4 the queue is current | not asked | `TestMb2AQueueThatIsOld` |
+| §5.5 follows its row | it does not | `TestMb2AWarningThatComesHoldsTheYes` |
+| §5.5 a new warning holds the yes, one that leaves does not | nothing holds; both hold | same (2) |
+| §5.5 the word, from then on | taken back | `TestMb2TheWordIsAskedFromThenOn` |
+| §5.6 the 700 ms after the word | nothing dropped | `TestMb2TheWordIsGuarded` |
+| §4.1 a text from outside makes no row of its own | a reason's line break starts one | `TestMb2HostileTexts` |
+| §6 the same facts | a warning in other words; no size | `TestMb3TheSameFacts` (2) |
+| §6 `Later` first when it adds nothing | Merge first | `TestMb3AddsNothing` |
+| §6 every warning, or the window | the short card merges; it says `Merge…` and merges | `TestMb3EveryWarningOrTheWindow` (2) |
+| §6 a new warning is another card | the same card | `TestMb3AWarningThatComes` |
+| §6 two lines of context, cut with `…` | three; no `…` | `TestMb3TheContextOfAQuestion` (2) |
+| §6 `Details` | it answers; it is there with no context | same (2) |
 
 **Not tested from outside**, so the coder's unit tests hold them:
 
-- §3, git that fails or times out between two calls; a numstat record that does not parse.
+- §3, "a read that fails leaves the field out": git that fails or times out between two calls, a numstat record that does not parse. From outside, a head with no common ancestor stops at the merge, before the size is read.
 - §4.1, which of the three forms of "approved by" a narrow window takes; two approvers of the same name.
 - §5, rule 1's repeat that the terminal reports as one, and the exact 50 ms and 700 ms: they need a clock that the test moves, as `merge_y_test.go` in `cmd/busmon` has today.
 - §5, a warning that changes during the 50 ms of a yes that waits: the yes is dropped.
-- §4.5, a yes that could not be written.
+- §4.3, `n`, `m` and a key with Alt in the new window: the landed tests of `mergeY` press them on an ordinary PR, none with the word asked. Esc on the page once another page was opened.
+- §4.3, the note is red, and goes with the next key. §4.4, the window opened from a page or the chat is in the middle.
+- §4.5, a yes that could not be written; the footer off the Board.
 
 ## 9. Where this differs from the mock-up
 

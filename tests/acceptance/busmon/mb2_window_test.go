@@ -99,6 +99,7 @@ func TestMb2TheWarnings(t *testing.T) {
 		{"a yes that is back", nil, 20 * time.Minute, `^You said yes at \d\d:\d\d, and it is not merged yet\.$`},
 		{"a yes that has ended", nil, 40 * time.Minute, `^Your yes of \d\d:\d\d has ended\.$`},
 		{"one check", checks("tests/acceptance/busmon/a_test.go"), 0, `^It changes one of the project's own checks, in tests/acceptance/busmon\.$`},
+		{"at the root", checks("roles.toml"), 0, `^It changes one of the project's own checks, in the top folder\.$`},
 		{"two folders", checks("a/x", "a/y", "b/x"), 0, `^It changes 3 of the project's own checks, in a and 1 more folder\.$`},
 		{"three folders", checks("a/x", "b/x", "c/x"), 0, `^It changes 3 of the project's own checks, in a and 2 more folders\.$`},
 		{"a list that was cut", checks("a/x", "a/y", "+7"), 0, `^It changes 9 of the project's own checks, in a and more\.$`},
@@ -520,9 +521,9 @@ func TestMb2HostileTexts(t *testing.T) {
 	if last != "[ Merge ]  [ Read the code ]  [ Cancel ]" {
 		t.Errorf("the buttons' row reads %q", last)
 	}
-	for _, r := range b.rows {
-		if strings.Contains(r, "a") && strings.HasPrefix(r, "b") && len(r) < 3 {
-			t.Errorf("a reason took a row of its own: %q", r)
+	for _, want := range []string{"one ╰──╯ [ Merge ]", "!  CI not read: a b]0;x"} {
+		if _, ok := b.has(want); !ok {
+			t.Errorf("no row of the window has %q\n%s", want, s.Text())
 		}
 	}
 }

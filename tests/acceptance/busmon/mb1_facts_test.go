@@ -138,28 +138,3 @@ func TestMb1TheTwoFacts(t *testing.T) {
 		}
 	}
 }
-
-// A head with no common ancestor has no merge base: its size cannot be told, and a
-// size that is not known is left out.
-func TestMb1AFactThatCannotBeReadIsLeftOut(t *testing.T) {
-	forPR(t, "mb1")
-	g := gitRepo{t, t.TempDir()}
-	g.git("init", "-q", "-b", "dev")
-	g.put("a.go", "a\n")
-	tip := g.commit("first")
-	g.git("checkout", "-q", "--orphan", "other")
-	g.put("b.go", "b\n")
-	head := g.commit("no parent in common")
-	got, why := mergequeue.CheckConflicts(context.Background(), mergequeue.ConflictCheck{Dir: g.dir, Scratch: t.TempDir(), Env: os.Environ(), Call: 20 * time.Second}, tip,
-		[]mergequeue.Candidate{{Key: "1", Branch: "other", Head: head}})
-	if why != "" {
-		t.Fatalf("setup: nothing is judged: %s", why)
-	}
-	raw, err := json.Marshal(got["1"].Apply(bus.MergeItem{Number: 1, Head: head}))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(raw), `"size"`) || strings.Contains(string(raw), "adds_nothing") {
-		t.Errorf("a size that cannot be told is given: %s", raw)
-	}
-}
