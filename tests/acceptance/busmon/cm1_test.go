@@ -395,6 +395,9 @@ func TestCm1AMergesMessage(t *testing.T) {
 		{"two PRs", "k-says PR 101 and PR 102 are ready", false},
 		{"a list", "k-says PRs 101, 102 are ready", false},
 		{"a list with and", "k-says PR #101 and #102 are ready", false},
+		{"a list with &", "k-says PR 101 & 102 are ready", false},
+		{"a list with /", "k-says PRs 101/102 are ready", false},
+		{"a range", "k-says PRs 101-103 are ready", false},
 		{"its address and another's", "k-says PR 102 comes after " + url, false},
 		{"a number alone", "k-says #101 is ready", false},
 		{"its branch", "k-says someone/first is ready", false},
@@ -525,6 +528,64 @@ func TestCm1NextDecidesNothing(t *testing.T) {
 			if a := w.AskAnswers(asks[0]); len(a) != 0 {
 				t.Errorf("the first question is answered too: %v", a)
 			}
+		})
+	}
+}
+
+// TestCm1NextWithAMerge: the card whose first button cannot be taken back. Twelve
+// turns send no yes, nor does Enter as soon as Ctrl+T brought the merge; after 500 ms
+// it is one, at the head drawn.
+func TestCm1NextWithAMerge(t *testing.T) {
+	req := forPR(t, "cm1")
+	for _, cols := range []int{refCols, overCols} {
+		t.Run(fmt.Sprint(cols), func(t *testing.T) {
+			w := newApprovedWorld(t, req)
+			it := mergeItem(101, "A first one", "someone/first", true)
+			w.MergeQueue(it)
+			w.reportNeeds("master", "k-report: the state", bus.NeedsRead)
+			s := w.Launch(cols, refRows)
+			s.Settle(300*time.Millisecond, 5*time.Second)
+			chatKeys(t, s)
+			awaitChatRow(t, s, merge101)
+			awaitChatRow(t, s, " of 2")
+			time.Sleep(armed)
+			s.Press(ctrlR)
+			on := func(label string) {
+				t.Helper()
+				s.Until(5*time.Second, label+" has the keyboard", func() bool { return pressed(s, label) })
+			}
+			if s.WaitFor(3*time.Second, func(string) bool { return pressed(s, "I have read it") }) {
+				s.Press(ctrlT)
+			}
+			on("Merge")
+			for range 6 {
+				s.Press(ctrlT)
+				on("I have read it")
+				s.Press(ctrlT)
+				on("Merge")
+			}
+			noYes(t, w, s, "Ctrl+T twelve times")
+			early := false
+			for try := 0; try < 5 && !early; try++ { // Enter is a key of its own, over 50 ms after, and under 500 ms
+				s.Press(ctrlT)
+				on("I have read it")
+				at := time.Now()
+				if _, err := s.pty.Write([]byte(ctrlT)); err != nil {
+					t.Fatal(err)
+				}
+				time.Sleep(200 * time.Millisecond)
+				if early = time.Since(at) < 350*time.Millisecond; early { // else this machine is too slow now: nothing is judged
+					s.Press(KeyEnter)
+				}
+				on("Merge")
+			}
+			if !early {
+				t.Fatal("no Enter could be sent in time: nothing was tested")
+			}
+			noYes(t, w, s, "Enter as Ctrl+T brought the merge")
+			on("Merge")
+			s.Press(KeyEnter)
+			oneYesTo(t, w, s, it, "Enter after 500 ms")
 		})
 	}
 }

@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/redis/go-redis/v9"
+
 	"github.com/netbja/agent-bus-monitor/bus"
 )
 
@@ -296,6 +298,9 @@ func TestCm2TheLineStays(t *testing.T) {
 			s.Type("z")
 			lineSays(t, s, "a letter typed", 3, "new-00")
 			s.Press("\x7f")
+			w.cmdAt(time.Now(), person, "master", "sent elsewhere", nil)
+			awaitChatRow(t, s, "sent elsewhere")
+			lineSays(t, s, "a message in their name, not from here", 3, "new-00")
 			s.says(w, "my answer")
 			noLine(t, s, "a message sent")
 			w.tells("after it")
@@ -305,24 +310,63 @@ func TestCm2TheLineStays(t *testing.T) {
 	}
 }
 
-// TestCm2TheLineGoesWithADecision: an answer on the card, a report read on it. Not
-// Later, and not Ctrl+T.
+// TestCm2TheLineGoesWithADecision: an answer on the card, in their own words too, a
+// report read on it, a yes to a merge, by the card or by a typed word. Not Later, and
+// not Ctrl+T.
 func TestCm2TheLineGoesWithADecision(t *testing.T) {
+	plain := func(t *testing.T) *World { return chatWorld(t, forPR(t, "cm2")) }
+	ask := func(t *testing.T) *World {
+		w := plain(t)
+		w.Ask(askOf("master", "k-one", "Which one?", "opt-a", "opt-b"))
+		return w
+	}
+	read := func(t *testing.T) *World {
+		w := plain(t)
+		w.reportNeeds("master", "k-report: the state", bus.NeedsRead)
+		return w
+	}
+	merge := func(guardrail ...string) func(t *testing.T) *World {
+		return func(t *testing.T) *World {
+			w := newApprovedWorld(t, forPR(t, "cm2"))
+			it := mergeItem(101, "A first one", "someone/first", true)
+			it.Guardrail = guardrail
+			w.MergeQueue(it)
+			return w.World
+		}
+	}
 	for _, c := range []struct {
 		name, button string
-		keys         []string
+		set          func(t *testing.T) *World
+		keys         []string // from the card's first button to the one pressed
+		then         func(t *testing.T, s *Screen)
 		stays        bool
-		set          func(w *World)
 	}{
-		{"an option", "opt-a", nil, false, func(w *World) { w.Ask(askOf("master", "k-one", "Which one?", "opt-a", "opt-b")) }},
-		{"read", "I have read it", nil, false, func(w *World) { w.reportNeeds("master", "k-report: the state", bus.NeedsRead) }},
-		{"Later", "I have read it", []string{KeyRight}, true, func(w *World) { w.reportNeeds("master", "k-report: the state", bus.NeedsRead) }},
+		{"an option", "opt-a", ask, nil, nil, false},
+		{"own words", "opt-a", ask, []string{KeyDown, KeyDown}, func(t *testing.T, s *Screen) {
+			s.Until(5*time.Second, "the answer's window", func() bool { return strings.Contains(s.Text(), "Answer") })
+			s.Settle(300*time.Millisecond, 3*time.Second)
+			s.Type("own-words-x")
+			s.Settle(500*time.Millisecond, 3*time.Second)
+			s.Press("\x13")
+		}, false},
+		{"read", "I have read it", read, nil, nil, false},
+		{"a merge", "Merge", merge(), nil, nil, false},
+		{"a guardrail's merge", "Merge…", merge("roles.toml"), nil, func(t *testing.T, s *Screen) {
+			s.WaitText(5*time.Second, asksWord(t))
+			s.Type("guardrail")
+			time.Sleep(200 * time.Millisecond)
+			s.Press(KeyEnter)
+		}, false},
+		{"Later", "I have read it", read, []string{KeyRight}, nil, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			w, s := told(t, refCols, refRows)
-			c.set(w)
+			w := c.set(t)
+			s := w.Launch(refCols, refRows)
+			s.Settle(300*time.Millisecond, 5*time.Second)
+			chatKeys(t, s)
 			s.Until(10*time.Second, "the card is there", func() bool { _, _, ok := buttonAt(s, c.button); return ok })
-			s.Press(keyEnd)
+			w.many("old", 40) // more than the chat's rows
+			s.Until(30*time.Second, "all are in", func() bool { _, ok := chatRowWith(s, "old-39"); return ok })
 			wheel(s, 1, false)
 			w.many("new", 2)
 			arrowSays(t, s, "two came", 2)
@@ -335,12 +379,16 @@ func TestCm2TheLineGoesWithADecision(t *testing.T) {
 			s.Press(c.keys...)
 			time.Sleep(armed)
 			s.Press(KeyEnter)
-			s.Until(5*time.Second, "the card is done with", func() bool { _, _, ok := buttonAt(s, "Later"); return !ok })
+			if c.then != nil {
+				c.then(t, s)
+			}
+			s.Until(8*time.Second, "the card is done with", func() bool { _, _, ok := buttonAt(s, "Later"); return !ok && chatEdge(s) > 0 })
+			s.Press(keyEnd)
 			if c.stays {
-				s.Press(keyEnd)
 				lineSays(t, s, c.name, 2, "new-00")
 				return
 			}
+			awaitChatRow(t, s, "new-01")
 			noLine(t, s, c.name)
 		})
 	}
@@ -383,6 +431,47 @@ func TestCm2TheLineMoves(t *testing.T) {
 		stay(t, s, "the line stays", was)
 		lineSays(t, s, "three more", 9, "new-00")
 	})
+}
+
+// TestCm2LateHistory: a message that arrives late, older than what the person was
+// shown, makes no line and is not counted, higher up and at the end; a newer one then
+// starts the line and is the only one counted.
+func TestCm2LateHistory(t *testing.T) {
+	w, s := told(t, refCols, refRows)
+	// A report has a stream of its own: its id may be older than the last messages'.
+	// Its fields are bus.ReportTask's (bus/stream.go, ParseEntry).
+	late := func(name, before string) {
+		t.Helper()
+		for _, m := range w.Cmds("0") {
+			if m.Values["command"] != before {
+				continue
+			}
+			ms, _, _ := strings.Cut(m.ID, "-")
+			n, _ := strconv.ParseInt(ms, 10, 64)
+			if err := w.R.XAdd(bgCtx(), &redis.XAddArgs{Stream: w.Project + ":report", ID: fmt.Sprintf("%d-0", n-1),
+				Values: map[string]any{"agent": "master", "kind": "report", "message": name, "to": person}}).Err(); err != nil {
+				t.Fatal(err)
+			}
+			s.Until(10*time.Second, name+" is in its place, over "+before, func() bool {
+				a, ok := chatRowWith(s, name)
+				b, ok2 := chatRowWith(s, before)
+				return ok && ok2 && a.Y < b.Y
+			})
+			return
+		}
+		t.Fatalf("no message %q", before)
+	}
+	late("late-one", "old-50")
+	noLine(t, s, "an older one at the end")
+	wheel(s, 1, false)
+	arrowSays(t, s, "one turn up", -1)
+	late("late-two", "old-55")
+	noLine(t, s, "an older one higher up")
+	arrowSays(t, s, "an older one higher up", -1)
+	w.tells("new-00")
+	arrowSays(t, s, "a newer one", 1)
+	s.Press(keyEnd)
+	lineSays(t, s, "down again", 1, "new-00")
 }
 
 // TestCm2WhatCameWhileClosed: the chat opens with a line above the first message that

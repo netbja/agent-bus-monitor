@@ -80,7 +80,7 @@ Nothing else of the chat changes: no message, no button, no guard of a press.
 
 - Above the first message of master that came while the end was not on the screen, and above its time when one is drawn. A closed chat, a page over it and the idle view count as not on the screen.
 - The arrow's label, `3 new`, in the middle of a thin `─` line that fades at both sides. With 16 colours or none, a plain line. It counts master's messages from the line to the end, those that come later included.
-- **It stays when the person comes down,** and when they close the chat and open it again. It goes when they send a message, or decide on a card: an answer, a yes, `I have read it`. `Later`, `Ctrl+T` and a letter typed do not remove it: they may still be reading.
+- **It stays when the person comes down,** and when they close the chat and open it again. It goes when they send a message, or decide on a card: an answer, in their own words too, a yes to a merge, by the card or by the typed word of a guardrail change, `I have read it`. A message in their name that this busmon did not send does not remove it: any agent can write one (chat-simple §3.3). `Later`, `Ctrl+T` and a letter typed do not remove it: they may still be reading.
 - If they go up again and more comes, it moves above the first of those. While it is on the screen it stays where it is, and counts them too: to take it away would move what they read.
 - It is one row with an empty row on each side. It is no message: `↑ ↓` and a click pass over it, and it is never copied.
 
@@ -133,18 +133,21 @@ They were run on a throwaway build of both PRs, and each wrong build below fails
 | §3 no colour: the bar alone | `TestCm1WithoutColour` | half rows with 16 colours; no bar |
 | §3 the card's message | `TestCm1TheCardsMessage` | another agent's report, a question, an unanswered message not found; blue; amber while the input has the keyboard; not brought in view |
 | §3 brought in view once | `TestCm1BroughtInViewOnce` | brought back after each scroll |
-| §3 a merge's message | `TestCm1AMergesMessage` | `1014` for `101`, in words and in an address; another repository; any PR among several; the second of a list missed; `#101` alone; upper case only; no word's edge; the first message, not the last; the person's words; the branch; the head; no address |
-| §4 `Ctrl+T` goes round and decides nothing | `TestCm1NextDecidesNothing` | it stays; stops at the last; gives the input the keyboard; keeps the button's place; reads the report; answers; `Ctrl+R` goes on too |
+| §3 a merge's message | `TestCm1AMergesMessage` | `1014` for `101`, in words and in an address; another repository; any PR among several; the second of a list missed, with each of its signs; `#101` alone; upper case only; no word's edge; the first message, not the last; the person's words; the branch; the head; no address |
+| §4 `Ctrl+T` goes round and decides nothing | `TestCm1NextDecidesNothing`, `TestCm1NextWithAMerge` | it stays; stops at the last; gives the input the keyboard; keeps the button's place; reads the report; answers; the 500 ms not started again on a merge; a merge's yes sent; `Ctrl+R` goes on too |
 | §4 from a message, a draft, one thing | `TestCm1NextFromWhere` | either key dead on a message; the draft lost; the button reset with one thing |
 | §4 the line of keys | `TestCm1TheKeyIsSaid` | said with one thing; never; in the input; on a row of its own |
 | §5.1 the arrow | `TestCm2TheArrow` | only with news; always; no row of its own; not in the middle; the two colours exchanged; the person's words counted; the old `↓ N new` kept; a dead click |
 | §5.1, §5.2 the look | `TestCm2ItsLook` | round ends always, never; no brackets; no fade; on one side only |
 | §5.1 5 rows at least | `TestCm2AShortChat` | 4 and 6 rows; no arrow on the status; a click that misses it there |
-| §5.2 it stays, it goes | `TestCm2TheLineStays`, `TestCm2TheLineGoesWithADecision` | gone at the end; a fixed number; kept after a send, an answer, a report read; gone with a letter, with `Later`; a line for what comes at the end; one message too low; no empty row |
+| §5.2 it stays, it goes | `TestCm2TheLineStays`, `TestCm2TheLineGoesWithADecision` | gone at the end; a fixed number; kept after a send, an answer, own words, a report read, a yes, a guardrail's yes; gone with a message from elsewhere; gone with a letter, with `Later`; a line for what comes at the end; one message too low; no empty row |
 | §5.2 it moves | `TestCm2TheLineMoves` | never; also while on the screen |
 | §5.2 where it starts | `TestCm2WhatCameWhileClosed`, `TestCm2AnotherAgentsChat` | nothing after a closed chat; `chat_seen` not read; a line over the whole history, for master and for another agent; never for another agent |
+| §5.2 older messages that arrive late | `TestCm2LateHistory` | a line for one, higher up and at the end; one counted |
 | §5.2 no message | `TestCm2TheLineIsNoMessage` | the arrows stop on it; a click on it selects |
 | §5.3 what is read stays | `TestCm2ASelectedMessageStays` | a selected message moves; the card's moves; the chat stays still for good |
+
+**Seen, and not in these PRs:** when the chat opens with more new messages than it has rows, the line is above the screen and nothing says so. A mark for it is a question for the person, after they have used this.
 
 **Not tested, on purpose:**
 
