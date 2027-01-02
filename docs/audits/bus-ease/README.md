@@ -42,6 +42,30 @@ The wrapper keeps names and numbers, no word of a command. A run that fails, is 
 No run starts when a window of the client's provider is 75 % used (`agentbus budget`, read before each
 run). A provider whose use is not known, or was read over 30 minutes ago, starts only with `--quota-unknown-ok`.
 
+## The "before" run, 2027-01-02
+
+At `db49706db`, before `be3`. The lines are in [`before/`](before/); `run.go report docs/audits/bus-ease/before/*.jsonl` prints them in full.
+
+| Client | Model | Run | Success | Requests | Bus calls | Errors | Exit 64 | Piped | Seconds | Missing |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Claude Code 2.1.358 | opus | 1 | yes | 7 | 35 | 2 | 1 | 1 of 5 | 32 | |
+| | | 2 | yes | 8 | 35 | 2 | 1 | 6 of 8 | 32 | |
+| | | 3 | yes | 7 | 28 | 1 | 1 | 1 of 6 | 26 | |
+| Codex 0.180.0 | gpt-6.3-astra, high | 1 | no | 12 | 29 | 7 | 0 | 1 of 10 | 60 | last drain |
+| | | 2 | no | 12 | 35 | 9 | 0 | 1 of 10 | 60 | last drain |
+| | | 3 | no | 13 | 34 | 8 | 0 | 1 of 11 | 64 | last drain |
+| Grok 1.0.116 | grok-4.6 | 1 | no | unknown | 59 | 12 | 1 | 0 of 12 | 97 | change |
+| | | 2 | no | unknown | 64 | 10 | 0 | 0 of 8 | 92 | last drain |
+| | | 3 | yes | unknown | 70 | 14 | 3 | 0 of 22 | 210 | |
+| agy | gemini-4-hydrogen-high | | unknown | | | | | | | the client does not start on this machine |
+| Kimi | | | unknown | | | | | | | not run: its sign-in is refused on this machine |
+
+- `before/grok.jsonl` has four lines. The third found no free `agentbus run --cap` slot in 10 minutes: the client never started. The
+  fourth, made alone afterwards and numbered 1 there, is run 3 above.
+- Grok's run 1 committed the corrected line on a branch of its own, not on the current branch as its role asks.
+- Grok's quota is not read here: its runs were made with `--quota-unknown-ok`, on the person's word.
+- The "after" run compares a client with itself only. agy and Kimi have no "before", so an "after" of theirs compares with nothing.
+
 ## Limits
 
 - The clients' non-interactive modes are not the terminals the team works in: there is no hook, no
