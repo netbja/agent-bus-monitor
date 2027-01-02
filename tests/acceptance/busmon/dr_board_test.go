@@ -551,6 +551,11 @@ func TestDrAInspectorByState(t *testing.T) {
 		{"i-working", false, false}, {"i-stale", true, false}, {"i-blocked", true, false},
 		{"i-tracked", false, true}, {"i-review", false, false}, {"i-asked", false, false},
 	}
+	if inForce(t, "cc1") { // a request in progress or in review starts with its bar and its steps
+		for i := range cases {
+			cases[i].steps = cases[i].name == "i-tracked" || cases[i].name == "i-review"
+		}
+	}
 	s := w.Launch(refCols, refRows)
 	s.WaitAny(10*time.Second, "i-working")
 	time.Sleep(1500 * time.Millisecond)
@@ -566,7 +571,11 @@ func TestDrAInspectorByState(t *testing.T) {
 			t.Errorf("%s: \"What to do\" is on line %d, \"What blocks\" on %d: want it after", c.name, todo, blocks)
 		}
 		if c.steps {
-			if m := stepMarks(t, s); len(m) != len(steps) {
+			if inForce(t, "cc1") {
+				if _, order := readSteps(s); len(order) != 8 {
+					t.Errorf("%s shows %d of the 8 steps: %v", c.name, len(order), order)
+				}
+			} else if m := stepMarks(t, s); len(m) != len(steps) {
 				t.Errorf("%s shows %d of the 8 steps: %v", c.name, len(m), m)
 			}
 			if last := lineOf(lines, "✓ accepted"); last < 0 || todo < last {

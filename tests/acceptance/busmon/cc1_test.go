@@ -228,6 +228,46 @@ func TestCc1TheBarDoesNotGoBack(t *testing.T) {
 	awaitBar(t, s, "another round", "cc-back", 2, "")
 }
 
+// TestCc1AReopenStartsAgain (§4.1): a request the merge closed shows each step
+// done, and reopened, only what is true of it now.
+func TestCc1AReopenStartsAgain(t *testing.T) {
+	w := newCodeWorld(t, "cc1")
+	w.accept("cc-again", "coder", "coder/cc-again")
+	g := w.worktree("cc-again", "coder/cc-again")
+	g.put("a.go", "package a\n")
+	g.commit("one")
+	s := w.Launch(refCols, refRows)
+	s.WaitAny(10*time.Second, "cc-again")
+	awaitBar(t, s, "a commit", "cc-again", 3, "▌")
+	w.PatchRequest("cc-again", map[string]any{"$state": "done", "commit": fakeHead, "responded_at": time.Now().UnixMilli(),
+		"closed_on_merge": map[string]any{"head": fakeHead, "base": "dev", "from": "accepted"}})
+	ShowDone(t, s)
+	ClickCard(t, s, "cc-again")
+	stepIs(t, s, "cc-again", "merged", "✓", "into dev "+hhmm) // busmon has seen it merged
+	w.Agentbus("master", "request", "reopen", "cc-again", "--reason", "it broke")
+	s.WaitFor(codeWait, func(string) bool { _, _, ok := bar(second(s, "cc-again")); return ok })
+	awaitBar(t, s, "reopened", "cc-again", 3, "▌")
+}
+
+// TestCc1TheSameNameAgain (§4.1): another request under a name already used has
+// its own bar.
+func TestCc1TheSameNameAgain(t *testing.T) {
+	w := newCodeWorld(t, "cc1")
+	w.accept("cc-name", "coder", "coder/cc-name")
+	g := w.worktree("cc-name", "coder/cc-name")
+	g.put("a.go", "package a\n")
+	g.commit("one")
+	s := w.Launch(refCols, refRows)
+	s.WaitAny(10*time.Second, "cc-name")
+	awaitBar(t, s, "a commit", "cc-name", 3, "▌")
+	if _, err := w.Bus.CompleteRequest(bgCtx(), "cc-name", "coder", "finished"); err != nil {
+		t.Fatal(err)
+	}
+	g.git("reset", "-q", "--hard", w.first)
+	w.accept("cc-name", "coder", "coder/cc-name")
+	awaitBar(t, s, "the second request", "cc-name", 2, "")
+}
+
 // markWorld has a card for each thing an agent can be doing. Ages in hours tick
 // no text; the files were written just now, so no card is quiet.
 func markWorld(t *testing.T) *codeWorld {

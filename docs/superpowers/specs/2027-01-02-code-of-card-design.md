@@ -98,7 +98,7 @@ Each has its fact and its time. They replace today's list and its order.
 - **CI is no step.** Green says `CI green`, red `CI red`, not read says nothing.
 - **`code` is done when the review is asked** (the request is in review or done, or a reviewer was asked), not at the first file: until then it is the step under way. Its fact is shown from the first file.
 - **The step under way** is the first that is not done of `accepted`, `branch`, `code`, `review`, `approved`, `PR`, `merged`. `commits` goes along with `code` and is never the one.
-- **It does not go back in a round.** A step seen done, and a share seen reached, stay while busmon runs; `code` says `no change now` if the files went back. A round ends when a step's merge sends the request back to its agent (`merged_steps` grows).
+- **It does not go back in a round.** A step seen done, and a share seen reached, stay while busmon runs; `code` says `no change now` if the files went back. A round ends when a step's merge sends the request back to its agent (`merged_steps` grows), and when a request the merge closed is reopened (`reopened.at` changes, `bus/reopen.go`). Another request under the same name (another `id`) has its own.
 
 **The bar** is eight cells: one `▰` for each step done, in today's shades, then one cell for the step under way, then `▱`. The person asked that it count the step under way (ask 1798879571254-0, question 3).
 How far that step is, is an **estimate**, from what has happened and never from the time: the time was measured and is wrong (the brief, "Why, measured", 2).
@@ -231,7 +231,7 @@ With `NO_COLOR`, `+` and `−` alone carry the change.
 
 - **On a card with a PR to merge**, the page shows the queue row's head: the commit the yes is bound to. Its guardrail files come first, in a group of that name.
 - **`m`** closes the page and opens the question (`mb2`) for the head that was read. If the row has another head by then, or left the queue, no question opens and the line says why. The question's own guards are unchanged, and it sends nothing by being opened.
-- **The question's `Read the code`** opens this page in place of busmon's merge page. Esc comes back to the question, opened anew, as the merge-box design says (§4.3 there).
+- **The question's `Read the code`** opens this page in place of busmon's merge page. Esc comes back to the question, opened anew, as the merge-box design says (§4.3 there). With no code to show, or not known, it opens the merge page as today: §5.3's "nothing opens" is for `F` on a card or a page, and here the person has left the question to read.
 - **`e`** opens the file in the person's editor after one confirmation, with every rule of the December design's §7.6: a worktree here, no link followed, refused to an agent's busmon, and the two warnings.
 
 ## 8. Out of scope
@@ -261,7 +261,7 @@ Today's `F` overlay writes the index of the worktree it shows, by the `git diff`
 ## Acceptance tests
 
 Under `tests/acceptance/busmon`, gated `cc1` to `cc4` in `knownPRs`: `cc1_test.go` to `cc4_test.go`, and `cc_helpers_test.go`. Each runs busmon in a terminal, on a project with a repository of its own.
-Landed tests that say the opposite, adapted behind `inForce(t, "cc1")`: `TestPR5EachStepFromItsOwnFact`, `TestPR5CIAndMergedFromTheirSources` (other steps, CI no step any more), `TestDrAProgressBarStandsStill` (a commit alone fills three cells).
+Landed tests that say the opposite, adapted behind `inForce(t, "cc1")`: `TestDrAInspectorByState` (a card in review starts with its steps too), `TestPR5EachStepFromItsOwnFact`, `TestPR5CIAndMergedFromTheirSources` (other steps, CI no step any more), `TestDrAProgressBarStandsStill` (a commit alone fills three cells).
 `columnsDrawn` leaves out the frame's own list of the columns on a narrow screen, which it took for their headers.
 
 Each sentence was proved on a throwaway prototype: the wrong build beside it, alone, makes its test fail.
@@ -280,6 +280,7 @@ Each sentence was proved on a throwaway prototype: the wrong build beside it, al
 | §4.1 the share of `code`, `approved`, `merged` | `TestCc1TheWorkFillsTheSteps`, `TestCc1TheBusFillsTheSteps` | two commits as one; one approval as none; a green CI as none |
 | §4.1 CI red in red; three groups | `TestCc1TheBusFillsTheSteps` | red as plain text; a step in the wrong group |
 | §4.1 a round never goes back, the next starts again | `TestCc1TheBarDoesNotGoBack` | the share follows the files; `merged_steps` not read |
+| §4.1 a reopen starts a round, and so does another request of that name | `TestCc1AReopenStartsAgain`, `TestCc1TheSameNameAgain` | `reopened` not read; the name alone |
 | §4.1 closed with no merge record is `?` | `TestCc1Merged` | `·` |
 | §4.2 each line of the mark's table, but the first | `TestCc1TheMark` | the second card at work; the oldest card the current one; held, background and declared not told apart; the mark still |
 | §4.2 it stands still with no animation or no dispatcher | `TestCc1TheMarkStandsStill` | each of the two not read |
@@ -299,6 +300,7 @@ Each sentence was proved on a throwaway prototype: the wrong build beside it, al
 | §6 `d`, `s`, `f`, and no colour | the other `TestCc3…` | removed lines in the whole file; side by side at 159; a search that stays, or moves with no match; no `−` |
 | §7 the queue's head, its guardrail files first | `TestCc4TheQueuesHead` | the branch's head; no such group |
 | §7 `m` for the head read only; back to the question | `TestCc4MAsks`, `TestCc4ReadTheCode` | another head asked about; Esc to the Board |
+| §7 `Read the code` with no code to show: the merge page | `TestMb2ReadTheCode` | nothing opens |
 | §7 the editor: asked once, its whole path, no link, not an agent's | `TestCc4TheEditor`, `TestCc4NoEditor` | `e` twice opens; a short path; a link, a folder that is one; an agent's busmon |
 
 **Not tested**, for the reviewer of each PR to read in the code:
