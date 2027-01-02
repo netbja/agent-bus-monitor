@@ -1,6 +1,6 @@
 # The native broker: one Go process, one SQLite file per project
 
-- Status: r10. The person chose to build steps 1 to 5 on 2026-12-23; no project is moved. r2 follows what step 2 taught
+- Status: r11. The person chose to build steps 1 to 5 on 2026-12-23; no project is moved. r2 follows what step 2 taught
   (§5.2, §5.4). r3 adds what the person asked for on 2026-12-24: a live view of every project (§8.1), files that cannot be
   committed (§3.2) and a bounded size on the disk (§5.6). r4 is the wire as step 3 built it (§4), and what
   each client's sandbox lets through (§8). r5 is the service as step 4 built it (§3.1): what is left to step 6, and the
@@ -8,6 +8,7 @@
   restore, the projects from outside (§4, §7, §8). r7 is `agentbus backup` and `restore` as step 5 built them (§7).
   r8 is busmon's view of every project as step 5 built it (§8.1). r9 is the first part of the script that moves a project (§9).
   r10 is step 6 in parts (§10), and how a project is found by its file (§9).
+  r11 is who may write the person's own records (§3.3).
 - Base: origin/dev `b33f77ad`. File names were read there. Figures marked **[measured]** come from a throwaway
   prototype, never from this repository's code; the conditions are in §2.
 - The person chose this engine on 2026-12-23, after a study of Redis, three SQLite drivers, embedded NATS JetStream
@@ -114,13 +115,46 @@ does both in one. On an emulated disk of 6.5 ms a flush, that took the p50 from 
 The mode of the directory keeps other accounts out. The broker also reads the peer's uid at accept (`SO_PEERCRED`,
 `LOCAL_PEERCRED`) and refuses any other than its own, so a wrong mode is not enough to get in.
 
-`Hello.Caller` is `pid:<pid>:<start>`, from the peer's pid and that process's start time. The broker reports it and
-decides nothing from it in this design. Matching it to a registered agent through its ancestors, as
-`agentcaller.Ancestor` does in the client, is what a later sender check would use (§12).
+`Hello.Caller` is `pid:<pid>:<start>`, from the peer's pid and that process's start time, read at accept.
 
-**What this does not protect.** An agent runs under the person's account: it can open the socket, and the file
-itself. That is today's trust with `broker.acl = off`, the default. `typed=yes` stays what it is, a guard against an
-accident and not against a hostile agent. **`broker.acl = on` has no equivalent here** (§11, question 3).
+**The person's own records** (r11). A record that `broker.acl` keeps for the person on Redis (`aclPersonOnly`: the proof of a yes to a merge, a
+promotion, a drain, an install, a retro…, the person's stream) is written here by the person's own process alone. The broker looks at the process
+that the kernel names, never at what it says, before any request whose writes name such a record (`wire.Request.Writes`: an `apply`, an `ack`'s change,
+a `create`), and before any restore, which may hold one.
+`broker.acl` has no part in it, and `Hello` says `person_only`, so that a yes is given and believed only where this is checked. Refused
+(`internal/agentcaller/peer.go`):
+
+- a process under a holder, or under a process registered as an agent of any native project;
+- one under an agent's client (`claude`, `codex`, `kimi`, `grok`, `agy`), whoever started that: an agent that agentbus did not launch is one too;
+- one with `AGENT_BUS_AGENT`, `AGENTBUS_TERM_ID` or `CLAUDECODE` set, or under one that has it: clearing it for one command changes nothing;
+- one that a project's service runs, such as a mission's tests. The updater passes: it keeps the person's yes from expiring;
+- one in the cgroup of an agent or of a service, which is where a process that its agent left behind (`setsid`, `nohup`) still is under systemd;
+- a program other than `busmon`, `agentbus` and the script that moves a project: an `sshd` or a `socat` speaks for somebody the broker cannot see. So no yes comes through a
+  tunnel (§8);
+- one that hides its environment or its executable, whatever the reason: its variables are what tells that an agent started it and let go of it (`tmux new -d busmon`).
+  Linux hides them for a process that has a capability the broker has not, and a desktop session gives one (`CAP_WAKE_ALARM`, pam_systemd) to all that it
+  starts. So busmon, agentbus and the script give that one up at their start (`internal/openproc`), and can be read;
+- one whose ancestors cannot all be told, or looked at. What is not known is never the person. Three things are known:
+  - an ancestor of another account, by the uid in its status, such as init, is no agent;
+  - one that hides because the person's desktop session started it is judged on its command line, and refused without one. The kernel vouches for the session: the process has
+    that one capability more than the broker and no other, which no account gives to itself, and it is in the account's own slice;
+  - `sshd`'s and `screen`'s own always hide, and are judged by their name.
+
+  What such an ancestor hides, its variables, the process that asks has inherited and shows.
+
+A restore is how a damaged project is repaired, so that project alone does not stand in its own restore's way: when its file is damaged, which agents it had is not known, and who asks
+is judged on all the rest and on the agents of every other project. A file that another build wrote, or that could not be read this time, is not damaged: it refuses every restore, its own too, until it opens or the person moves it away. With two damaged projects each
+refuses the other's restore: the person stops the broker and moves the files of all but one away.
+
+**What this does not protect.** An agent runs under the person's account. One that sets out to deceive can write the project's file itself, ask
+`systemd-run` for a process that nothing ties to it, clear its variables in a process that it let go of, or wait without a systemd for its parents to end. With `broker.acl` it can read the
+passwords' files, so this is no less than Redis gave. Only an account per agent would stop it, and the person found that too heavy.
+
+**The person's own tmux is not covered, and takes no deceit.** An agent that opens busmon in a tmux server that the person started (`tmux new-window busmon`) gets a process whose parent is that
+server and whose variables are the server's: no client above it, no `CLAUDECODE`, no agent's cgroup. Nothing tells it from a busmon that the person opened there, so its yes passes.
+The same holds for any server of the person's that starts programs when asked, such as `screen`.
+
+The other rules of `broker.acl`, such as a reviewer's own rights, have no equivalent here (§11, question 3).
 
 ## 4. The wire
 
@@ -364,7 +398,7 @@ ssh -NL <local>/remote.sock:<data>/agentbus/broker/broker.sock user@host
 AGENT_BUS_BROKER=unix:<local>/remote.sock busmon
 ```
 
-The broker then sees `sshd` as the caller, under the person's uid. No port is opened on either side.
+The broker then sees `sshd` as the caller, under the person's uid: it can do everything but give the person's yes (§3.3). No port is opened on either side.
 
 **Each client's sandbox** [tried on Linux in step 3, with a listening unix socket and a TCP port side by side]:
 
@@ -441,6 +475,18 @@ to forget, and the rule leaves with Redis. `bus.Open` looks at each opening:
   these no project opens, as nobody can tell where it is.
 - The services get `XDG_DATA_HOME` from their environment file, as every other folder, so they find the same file as the shell does.
 
+**A new project is made on the native broker** (step 7), by the acts of the person that create one: `agentbus up`, `start` and `create`.
+
+- New is a name that no broker has: no file, and on Redis no id, no copy and no key but what a dispatcher leaves of a project that was deleted.
+  Redis is asked, so it must answer, and `up` starts it as today: a name that nobody could look for there might be a project of its own.
+- `up` and `start` start the native broker's service first, after every refusal. `create` starts nothing, as before: it says to run `agentbus broker start`.
+- The file is made with the project's id in it. Two creations at once give one project, and one that stopped half way is finished by the next.
+- **It is made on Redis** when `broker.new_projects` is `redis` (`native` by default); when `broker.acl` is on, as the native broker does not have its rules; and when
+  the Redis in use is not on a unix socket or a loopback address, since other machines share its projects. A tunnel looks like a loopback address: the
+  setting is for it. It says only where a project is made, never where one is, and it leaves with Redis.
+- A first write under a name that nobody created (`agentbus -p x status …`) still goes to Redis, and the project is then there. `agentbus init` no longer
+  gives an id to a name that it goes on to refuse, which would have kept it on Redis.
+
 Until Redis goes, its copy of a moved project stays there. Lists show a project once, as the native one, and deleting it deletes both:
 the old copy would otherwise come back as the project. What Redis has goes first, once the project is seen to be quiet, so without
 Redis nothing is deleted, nor while something still runs on that old copy; then the records, in the change that a lease or a running service refuses; the file last, by a `delete` that the
@@ -448,9 +494,10 @@ broker refuses for a project with a record: a late write is never lost. A deleti
 
 What is of the host needs both brokers while there are two. Without Redis there is no list of projects, no deletion, and nobody can
 tell an agent from the person, so what is the person's alone is refused. A backup or a restore of native projects alone needs no Redis.
-The native broker has no ACL: a typed yes that needs `broker.acl` answers there as it does on a Redis without it.
+The native broker has no ACL: a typed yes that needs `broker.acl` on Redis needs there a broker that checks the process (§3.3). One that an older build started
+does not, and the refusal says to restart it.
 
-**A trial of 14 days** on a project that does not matter, chosen by the person, with these stated before it starts:
+**A trial of 14 days** (the person chose on 2026-12-31 to move all their projects instead) on a project that does not matter, chosen by the person, with these stated before it starts:
 
 | Kept if | Stopped if |
 |---|---|
@@ -471,7 +518,7 @@ Each is a pull request to `dev`. Up to step 5 nothing uses the native broker, an
 | 4 | the host unit, `up`, `status`, health, `agentbus update` | 3 |
 | 5 | in three: the whole copy, `Admin`, the space given back (§5.6); backup and restore (§7); the live view of every project (§8.1) | 3 |
 | 6 | the switch of one project, then the trial | 4, 5, the script, and **every family of step 1 converted**, the callers outside `bus/` included |
-| 7 | after the trial: native for new projects; §6's two changes | the person's yes |
+| 7 | native for new projects (§9), then §6's two changes, each its own pull request | the person's yes |
 | 8 | Redis and Docker removed, §8 | the person's yes, and a release that announced it |
 
 Step 6 is in parts, each a pull request, and none moves a project: (a) a project is opened where its file says; (b) the lists of projects,
@@ -505,7 +552,7 @@ in `bus/` then run on both engines until Redis goes:
 2. **The broker at login.** `services.start_at_login` is off by default, but the container comes back by itself after a
    reboot today. Proposed: the broker starts at login, always. Alone it does nothing and uses no CPU; without it, `busmon` and every
    command fail after a reboot until `agentbus up`.
-3. **`broker.acl` goes, with nothing in its place** until some rules move into the broker (§12). It is off by default, and the person found it
+3. **`broker.acl` goes.** The person's own records keep their rule (§3.3); the rest has nothing in its place until it moves into the broker (§12). It is off by default, and the person found it
    too heavy. Someone who turned it on loses a reviewer's own rights: the release notes and the script must say so, and the script stops until
    they accept it.
 4. **Redis is removed for everyone**, not kept as a second engine. Proposed: one release where both work, then none. Two engines for
@@ -515,6 +562,6 @@ in `bus/` then run on both engines until Redis goes:
 
 - **TLS and paired devices**, last, and only after the sensitive rules (approvals, verdicts, deliveries) are checked by the
   broker rather than by its clients. The wire is the same; a caller then has a device's name.
-- **A sender the broker has checked**, from `Hello.Caller`.
+- **A sender the broker has checked** for every entry, as §3.3 does for the person's own.
 - **Search in the history** (FTS5, which this driver has) and **delayed messages**: a due time on an entry.
 - **Native Windows:** not planned. WSL is Linux here.

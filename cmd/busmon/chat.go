@@ -93,6 +93,8 @@ type chatView struct {
 	// The last input, as mergeDialog has it, and an Enter in its short wait.
 	keyAt   time.Time
 	undrawn bool
+	behind  bool // the last input's mark is still to be sent (cardMark)
+	mark    int  // that mark's tick, 0 once it came back: nothing waited behind the input
 	wait    int
 }
 

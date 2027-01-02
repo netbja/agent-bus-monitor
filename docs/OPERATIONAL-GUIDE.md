@@ -378,8 +378,8 @@ clone:
    resumed (every Codex, Grok, Kimi and agy agent): for those, run `agentbus holder drain myapp` and
    answer its question. `No` moves nothing. Master hears when it is done, after 3 failures in a row, and
    about the agents still left 24 hours after your yes, then daily. `updates.drain = "off"` in
-   `config.toml` turns the ask off. Your yes counts only from busmon with the broker ACL on
-   (`./setup.sh acl on`), so no agent can answer it for you. With the ACL off, busmon refuses the
+   `config.toml` turns the ask off. Your yes counts only from busmon, so no agent can answer it for you:
+   the native broker checks it by itself, Redis with its ACL on (`./setup.sh acl on`). On a Redis with the ACL off, busmon refuses the
    yes: run `agentbus holder drain myapp` yourself.
 4. **The old holder goes.** When every agent is on the new build, `holder drain` removes the old
    build's holder itself. `agentbus -p myapp service gc` does the same by hand, and health's

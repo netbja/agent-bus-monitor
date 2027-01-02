@@ -207,18 +207,26 @@ func TestEscEscWithSomethingBetween(t *testing.T) {
 	}
 }
 
-// c in the messages and in a report closes the chat; in the input, the
-// selector's filter and with Esc joined to it, it does not.
-func TestCClosesFromTheMessages(t *testing.T) {
+// c is a letter everywhere in the chat (the person's answer, 2027-01-02): with a
+// message or a report selected it goes to the input, as every free letter. With Esc
+// joined to it, it is neither typed nor a close.
+func TestCIsTypedFromTheMessages(t *testing.T) {
 	for _, w := range []int{236, 151, 150, 80} {
 		m := keys(t, closeShell(t, w), kTab)
 		joined := keys(t, m, kAltC)
-		wantChat(t, joined, "alt+c", true)
-		wantNoChat(t, keys(t, m, 'c'), fmt.Sprint(w, ": c in the messages"))
+		if wantChat(t, joined, "alt+c", true); joined.ui.compose.area.value() != closeDraft {
+			t.Errorf("%d, alt+c: %q", w, joined.ui.compose.area.value())
+		}
+		m = keys(t, m, 'c', 'o')
+		if wantChat(t, m, fmt.Sprint(w, ": c in the messages"), true); m.ui.compose.focus != chatCompose || m.ui.compose.area.value() != closeDraft+"co" {
+			t.Errorf("%d, c in the messages: focus %v, %q", w, m.ui.compose.focus, m.ui.compose.area.value())
+		}
 	}
 	m, id := reviewShell(t)
-	if m = keys(t, pickReport(t, m, id), 'c'); m.chatState() != nil {
-		t.Error("c in a report left the chat open")
+	m = pickReport(t, m, id)
+	before := m.ui.compose.area.value()
+	if m = keys(t, m, 'c'); m.ui.compose == nil || m.ui.compose.area.value() != before+"c" {
+		t.Errorf("c in a report is not typed:\n%s", screen(m))
 	}
 	m = keys(t, closeShell(t, 150), 'c')
 	if wantChat(t, m, "c in the input", true); m.ui.compose.area.value() != closeDraft+"c" {
@@ -394,7 +402,6 @@ func TestCloseWithAQuestionOpen(t *testing.T) {
 		"typing: the chevron": click(chevronX),
 		"typing: Esc Esc":     func(m Model) Model { return escPair(t, m, pass, 100*time.Millisecond) },
 		"typing: alt+esc":     func(m Model) Model { return escPair(t, m, pass, 0) },
-		"typing: c, no input": func(m Model) Model { return keys(t, m, kTab, 'c') },
 	} {
 		m, fw := winShell(t, 236, 60, winAsk("coder", 3), nil)
 		m = sends(t, sends(t, m, kEsc), 'c', kEnter)
@@ -426,7 +433,7 @@ func TestCloseIsRemembered(t *testing.T) {
 		"the ✕":       func(m Model) Model { x, y := closeAt(t, m); return clickAt(t, m, x, y) },
 		"the chevron": func(m Model) Model { x, y := chevronX(t, m); return clickAt(t, m, x, y) },
 		"Esc Esc":     func(m Model) Model { return escPair(t, m, pass, 100*time.Millisecond) },
-		"c":           func(m Model) Model { return keys(t, m, kTab, 'c') },
+		"c":           func(m Model) Model { return keys(t, m, kEsc, 'c') }, // on the page
 	} {
 		m := act(closeShell(t, 236))
 		if o := m.cache_().ChatOpen; o == nil || *o {

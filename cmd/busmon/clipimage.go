@@ -290,6 +290,7 @@ func (m *Model) gotPastedImage(msg pastedImageMsg) {
 		m.ui.flash, m.ui.flashErr = "this image is already in the message: "+msg.path, true
 		return
 	}
+	m.chatToInput(c)
 	dropped := 0
 	c.at = nil                                                          // a path pasted: the popup's query is no longer typed
 	c.area.edit("", func() { dropped = insertPath(&c.area, msg.path) }) // one step, as a paste

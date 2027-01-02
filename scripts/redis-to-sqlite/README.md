@@ -26,6 +26,7 @@ project at work. `FAILED` names the record, and the exit code is 1.
 
 ```bash
 agentbus update                       # an agentbus that knows the native broker: the script checks
+agentbus broker start                 # once a project here is native: without it, nobody can say that no agent runs the script
 agentbus backup --project <project>   # Redis keeps the project too, but a backup is out of reach of a mistake
 agentbus down <project>               # and close each busmon that shows it
 go run . --move <project>

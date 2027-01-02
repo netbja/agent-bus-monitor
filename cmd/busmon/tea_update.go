@@ -63,7 +63,7 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 	if m.afterCard(k) { // the end of an Enter on the chat's card (chat_card.go)
 		return nil
 	}
-	m.ui.keyPasted = m.cardInput(k.Code == keyUp || k.Code == keyDown || k.Code == keyLeft || k.Code == keyRight)
+	m.ui.keyPasted = m.cardInput()
 	pre := m.composeInput() // a pending Enter or Tab becomes text first (compose_enter.go)
 	cmd := m.keyOn(k, msg)
 	return tea.Batch(pre, cmd)
@@ -798,7 +798,7 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		m.refresh()
 		return cmd
 	}
-	if b := l.Banner; b.H > 0 && ms.Y == b.Y && m.drainAlertFirst() { // the notice that a holder is draining (drain.go)
+	if b, d := l.Banner, l.Drain; b.H > 0 && ms.Y == b.Y && m.drainAlertFirst() || d.H > 0 && ms.Y == d.Y { // the notice that a holder is draining, or the update's row (drain.go)
 		cmd := m.openDrain()
 		m.refresh()
 		return cmd

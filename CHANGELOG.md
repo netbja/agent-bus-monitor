@@ -24,7 +24,7 @@ release exists.
   states, the agents as a strip. The Requests and Triage views are gone. A merge is `m` then `y`.
 - The dispatcher starts stopped pop roles and parked agents when work waits. A role that does not deliver
   cannot `git push`. A risky change needs two approvals, others one (`review.depth`).
-- Nothing moves to the native broker: every project stays on Redis. With the ACL on, run `agentbus acl check`
+- A new project is made on the native broker; the projects on Redis stay there (`broker.new_projects`). With the ACL on, run `agentbus acl check`
   after the update. Full notes in [`docs/releases/v0.37.0.md`](docs/releases/v0.37.0.md).
 
 ## v0.36.0 — busmon in three tabs, a typed yes to merge, code intelligence, a drain ask after an update, agent parking, sounds

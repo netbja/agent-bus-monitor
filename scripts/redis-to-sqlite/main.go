@@ -25,6 +25,7 @@ import (
 	"github.com/netbja/agent-bus-monitor/broker/sqlitebroker"
 	"github.com/netbja/agent-bus-monitor/bus"
 	"github.com/netbja/agent-bus-monitor/internal/bothbrokers"
+	_ "github.com/netbja/agent-bus-monitor/internal/openproc" // the broker must see whose process this is
 )
 
 const usage = `usage: redis-to-sqlite [--host <host>] [--dir <folder>] <project>... | --all

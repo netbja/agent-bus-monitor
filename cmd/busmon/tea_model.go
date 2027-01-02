@@ -642,7 +642,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case tea.PasteStartMsg:
 		m.ui.sawPaste, m.ui.esc = true, escMark{}
 		m.mergePaste()
-		m.cardInput(false)
+		m.cardInput()
 		// A pending Enter or Tab is text from the paste's start: its body may
 		// come after the key's tick (reviewer-codex r1).
 		cmd := m.composeInput()
@@ -651,7 +651,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case tea.PasteMsg:
 		m.ui.sawPaste, m.ui.esc = true, escMark{}
 		m.mergePaste()
-		m.cardInput(false)
+		m.cardInput()
 		m.keyed()
 		pre := m.composeInput() // a pending Enter or Tab becomes text first (compose_enter.go)
 		switch {
@@ -683,6 +683,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case runTickMsg:
 		m.runTick(msg.seq)
 	case tea.MouseClickMsg:
+		m.ui.keyRepeat, m.ui.keyPasted = false, false // they say what the last key was, and this is none
 		if c := m.ui.compose; c != nil && c.chat != nil {
 			c.chat.wait = 0 // an Enter on the card that waited was not alone
 		}
@@ -821,7 +822,7 @@ func (m *Model) refresh() {
 	m.ro.set(m.readOnly())
 	banner := m.bannerShown() // the pause banner, else the stopped project's (pausebanner.go)
 	page := m.pageWidth()
-	m.layout = withDrain(len(m.drainRows()), m.height, func(h int) shellLayout {
+	m.layout = withDrain(m.updateLine(page) != nil, m.height, func(h int) shellLayout {
 		if banner {
 			return withBanner(shellLayoutFor(page, h-1, c, m.ui.view, m.ui.tab))
 		}

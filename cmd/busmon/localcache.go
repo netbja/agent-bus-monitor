@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/netbja/agent-bus-monitor/holderdrain"
 	"github.com/netbja/agent-bus-monitor/internal/files"
 )
 
@@ -31,6 +32,9 @@ type busmonCache struct {
 	// AgentsView is the agents' view the person picked (agentsViewNames), ""
 	// before that: one line (redesign build plan §6.1).
 	AgentsView string `json:"agents_view,omitempty"`
+	// DrainCleared is the failed update of the agents whose row the person
+	// cleared (drain-line §4.4): it stays cleared, and the next one shows.
+	DrainCleared holderdrain.RunID `json:"drain_cleared,omitzero"`
 }
 
 func busmonCachePath(project string) string {

@@ -314,7 +314,7 @@ func TestReadProgressOfARun(t *testing.T) {
 		`{"at":9,"state":"ended","kind":"stopped","text":"stopped"}`,
 		`{"at":9,"state":"started","pid":43}`,
 	)
-	if r.PID != 42 || !r.Ended || r.EndKind != EndStopped || r.At != 9 {
+	if r.PID != 42 || r.ID() != (RunID{42, 1}) || !r.Ended || r.EndKind != EndStopped || r.At != 9 {
 		t.Errorf("%+v", r)
 	}
 	var got []string

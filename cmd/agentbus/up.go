@@ -845,7 +845,7 @@ func realUpDepsIn(stdin io.Reader, stdout, stderr io.Writer) upDeps {
 	paths, _ := service.PathsFrom(os.Getenv)
 	host, _ := os.Hostname()
 	return upDeps{
-		Life: func(project string) error { return lifeUp(project, startBroker(stdout, stderr)) },
+		Life: func(project string) error { return lifeUp(project, startBroker(stdout, stderr), startNative(stdout), stdout) },
 		Bootstrap: func(args []string) error {
 			repo, err := repoDir(os.Getenv)
 			if err != nil {
