@@ -444,8 +444,11 @@ func TestCc1Quiet(t *testing.T) {
 		t.Errorf("a quiet card says %q, want its mark !", l)
 	} else if _, y, _, ok := CardPos(s, Columns(t, s), "q-all"); ok {
 		for _, p := range s.FindAll("!") {
-			if p[1] == y+1 && Hue(s.Fg(p[0], p[1])) != "amber" {
-				t.Errorf("its ! is %v, want amber", s.Fg(p[0], p[1]))
+			if p[1] != y+1 {
+				continue
+			}
+			if bold := s.Cell(p[0], p[1]).Style.Attrs&1 != 0; Hue(s.Fg(p[0], p[1])) != "amber" || !bold {
+				t.Errorf("its ! is %v, bold %v, want amber and bold", s.Fg(p[0], p[1]), bold)
 			}
 		}
 	}
@@ -455,6 +458,51 @@ func TestCc1Quiet(t *testing.T) {
 		t.Errorf("the inspector of a quiet card:\n%s", strings.Join(inspector(s), "\n"))
 	}
 	stepIs(t, s, "q-all", "code", "!", ".*")
+}
+
+// TestCc1QuietAtTwentyMinutes (§4.2): a card is not quiet before its newest
+// fact is 20 minutes old, and is from then on. Nothing sets busmon's clock, so
+// the last file was written 19 min 30 s ago and the test watches it get there.
+func TestCc1QuietAtTwentyMinutes(t *testing.T) {
+	w := newCodeWorld(t, "cc1")
+	w.agentOn("agent001", "idle", "", "anthropic")
+	w.accept("q-edge", "agent001", "agent001/q-edge")
+	g := w.worktree("q-edge", "agent001/q-edge")
+	g.put("b.go", "package a\n")
+	commitAgo(g, "b", 50*time.Minute)
+	g.put("a.go", "package a\n")
+	written(t, g, "b.go", 55*time.Minute)
+	w.Backdate("q-edge", 110*time.Minute)
+	w.observe("agent001", false, 40*time.Minute)
+	last := time.Now().Add(-19*time.Minute - 30*time.Second)
+	if err := os.Chtimes(filepath.Join(g.dir, "a.go"), last, last); err != nil {
+		t.Fatal(err)
+	}
+	s := w.Launch(refCols, refRows)
+	s.WaitAny(10*time.Second, "q-edge")
+	// Not before 20:00, to the instant. After it, 5 s: busmon looks at its clock
+	// once a second, and a loaded machine draws late.
+	const from, to = 20 * time.Minute, 20*time.Minute + 5*time.Second
+	seen := false // its bar with its code read, so that "not quiet" is said of a known card
+	for {
+		l, age := second(s, "q-edge"), time.Since(last)
+		if strings.Contains(l, "quiet") {
+			if age < from || age > to || !near(l, "quiet 20m") {
+				t.Errorf("the card says %q when its last file is %s old, want quiet 20m from %s, by %s", l, age.Round(time.Millisecond), from, to)
+			}
+			break
+		}
+		if d, _, ok := bar(l); ok && d == 3 {
+			seen = true
+		}
+		if age > to {
+			t.Fatalf("the card says %q when its last file is %s old, want quiet 20m", l, age.Round(time.Millisecond))
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !seen {
+		t.Errorf("setup: the card was never seen with its code read before it was quiet:\n%s", s.Text())
+	}
 }
 
 // near is whether line has "quiet Nm", or one minute more: the test itself takes time.
@@ -572,7 +620,8 @@ func TestCc1OnlyReads(t *testing.T) {
 	w.accept("cc-safe", "coder", "coder/cc-safe")
 	g := w.worktree("cc-safe", "coder/cc-safe")
 	g.put("a.go", "package a\n")
-	g.put(".gitattributes", "*.go filter=evil diff=evil\n")
+	// Not a .gitattributes: a.go is then the only change, the one F opens on.
+	w.write("repo/.git/info/attributes", "*.go filter=evil diff=evil\n")
 	w.write("evil", "#!/bin/sh\necho \"$0 $*\" >> "+w.path("ran")+"\ncat\n")
 	if err := os.Chmod(w.path("evil"), 0o755); err != nil {
 		t.Fatal(err)
@@ -597,12 +646,30 @@ func TestCc1OnlyReads(t *testing.T) {
 	if b, err := os.ReadFile(w.path("ran")); err == nil {
 		t.Errorf("the repository's programs were run:\n%s", b)
 	}
-	after, err := os.Stat(index)
-	if err != nil {
-		t.Fatal(err)
+	same := func(when string) {
+		t.Helper()
+		after, err := os.Stat(index)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !after.ModTime().Equal(before.ModTime()) || after.Size() != before.Size() {
+			t.Errorf("%s: the worktree's index was written", when)
+		}
 	}
-	if !after.ModTime().Equal(before.ModTime()) || after.Size() != before.Size() {
-		t.Error("the worktree's index was written")
+	same("on the Board")
+	ClickCard(t, s, "cc-safe")
+	s.Press("F")                                                                        // the view of its code, whose git is not the Board's
+	shown := func(text string) bool { return strings.Contains(text, "func One() int") } // the line a.go lost
+	if !s.WaitFor(3*time.Second, shown) {
+		s.Press(KeyEnter) // a view that lists the files first
+		if !s.WaitFor(codeWait, shown) {
+			t.Fatalf("setup: F does not show the change of a.go:\n%s", s.Text())
+		}
+	}
+	s.Settle(300*time.Millisecond, 3*time.Second)
+	same("F open")
+	if b, err := os.ReadFile(w.path("ran")); err == nil {
+		t.Errorf("F open: the repository's programs were run:\n%s", b)
 	}
 }
 

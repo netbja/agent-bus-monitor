@@ -37,7 +37,7 @@ One module in `cmd/busmon`, beside `worktree_git.go` and behind its guards. It i
 **the code** (where it is, its two ends, its files with their counts), **none** with one sentence, or **not known** with one sentence. No caller sees git.
 
 **It never writes in the repository, its index included**: an agent commits there at the same time, and git takes the index's lock to write it. Today's guards do not hold this.
-`GIT_OPTIONAL_LOCKS=0` stops `git status`, and not `git diff`, which still writes the index when a file was only touched (git 2.98.0, tried on a scratch repository). `cc1` adds `-c diff.autoRefreshIndex=false` to `wtGitFlags`, which stops it.
+`GIT_OPTIONAL_LOCKS=0` stops `git status`, and not `git diff`, which still writes the index when one of the files it is asked about was only touched (git 2.98.0, tried on a scratch repository). `cc1` adds `-c diff.autoRefreshIndex=false` to `wtGitFlags`, which stops it.
 
 ### 3.1 Where the code is
 
@@ -256,7 +256,7 @@ With `NO_COLOR`, `+` and `−` alone carry the change.
 
 `agentbus board drift` lists four merged tasks still in Review (`chat-simple-5`, `dev-scrub-red`, `drain-line-dl1`, `idea-add-help`). The dispatcher can close them by itself (`FencedRequestMerged`), and did not. This is the separate point of the brief, and not part of this spec.
 
-Today's `F` overlay writes the index of the worktree it shows, by the `git diff` above, so a commit of its agent at that moment can fail on `index.lock`. `cc1` ends it, since the overlay's git has the same flags.
+Today's `F` overlay writes the index of the worktree it shows, by the `git diff` that lists its files, so a commit of its agent at that moment can fail on `index.lock`. `cc1` ends it, since the overlay's git has the same flags.
 
 ## Acceptance tests
 
@@ -268,7 +268,7 @@ Each sentence was proved on a throwaway prototype: the wrong build beside it, al
 
 | Sentence | Test | The wrong build |
 |---|---|---|
-| §3 the repository's programs are never run, its index never written | `TestCc1OnlyReads` | the guards of the environment left out; `diff.autoRefreshIndex` left as it is |
+| §3 the repository's programs are never run, its index never written | `TestCc1OnlyReads` | the guards of the environment left out; `diff.autoRefreshIndex` left as it is; the same for the git behind `F` alone |
 | §3.1 the PR's commit: the title ends with its number | `TestCc2TheSign` | the number anywhere in the title |
 | §3.1 the delivery's head before the review's | `TestCc2TheSign` | the delivery not read |
 | §3.1 a head already in the base: `review_base` | `TestCc2TheSign` | `review_base` not read |
@@ -283,7 +283,8 @@ Each sentence was proved on a throwaway prototype: the wrong build beside it, al
 | §4.1 closed with no merge record is `?` | `TestCc1Merged` | `·` |
 | §4.2 each line of the mark's table, but the first | `TestCc1TheMark` | the second card at work; the oldest card the current one; held, background and declared not told apart; the mark still |
 | §4.2 it stands still with no animation or no dispatcher | `TestCc1TheMarkStandsStill` | each of the two not read |
-| §4.2 quiet: 20 minutes from the newest of four facts, all known | `TestCc1Quiet` | each fact left out; 16 and 23 minutes; an agent not seen; a muted mark |
+| §4.2 quiet: from the newest of four facts, all known; its mark amber and bold | `TestCc1Quiet` | each fact left out; 16 and 23 minutes; an agent not seen; a muted mark; one not bold |
+| §4.2 not before 20 minutes, and from then on | `TestCc1QuietAtTwentyMinutes` | 5 seconds early; 10 seconds late |
 | §4.3 the word leaves, then the owner | `TestCc1WhatLeavesFirst` | the owner first; the owner never there |
 | §4.4, §4.5 each fact once | `TestCc1EachFactOnce` | the age given twice |
 | §5.1 the sign's two looks; blue until this commit is opened | `TestCc2TheSign`, `TestCc2TheSignSaysWhatIsNew` | the looks swapped; a new commit not new; a file makes it new; not kept |
