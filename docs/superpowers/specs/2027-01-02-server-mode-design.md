@@ -1,7 +1,7 @@
-# Server mode: the broker and the team under accounts of their own
+# Three modes: classic, simple, secure
 
-- Status: r1, a draft to work on with the person. Nothing is built, nothing is agreed but §1's frame. Its acceptance tests
-  are not written: they come once §11's question 1 is answered.
+- Status: r2, a draft to work on with the person. Nothing is built. **Decided by the person on 2027-01-02: three modes to choose from** (§2). r1 had two.
+  The acceptance tests are not written: they come with step S0.
 - Asked by the person on 2027-01-02: today's use stays the default, under one's own account; a second mode, for a server or a company, runs agentbus
   as a system service with a dedicated account. Every Linux, systemd first; macOS; Windows through WSL. An agent may work on another machine.
 - Base: origin/dev `44593faa`, with PR 1456 at `236f0945` and PR 1487 (both open). **[code]** was read there, **[probe]** is §10.
@@ -10,45 +10,63 @@
 
 ## 1. The short version
 
-- **Two modes.** *User mode* is what exists: nothing changes, and it stays the default. *Server mode* is installed on purpose, by root.
-- **Server mode has two accounts**, never one per agent: `agentbus` keeps the data, `agentbus-team` runs the agents. People keep their own accounts.
-- **The yes is then proven by the kernel.** An agent runs under an account that is not a person's. It can neither write a yes nor open the
-  project's file. That closes the limit that broker §3.3 states for user mode.
+| Mode | Who runs what | Can an agent give a yes in the person's place? | For |
+|---|---|---|---|
+| **classic** (default) | everything in the person's own session, as today | one that sets out to deceive can | one's own machine |
+| **simple** | one account, `agentbus`, runs the broker and the agents | not by asking the broker; it still can by editing the project's file | a server that is one's own |
+| **secure** | `agentbus` keeps the data, `agentbus-team` runs the agents | **no** | several people, a company |
+
+- In simple and secure, called **service modes** here, people keep their own accounts, and a yes is proven by the uid that the kernel gives.
+- **They are one design.** The same rule in the broker, the same paths, the same start, the same commands. Secure adds one account and changes the owner of one
+  directory. So the third mode costs an install option, not a third branch in the code.
+- **Classic does not change.** Nothing below applies to it, and nobody leaves it without asking.
 - **Two processes to start**, whatever starts them. systemd, OpenRC, runit and launchd each get a short file; for any other, agentbus prints the two command lines.
-- **A remote agent** comes in with a pass, over SSH, exactly as in user mode.
+- **A remote agent** comes in with a pass, over SSH, in the three modes.
 
 Words used below: a **person** is a human's login account allowed to use the installation; the **team** is every agent, with what runs them (the holder, the
-dispatcher, the missions); the **keeper** is the broker with its files.
+dispatcher, the missions); the **keeper** is the broker with its files. In simple, the keeper and the team are the same account.
 
-## 2. Why two accounts
+## 2. The modes, and what each one protects
 
-| | What an agent can do | The person's yes | Verdict |
+| | classic | simple | secure |
 |---|---|---|---|
-| A. User mode | write the project's file itself, as the person | judged from the process's ancestry; can be deceived (broker §3.3) | stays the default |
-| B. Only the broker has an account; agents run as the person | no longer open the file | **weaker than today**: agents and person have the same uid, and the broker can no longer read their variables or executable **[probe]** | no |
-| C. One account for the broker and the team | write the project's file, as the broker | proven by the uid on the socket, and forged in the file | no: half of the gain |
-| **D. One for the broker, one for the team** | neither | **the uid, given by the kernel** | **taken** |
-| E. One account per agent | neither, nor touch another agent | the same as D | no: the person found it too heavy (2026-12-05) |
+| An agent asks the broker for a yes | refused, judged from its ancestry (broker §3.3) | refused, by its uid | refused, by its uid |
+| An agent hides where it comes from, then asks | **may pass** | refused | refused |
+| An agent edits the project's file | **possible** | **possible** | refused by the system |
+| An agent reads the person's own files (`~/.ssh`, mail, other projects) | **possible**, but for the client's own rules | refused, where the home is closed | the same |
+| An agent reads or stops another agent | possible | possible | possible |
+| Another account of the machine | refused | refused | refused |
+| Survives a sign-out and a reboot | with linger | yes | yes |
+| To install | nothing | root, once | root, once |
 
-B is the one that comes to mind first, and it is the trap. PR 1456 tells an agent by its variables and its executable. Linux hides both from another account unless it has
-`CAP_SYS_PTRACE`, which would give the broker every process of the machine. So a broker of its own account needs agents of another account than the person's.
+In this table an agent is one of the team. An agent that a person starts under their own account is another matter in every mode (§3).
 
-D costs one more account than C, made by the same command.
+`server check`, `server install` and busmon's Health each say the bold line of their mode in plain words. For simple: *an agent can still change the project's file, and so forge a yes. `secure` closes that.*
+
+- **From one to another:** `sudo agentbus server install --secure` on a simple installation makes the second account, stops the team, gives it its directory, and starts
+  again. The data does not move. `--simple` goes back. From classic, a project is moved by `server adopt` (§8).
+- **Choosing:** `server install` has no silent default. It asks, with secure proposed first, and a script must name `--simple` or `--secure`.
+
+Not taken:
+
+- **The broker alone under its own account, the agents staying with the person.** It comes to mind first, and it is a trap: **weaker than classic**. Agents and person
+  would have the same uid, and the broker could no longer read their variables or executable, by which PR 1456 tells an agent **[probe]**. `CAP_SYS_PTRACE` would give them back, with every process of the machine.
+- **One account per agent.** The person found it too heavy (2026-12-05).
 
 ## 3. Who may do what
 
 | Who | Proven by | Reads | Writes |
 |---|---|---|---|
 | a person | uid in the group `agentbus-people`, not the team's nor the keeper's | every project of the installation | all, the person's own records included (`bus.PersonOnly`) |
-| the team | uid of `agentbus-team` | every project | all but `bus.PersonOnly`, a restore, a deletion, `external add` |
+| the team | uid of `agentbus-team`; of `agentbus` in simple | every project | all but `bus.PersonOnly`, a restore, a deletion, `external add` |
 | an external agent | its pass (external §4) | its projects | external §5's list |
 | root | | | installs, updates, removes. The broker does not take a yes from it |
 | anybody else | | nothing: the socket's directory refuses **[probe]** | nothing |
 
-- **The rule is the broker's**, at each request, where PR 1456 put it (`server.personal`). In server mode the uid replaces the ancestry.
+- **The rule is the broker's**, at each request, where PR 1456 put it (`server.personal`). In a service mode the uid replaces the ancestry. It is one rule for simple and secure: *the keeper's and the team's uid are never a person's.*
 - **What is left of the ancestry check.** A person may still start `claude` in their own terminal, under their own uid. The broker refuses a yes when a program in the ancestry is
   an agent's client, or when `sshd` itself asks (a tunnel). It reads that from the command line, which another account can read **[probe]** but which a program can
-  rewrite. So this part is best effort, and the rule to give people is: *in server mode, agents run in the team, or with a pass.* busmon and agentbus also check their own variables, as today.
+  rewrite. So this part is best effort, and the rule to give people is: *in a service mode, agents run in the team, or with a pass.* busmon and agentbus also check their own variables, as today.
 - **Inside the team nothing changes**: one agent can still speak as another to the same degree as today. Reviews keep their current value.
 - Each record of a person's act gains `by`, the login name that the broker read from the uid. Additive. With one person it changes nothing; with several the audit tells who.
 - The group is read from the system at each yes, not at start: taking somebody out of it counts at once for a yes. Their open connections end at the next request.
@@ -62,6 +80,8 @@ D costs one more account than C, made by the same command.
 | `AGENT_BUS_AGENT`, `from` | anybody | no: never used for a right |
 
 ## 4. Where things are
+
+The paths are the same in simple and secure. In simple, the *account* `agentbus` owns what belongs to `agentbus-team` here; the directories keep their names, so changing mode moves no file.
 
 | | Linux | Owner, mode |
 |---|---|---|
@@ -86,7 +106,7 @@ Two processes, in the foreground, that log on stderr and end on SIGTERM:
 | | Runs as | Command |
 |---|---|---|
 | the keeper | `agentbus` | `agentbus broker run` |
-| the team | `agentbus-team` | `agentbus server team`: starts each project's services and keeps them |
+| the team | `agentbus-team` (`agentbus` in simple) | `agentbus server team`: starts each project's services and keeps them |
 
 The same static binary serves every distribution, glibc or musl: it builds without cgo today **[probe]**. So only the file that starts it differs.
 
@@ -106,9 +126,9 @@ The same static binary serves every distribution, glibc or musl: it builds witho
   `PrivateUsers` or `ProtectProc`: it must read the uid and the ancestry of who asks.
 - `After=`, never `Requires=`: a broker that restarts does not stop the team (broker §3.1).
 - **WSL.** Recent Ubuntu has systemd by default, others need `[boot] systemd=true` in `/etc/wsl.conf` (WSL 0.67.6 or later). Microsoft says that a service does **not** keep the WSL
-  instance alive: closing the last window may stop the team. So server mode on WSL is for trying it, and `server check` says it. `/mnt/c` stays refused for data.
+  instance alive: closing the last window may stop the team. So a service mode on WSL is for trying it, and `server check` says it. `/mnt/c` stays refused for data.
 - **macOS comes last, after a trial.** Apple's support calls such accounts brittle: they can vanish with a system reinstall or a migration, and a daemon under one runs in a mixed
-  context. Whether `claude` can sign in there, where it may need a Keychain, is not known. On a Mac, user mode is the answer until that is tried.
+  context. Whether `claude` can sign in there, where it may need a Keychain, is not known. On a Mac, classic is the answer until that is tried.
 
 ## 6. What a person does, day to day
 
@@ -122,7 +142,7 @@ A person signs in to the server with their own account, often over SSH, and runs
    the group `agentbus-people`, with the same frames. The rule that a process inside an agent's terminal may not type stays.
 
 **The largest unknown is busmon.** 35 of its files hold code that reads the machine's files directly (settings, history, worktrees, memory, sign-in state) **[code]**. Each must be listed and take one of three ways: readable by the
-group, asked through the command of point 2, or absent in server mode and said so. Nothing secret is opened: the clients' sign-ins stay 0600. Step S0 makes that list before anything is promised.
+group, asked through the command of point 2, or absent in a service mode and said so. Nothing secret is opened: the clients' sign-ins stay 0600. Step S0 makes that list before anything is promised.
 
 **Signing the clients in** is done once, by a person: `agentbus server login claude` opens the client as the team. Whether a subscription may serve a shared account is for each client's own terms:
 not checked here, to be read before a company does it.
@@ -131,39 +151,39 @@ not checked here, to be read before a company does it.
 
 ## 7. Agents on another machine
 
-| Case | In server mode |
+| Case | In a service mode |
 |---|---|
-| an agent works elsewhere and takes part in the project | a pass and an SSH link (external §6). The **keeper's** account holds the link and its SSH key, out of the team's reach. That agent is never a person, whatever its account there |
+| an agent works elsewhere and takes part in the project | a pass and an SSH link (external §6). The **keeper's** account holds the link and its SSH key, out of the team's reach in secure. That agent is never a person, whatever its account there |
 | a person allows it | `agentbus external add kimi --ssh me@box`: a person's act, by the uid. The pass is handed over with the person's own SSH |
 | the team is on the server, the agent on a person's laptop | the same pass, `ssh -N -L` from the laptop (external §6) |
 | tests sent to another machine | `[nodes.<name>]` as today, in the team's settings. Still no access to the bus |
 | agents that agentbus itself starts elsewhere (remote-nodes, step A) | still not decided, and not decided here. Nothing in this spec stands in its way: it would use a pass |
 | a person who is elsewhere | signs in to the server over SSH and runs busmon there: their uid, so their yes counts. A tunnel to the socket gives no yes (§3) |
 
-So there is one way in for what is not on the machine, and the two accounts change only who holds the link. It needs external's step E3, which is not built.
+So there is one way in for what is not on the machine, and the mode changes only who holds the link. It needs external's step E3, which is not built.
 
 ## 8. Commands
 
 | | |
 |---|---|
-| `sudo agentbus server install` | shows what it will make (accounts, directories, files, the sudo rule), asks once, does it, starts both, runs `check`. Again on an installed machine: only what differs. `--print` changes nothing |
+| `sudo agentbus server install [--simple\|--secure]` | asks for the mode, shows what it will make (accounts, directories, files, the sudo rule), asks once, does it, starts both, runs `check`. Again on an installed machine: only what differs. `--print` changes nothing |
 | `sudo agentbus server people add\|remove <login>` | who is a person. The one who ran `install` with sudo is proposed first |
 | `agentbus server check` | each line of §4 and §5 as found, with the command that repairs it |
 | `agentbus server adopt <project>` | moves a project from a person's own broker: stops it, backup, restore in the server's, checks the counts, and keeps the old file aside. Nothing is ever moved without this command |
 | `sudo agentbus server remove` | stops and removes the files it wrote. Data and accounts stay, and it says where |
 | `sudo agentbus update` | the binaries belong to root, so the update does too. The automatic updater is off in this mode |
 
-Every command refuses inside an agent. In busmon: one line in Health, `server mode: broker agentbus, team agentbus-team, you are a person`. No setting turns the mode on from busmon: it takes root.
+Every command refuses inside an agent. In busmon: one line in Health, `mode: secure, you are a person`. No setting turns the mode on from busmon: it takes root.
 
 ## 9. Order of work
 
-Nothing starts before PR 1456 and PR 1487 are merged and Redis is removed: this touches the same lines, and server mode has the native broker only.
+Nothing starts before PR 1456 and PR 1487 are merged and Redis is removed: this touches the same lines, and the service modes have the native broker only.
 
 | Step | What | Done when |
 |---|---|---|
 | S0 | the list of every file that busmon and `agentbus` read or write directly, and its way (§6). A document, and the acceptance tests | the person has seen what busmon would lose |
-| S1 | the broker serves another account: §3's rule, the two directories, `broker.address`, `by` | with three real accounts in a container: a person's yes passes, the team's is refused, a stranger does not connect |
-| S2 | `server install`, `check`, `people`, `remove` on systemd; the team by linger; the sudo rule | a fresh Debian and a fresh Fedora run a project after a reboot, nobody signed in |
+| S1 | the broker serves another account: §3's rule, the two directories, `broker.address`, `by` | with real accounts in a container, in simple and in secure: a person's yes passes, the team's is refused, a stranger does not connect |
+| S2 | `server install`, `check`, `people`, `remove` on systemd; the team by linger; the sudo rule; simple to secure and back | a fresh Debian and a fresh Fedora run a project after a reboot, nobody signed in |
 | S3 | terminals and busmon across accounts | a day's work on the server, from a person's account |
 | S4 | `adopt`, `update` | a real project moved, and back |
 | S5 | OpenRC and runit, `--print` | the same as S2 on Alpine and Void |
@@ -176,12 +196,13 @@ Nothing starts before PR 1456 and PR 1487 are merged and Redis is removed: this 
 | Case | Wanted |
 |---|---|
 | each `PersonOnly` record, as a person, the team, root, the keeper | taken from the person alone, in an `apply`, an `ack`'s change, a `create` and a restore |
-| the team opens `/var/lib/agentbus/*.db`, `externals.json`, the SSH key | refused by the system |
+| the team opens `/var/lib/agentbus/*.db`, `externals.json`, the SSH key | secure: refused by the system. Simple: it can, and `server check` says so |
 | the team runs `sudo`, in any form | refused |
 | a person removed from the group, connection open | the next request is refused |
 | a person's yes under `claude`; through `ssh -L`; with `hidepid=2` | refused, each with its reason |
 | a yes through the command of §6, point 2 | refused: the team's uid |
-| user mode, the whole suite | not one difference |
+| simple, then `--secure`, then `--simple`, with a project at work | no message lost, the clients still signed in, each file's owner as §4 says |
+| classic, the whole suite | not one difference |
 
 ## 10. What was tried, 2027-01-02
 
@@ -202,7 +223,10 @@ Read: Apple developer forums 856568 (role accounts), Microsoft Learn "Use system
 
 ## 11. For the person to decide
 
-1. **Two accounts, one for the data and one for the agents (D).** Proposed: yes. The rest of this document depends on it.
-2. **Several people on one installation:** proposed, all with the same rights at first, each named in the audit.
-3. **Order of systems:** proposed, systemd, then OpenRC and runit, then macOS after a trial.
-4. **When:** proposed, after Redis is removed; S0 alone can be done before.
+Decided on 2027-01-02: three modes, classic, simple and secure.
+
+Still open, each with what is proposed. None stops S0.
+
+1. **Several people on one installation:** all with the same rights at first, each named in the audit.
+2. **Order of systems:** systemd, then OpenRC and runit, then macOS after a trial.
+3. **When:** after Redis is removed; S0 alone can be done before.
