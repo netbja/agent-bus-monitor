@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -36,7 +37,9 @@ type Action struct {
 	Record *Record
 
 	results []Result
-	said    map[string]string        // each agent's last line
+	said    map[string]string        // each agent's last line, as printed
+	noted   map[string]string        // the same, as recorded: some lines are for the record alone
+	worked  time.Time                // when NowFile was last written
 	seen    map[termhost.TermID]bool // looked at once: a background judgement compares two looks
 	unread  map[string]int           // looks in a row that could not read its terminal
 	asked   bool
@@ -50,14 +53,14 @@ const stopEvery = 100 * time.Millisecond
 const unreadLooks = 3
 
 // Open starts the drain's record at path and says how to bring back each agent
-// that the last run, cut in the middle of a move, left with no terminal. What
+// that an earlier run left with no terminal. What
 // that run wrote is not trusted: a role the project does not know is dropped,
 // and the command is made here, only once no holder has the role live.
 func (a *Action) Open(ctx context.Context, path string) error {
 	var snaps map[string]bus.AgentSnapshot
 	var l termhost.Look
 	var lerr error
-	stopped := stoppedBy(path)
+	stopped := stoppedBy(recordLines(path))
 	if len(stopped) > 0 {
 		var err error
 		if snaps, err = a.Bus.Agents(ctx); err != nil {
@@ -70,20 +73,24 @@ func (a *Action) Open(ctx context.Context, path string) error {
 		_, live := l.Live(s.Role)
 		return !known || live
 	})
+	kind := KindStoppedBefore
+	if lerr != nil || l.Unknown() != nil {
+		kind = KindPerhapsStopped
+	}
 	carried := make([]Line, 0, len(stopped)) // for the next run, if they stay stopped
 	for _, s := range stopped {
-		carried = append(carried, Line{Role: s.Role, State: StateClosing, Profile: s.Profile, Session: s.Session})
+		carried = append(carried, Line{Role: s.Role, State: StateClosing, Kind: kind, Profile: s.Profile, Session: s.Session})
 	}
 	r, err := openRecord(path, a.Now, carried)
 	if err != nil {
 		return err
 	}
 	a.Record = r
-	if lerr != nil || l.Unknown() != nil {
+	if kind == KindPerhapsStopped {
 		return nil
 	}
 	for _, s := range stopped {
-		a.print(s.Role + ": stopped by a drain that was cut in its move: run " + relaunch.RecoveryCommand(a.Project, s.Role, s.Profile, s.Session))
+		a.print(s.Role + ": stopped by an earlier drain: run " + relaunch.RecoveryCommand(a.Project, s.Role, s.Profile, s.Session))
 	}
 	return nil
 }
@@ -105,7 +112,7 @@ func (a *Action) say(role, state, text string) {
 // sayWaiting is say of the agent of s, waited for. Its background work is one
 // reason whatever its programs: they start and end all the time.
 func (a *Action) sayWaiting(s sight) {
-	l := Line{Role: s.term.Name, State: StateWaiting,
+	l := Line{Role: s.term.Name, State: StateWaiting, Kind: s.skip.kind,
 		Text: "waiting: " + strings.NewReplacer("it declares ", "", "its terminal shows it ", "").Replace(s.skip.why)}
 	if s.skip.kind == KindBackground {
 		a.tellOf(l, "", s.skip.kind)
@@ -122,16 +129,46 @@ func (a *Action) tell(l Line, next string) {
 
 // tellOf is tell of l, whose reason is said again only once another came.
 func (a *Action) tellOf(l Line, next, reason string) {
-	key := l.State + reason
-	if a.said[l.Role] == key {
+	if key := l.State + reason; a.said[l.Role] != key {
+		a.said[l.Role] = key
+		if !a.Once { // its table says it
+			a.print(l.Role + ": " + l.Text + next)
+		}
+	}
+	a.note(l, reason)
+}
+
+// note is tellOf for the record alone. A change of kind is one of reason.
+func (a *Action) note(l Line, reason string) {
+	key := l.State + l.Kind + reason
+	if a.noted[l.Role] == key {
 		return
 	}
-	a.said[l.Role] = key
+	a.noted[l.Role] = key
 	l.Text = Plain(l.Text)
-	if !a.Once { // its table says it
-		a.print(l.Role + ": " + l.Text + next)
-	}
 	a.Record.add(l)
+}
+
+// noteAll records who takes part before anyone is looked at: each of names with
+// no line in this run waits, and one with a line that is there no more, and that
+// this run did not move, is gone.
+func (a *Action) noteAll(names []string) {
+	for _, role := range slices.Sorted(maps.Keys(a.noted)) {
+		if !slices.Contains(names, role) && !slices.ContainsFunc(a.results, func(r Result) bool { return r.Agent == role && r.Outcome == "moved" }) {
+			a.Record.add(Line{Role: role, State: StateGone})
+			delete(a.noted, role)
+		}
+	}
+	for _, role := range names {
+		if _, ok := a.noted[role]; !ok {
+			a.note(Line{Role: role, State: StateWaiting, Kind: KindNotLooked, Text: "waiting: " + KindNotLooked}, "")
+		}
+	}
+}
+
+// forTheEnd is the line of s, which only a yes moves, while the drain goes on.
+func (s sight) forTheEnd() Line {
+	return Line{Role: s.term.Name, State: StateWaiting, Kind: s.kind(), Text: "left for the end: " + s.obstacles()}
 }
 
 func (a *Action) stopping() bool {
@@ -157,7 +194,7 @@ func (a *Action) wait(d time.Duration) {
 // Run runs the drain and reports it. A cancelled ctx would cut a move in two:
 // what ends a drain is Stop.
 func (a *Action) Run(ctx context.Context) Report {
-	a.said, a.seen, a.unread = map[string]string{}, map[termhost.TermID]bool{}, map[string]int{}
+	a.said, a.noted, a.seen, a.unread = map[string]string{}, map[string]string{}, map[termhost.TermID]bool{}, map[string]int{}
 	rep := a.run(ctx)
 	rep.Project, rep.Build, rep.Results = a.Project, a.Build, append([]Result{}, a.results...)
 	a.Record.End(rep)
@@ -168,6 +205,11 @@ func (a *Action) run(ctx context.Context) (rep Report) {
 	agents := map[string]bool{}
 	end := func(code int, summary string) Report {
 		return Report{Agents: len(agents), Exit: code, Summary: summary}
+	}
+	stopped := func(summary string) Report {
+		r := end(Skipped, "stopped: "+summary)
+		r.stopped = true
+		return r
 	}
 	broken := func(err error) Report {
 		r := end(1, "holder drain: "+err.Error())
@@ -193,12 +235,13 @@ func (a *Action) run(ctx context.Context) (rep Report) {
 			names, terms = byAgent(ctx, a.Deps, olds)
 			// one that left the old build by another way is skipped no more
 			a.results = slices.DeleteFunc(a.results, func(r Result) bool { return r.Outcome == "skipped" && !slices.Contains(names, r.Agent) })
+			a.noteAll(names)
 		}
 		switch {
 		case a.stopping() && err != nil:
-			return end(Skipped, fmt.Sprintf("stopped: %d moved, how many keep their old terminal is unknown: %v", a.moves(), err))
+			return stopped(fmt.Sprintf("%d moved, how many keep their old terminal is unknown: %v", a.moves(), err))
 		case a.stopping() && len(names) > 0:
-			return end(Skipped, fmt.Sprintf("stopped: %d moved, %d keep their old terminal", a.moves(), len(names)))
+			return stopped(fmt.Sprintf("%d moved, %d keep their old terminal", a.moves(), len(names)))
 		case err != nil:
 			return broken(err)
 		case len(names) == 0:
@@ -266,14 +309,17 @@ func (a *Action) run(ctx context.Context) (rep Report) {
 			}
 			left = append(left, s)
 			if s.skip.why != "" {
-				a.tell(Line{Role: n, State: StateLeft, Text: "left: " + s.skip.why}, "; "+s.skip.next)
+				a.tell(Line{Role: n, State: StateLeft, Kind: s.skip.kind, Text: "left: " + s.skip.why}, "; "+s.skip.next)
 			}
+		}
+		if !a.stopping() {
+			a.sayWork(waiting)
 		}
 		// Those that only the person's yes moves.
 		ask := slices.DeleteFunc(slices.Clone(left), func(s sight) bool { return s.skip.why != "" })
 		leave := func(then string) Report {
 			for _, s := range ask {
-				a.tell(Line{Role: s.term.Name, State: StateLeft, Text: "left: " + s.obstacles(), Term: string(s.term.ID),
+				a.tell(Line{Role: s.term.Name, State: StateLeft, Kind: s.kind(), Text: "left: " + s.obstacles(), Term: string(s.term.ID),
 					UnknownBackground: s.unread != "", NewConversation: s.lost}, "")
 			}
 			rep := end(Skipped, a.leftSummary(names, terms, len(waiting)+len(left), then))
@@ -295,7 +341,7 @@ func (a *Action) run(ctx context.Context) (rep Report) {
 			return leave("; run it again later")
 		case len(waiting) > 0:
 			for _, s := range ask {
-				a.say(s.term.Name, StateWaiting, "left for the end: "+s.obstacles())
+				a.tell(s.forTheEnd(), "")
 			}
 			a.wait(a.Window)
 		case len(left) > 0:
@@ -337,10 +383,10 @@ func (a *Action) skipped(r Result, s sight) Result {
 	if s.skip.why != "" {
 		return r
 	}
-	r.Kind, r.Reason, r.Command = KindConversation, LostConversation, a.command(s)
+	r.Kind, r.Reason, r.Command = s.kind(), LostConversation, a.command(s)
 	r.Next = "run " + r.Command
 	if s.unread != "" {
-		r.Kind, r.Next = KindBackgroundUnknown, "look at its terminal, then "+r.Next
+		r.Next = "look at its terminal, then " + r.Next
 		if r.Reason = s.unread; s.lost {
 			r.Reason += "; " + LostConversation
 		}
@@ -408,6 +454,8 @@ func (a *Action) agreed(ask []sight) bool {
 	a.asked = true
 	for _, s := range ask {
 		a.print(s.term.Name + ": " + s.obstacles())
+		l := s.forTheEnd()
+		a.note(l, ages.ReplaceAllString(l.Text, ""))
 	}
 	if a.Flush != nil {
 		a.Flush()

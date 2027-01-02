@@ -115,7 +115,7 @@ func TestDrainWaitsForAnAgentAtWork(t *testing.T) {
 // The age in a line grows at each look: that is no change to say again.
 func TestDrainSaysAChangeOnce(t *testing.T) {
 	var out bytes.Buffer
-	a := &Action{Out: &out, said: map[string]string{}}
+	a := &Action{Out: &out, said: map[string]string{}, noted: map[string]string{}}
 	for _, s := range []string{"waiting: background work: a shell (3m)", "waiting: background work: a shell (4m)", "waiting: working", "waiting: background work: a shell (5m)"} {
 		a.say("coder", StateWaiting, s)
 	}
@@ -160,7 +160,7 @@ func TestDrainSaysBackgroundWorkOnce(t *testing.T) {
 	}
 	var waits []string
 	for _, l := range recordLines(path) {
-		if l.State == StateWaiting {
+		if l.State == StateWaiting && l.Kind != KindNotLooked {
 			waits = append(waits, l.Text)
 		}
 	}
@@ -1197,15 +1197,21 @@ func TestDrainRecord(t *testing.T) {
 		x.At = 0
 		got = append(got, x)
 	}
+	unlooked := Line{State: StateWaiting, Kind: KindNotLooked, Text: "waiting: not looked at yet"}
+	coder, docs := unlooked, unlooked
+	coder.Role, docs.Role = "coder", "docs"
+	obstacles := "its background work cannot be read; its conversation cannot be resumed: it starts a new one"
 	want := []Line{
+		{State: StateStarted, PID: os.Getpid()}, coder, docs,
 		{Role: "coder", State: StateMoving, Text: "moving"},
 		{Role: "coder", State: StateClosing, Profile: "claude", Session: session("coder")},
 		{Role: "coder", State: StateMoved, Text: "moved"},
+		{Role: "docs", State: StateWaiting, Kind: KindBackgroundUnknown, Text: "left for the end: " + obstacles},
 		{State: StateAsking},
 		{State: StateAnswered},
-		{Role: "docs", State: StateLeft, Text: "left: its background work cannot be read; its conversation cannot be resumed: it starts a new one",
+		{Role: "docs", State: StateLeft, Kind: KindBackgroundUnknown, Text: "left: " + obstacles,
 			Term: string(w.ids["docs"]), UnknownBackground: true, NewConversation: true},
-		{State: StateEnded, Text: rep.Summary},
+		{State: StateEnded, Kind: EndLeft, Text: rep.Summary},
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("record:\n%s\nwant %+v", b, want)
@@ -1225,7 +1231,7 @@ func TestDrainSaysWhoTheLastOneLeftStopped(t *testing.T) {
 		return string(b)
 	}
 	id := "11111111-2222-3333-4444-555555555555"
-	cmd := "coder: stopped by a drain that was cut in its move: run agentbus --project p pop coder --profile claude --resume " + id
+	cmd := "coder: stopped by an earlier drain: run agentbus --project p pop coder --profile claude --resume " + id
 	for name, c := range map[string]struct {
 		file    string
 		set     func(w *drainWorld)
@@ -1264,7 +1270,7 @@ func TestDrainSaysWhoTheLastOneLeftStopped(t *testing.T) {
 				t.Fatalf("says %q, want %q", got, c.want)
 			}
 			b, _ := os.ReadFile(path)
-			if carried := strings.Contains(string(b), `"role":"coder","state":"closing","profile":"claude","session":"`+id+`"`); carried != c.carried || strings.Contains(string(b), "rm -rf") {
+			if carried := strings.Contains(string(b), `"role":"coder","state":"closing","kind":"`+map[bool]string{true: KindPerhapsStopped, false: KindStoppedBefore}[c.want == ""]+`","profile":"claude","session":"`+id+`"`); carried != c.carried || strings.Contains(string(b), "rm -rf") {
 				t.Fatalf("carried %v, want %v: %s", carried, c.carried, b)
 			}
 		})
@@ -1291,7 +1297,7 @@ func TestDrainKeepsTheRecordUntilItIsRead(t *testing.T) {
 		t.Fatalf("the record is now %q", b)
 	}
 	a.Bus = w.l
-	if err := a.Open(context.Background(), path); err != nil || !strings.Contains(out.String(), "coder: stopped by a drain that was cut in its move: run agentbus --project p pop coder") {
+	if err := a.Open(context.Background(), path); err != nil || !strings.Contains(out.String(), "coder: stopped by an earlier drain: run agentbus --project p pop coder") {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	if left, _ := filepath.Glob(path + "?*"); len(left) != 0 {
