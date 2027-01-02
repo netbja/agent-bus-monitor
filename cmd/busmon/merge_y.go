@@ -134,9 +134,6 @@ func (m *Model) mergeQuestionKey(k Key, repeat bool) tea.Cmd {
 			by = -1
 		}
 		d.sel = bs[clamp(slices.Index(bs, d.sel)+by, 0, len(bs)-1)]
-		if !pasted { // no paste holds an arrow: this one starts none
-			d.last, d.undrawn, d.behind = time.Time{}, false, false
-		}
 	case k.Code == keyEnter:
 		return m.mergePress(d.sel, repeat, pasted)
 	case k.Code == keyBackspace && field:

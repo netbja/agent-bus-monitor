@@ -264,21 +264,39 @@ func TestMergeKeysQueuedBehindADrawing(t *testing.T) {
 	}
 }
 
-// No paste holds an arrow: Enter right after one the person pressed is a press.
-// Behind the m that opened the box, the arrows and Enter are one burst with it.
-func TestMergeEnterRightAfterAnArrow(t *testing.T) {
-	m, f, _ := mergeBox(t)
-	wantNoYes(t, sayKey(t, sayKey(t, m, kRight), kEnter), f, false, "")
-	m, f, _ = mergeBox(t)
-	wantYes(t, sayKey(t, sayKey(t, sayKey(t, m, kRight), kLeft), kEnter), f)
-
-	wait := handClock(t)
-	m, f = yesShell(t)
-	m = onMergePage(t, m, mrGreen)
-	for _, k := range []tea.Key{{Code: 'm', Text: "m"}, kRight, kLeft} {
-		m, _ = slowKey(t, m, k, wait)
+// An arrow is a key as any other: an Enter that was waiting behind it is no press,
+// whatever the button it left selected, and the time between the two does not change that.
+// A fresh Enter after it is one.
+func TestMergeEnterBehindAnArrow(t *testing.T) {
+	for name, arrows := range map[string][]tea.Key{"left": {kLeft}, "right": {kRight}, "right, left": {kRight, kLeft}} {
+		wait := handClock(t)
+		m, f := yesShell(t)
+		m = keys(t, onMergePage(t, m, mrGreen), 'm')
+		wait(time.Second)
+		var marks []tea.Cmd
+		for _, k := range append(slices.Clone(arrows), kEnter) {
+			var cmd tea.Cmd
+			m, cmd = slowKey(t, m, k, wait)
+			marks = append(marks, cmd)
+		}
+		for _, c := range marks {
+			m = run(t, m, c)
+		}
+		wantNoYes(t, m, f, true, "")
+		if lastRow(m) != mergePasteNote {
+			t.Errorf("%s: it is not explained: %q", name, lastRow(m))
+		}
+		wait(50 * time.Millisecond)
+		if m.ui.merge.sel == btnMerge {
+			wantYes(t, sayKey(t, m, kEnter), f)
+		} else {
+			wantNoYes(t, sayKey(t, m, kEnter), f, false, "")
+		}
 	}
-	wantNoYes(t, sayKey(t, m, kEnter), f, true, "")
+	m, f, wait := mergeBox(t)
+	m = sayKey(t, sayKey(t, m, kRight), kLeft)
+	wait(50 * time.Millisecond)
+	wantYes(t, sayKey(t, m, kEnter), f)
 }
 
 // pillCells are the cells drawn as a pill in the rows of r.

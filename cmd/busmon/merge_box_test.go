@@ -301,7 +301,9 @@ func TestMergeReadTheCodeFromTheChat(t *testing.T) {
 		t.Fatalf("no window: %q", m.ui.flash)
 	}
 	wait(time.Second)
-	m = sayKey(t, sayKey(t, m, kRight), tea.Key{Code: 'F', Text: "F"})
+	m = sayKey(t, m, kRight)
+	wait(time.Second)
+	m = sayKey(t, m, tea.Key{Code: 'F', Text: "F"})
 	if p := m.rd.top(); p == nil || p.kind != ovMerge || m.ui.compose != nil {
 		t.Fatalf("F: page %+v, the chat over it %v", p, m.ui.compose != nil)
 	}
