@@ -116,14 +116,14 @@ func TestCc1TheBusFillsTheSteps(t *testing.T) {
 	var items []bus.MergeItem
 	cases := []c{
 		{"b-asked", "Review", func(w *codeWorld, task string) { inReview(w, task); ask(w, task) },
-			"5 of 8 steps done", map[string][2]string{"code": {"✓", ".*"}, "review": {"✓", "foureyes.*"}, "approved": {under, ""}}},
+			"5 of 8 steps done", map[string][2]string{"code": {"✓", ".*"}, "review": {"✓", "foureyes " + hhmm}, "approved": {under, ""}}},
 		{"b-half", "Review", func(w *codeWorld, task string) { inReview(w, task); ask(w, task); approve(w, task, "reviewer-codex") },
 			"5 of 8 steps done, approved about half (estimate)", map[string][2]string{"review": {"✓", ".*"}, "approved": {under, ".*"}}},
 		{"b-open", "Merge", func(w *codeWorld, task string) {
 			inReview(w, task)
 			approve(w, task, "reviewer-codex", "foureyes")
 			items = append(items, item(41, task, "pending", false))
-		}, "7 of 8 steps done, merged about a quarter (estimate)", map[string][2]string{"approved": {"✓", "by .*foureyes.*"}, "PR": {"✓", "#41"}}},
+		}, "7 of 8 steps done, merged about a quarter (estimate)", map[string][2]string{"approved": {"✓", "by foureyes, reviewer-codex " + hhmm}, "PR": {"✓", "#41"}}},
 		{"b-green", "Merge", func(w *codeWorld, task string) {
 			inReview(w, task)
 			approve(w, task, "reviewer-codex", "foureyes")
