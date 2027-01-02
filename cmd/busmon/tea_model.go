@@ -683,6 +683,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case runTickMsg:
 		m.runTick(msg.seq)
 	case tea.MouseClickMsg:
+		m.ui.keyRepeat, m.ui.keyPasted = false, false // they say what the last key was, and this is none
 		if c := m.ui.compose; c != nil && c.chat != nil {
 			c.chat.wait = 0 // an Enter on the card that waited was not alone
 		}

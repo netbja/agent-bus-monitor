@@ -120,6 +120,35 @@ func TestChatCardFooterPressIsAPress(t *testing.T) {
 	m, cmd := click(t, m)
 	wantCardYes(t, fireAnswer(t, m, []tea.Cmd{cmd}), f, "a click on the hint")
 
+	// What the last key was, a paste's or a held one's repeat, is not what the click is
+	// (reviewer-codex).
+	for name, ks := range map[string][]any{"two arrows in one burst": {kRight, kLeft}, "a refused Enter, whose words the arrows take away": {kRight, kLeft, kEnter, kRight, kLeft}} {
+		m, f, wait := mergeCard(t, nil)
+		m.ui.burstHinted = true // a session's first burst says its tip over the hint, once
+		m = tap(t, m, kDown)
+		wait(time.Second)
+		var marks []tea.Cmd
+		for _, k := range ks {
+			m, cmd = pressCmd(t, m, k)
+			marks = append(marks, cmd)
+		}
+		if m = fireAnswer(t, m, marks); len(f.calls) != 0 || cardPicked(m) != "Merge" || !m.ui.keyPasted {
+			t.Fatalf("fixture: %s: sent %v, on %q, pasted %v", name, f.calls, cardPicked(m), m.ui.keyPasted)
+		}
+		wait(time.Second)
+		m, cmd = click(t, m)
+		wantCardYes(t, fireAnswer(t, m, []tea.Cmd{cmd}), f, "a click after "+name)
+	}
+	m, f, wait = mergeCard(t, nil)
+	held := kDown // it stays on Merge
+	held.IsRepeat = true
+	if m = tap(t, m, kDown, held); !m.ui.keyRepeat || cardPicked(m) != "Merge" {
+		t.Fatalf("fixture: held %v, on %q", m.ui.keyRepeat, cardPicked(m))
+	}
+	wait(time.Second)
+	m, cmd = click(t, m)
+	wantCardYes(t, fireAnswer(t, m, []tea.Cmd{cmd}), f, "a click after a held key")
+
 	fw := &fakeWriter{}
 	q := tap(t, decisionChat(t, fw, ""), kDown, '2')
 	passes(t, time.Second)
