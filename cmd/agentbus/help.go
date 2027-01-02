@@ -192,9 +192,11 @@ func printVersion(w io.Writer) {
 }
 
 // helpRequest reports whether args (the global flags removed) ask for help,
-// and for which command ("" for the index): help [cmd], --help, -h, or
-// <cmd> --help|-h right after the command. Anywhere else --help is a word of
-// a message.
+// and for which command ("" for the index): help [cmd], --help, -h,
+// <cmd> [<verb>] --help|-h, or --help as a word of its own anywhere before a
+// "--": typed to ask, it was sent or stored as a message's text (idea add
+// --help). Within a quoted message it is text, and so are an internal command's
+// words, another program's.
 func helpRequest(args []string) (string, bool) {
 	isHelp := func(s string) bool { return s == "help" || s == "--help" || s == "-h" }
 	switch {
@@ -208,7 +210,46 @@ func helpRequest(args []string) (string, bool) {
 	case len(args) > 1 && args[1] != "help" && isHelp(args[1]):
 		return args[0], true
 	}
+	c, ok := cli.Lookup(commands, args[0])
+	if !ok || c.Internal {
+		return "", false
+	}
+	if len(args) > 2 && args[2] == "-h" && hasVerb(c, args[1]) {
+		return args[0], true
+	}
+	words := args
+	if i := slices.Index(args, "--"); i >= 0 {
+		words = args[:i]
+	}
+	if slices.Contains(words, "--help") {
+		return args[0], true
+	}
 	return "", false
+}
+
+// hasVerb: w is one of c's verbs, as idea's add, read from its usage.
+func hasVerb(c cli.Command, w string) bool {
+	return slices.ContainsFunc(c.Usage, func(u string) bool {
+		f := strings.Fields(u)
+		return len(f) > 1 && f[1] == w
+	})
+}
+
+// helpUnsent is the line said beside the help when args, a command with a
+// message, had words besides --help: they were not sent. "" none.
+func helpUnsent(args []string) string {
+	if len(args) < 3 || args[0] == "help" {
+		return ""
+	}
+	c, ok := cli.Lookup(commands, args[0])
+	n := len(args) - 2 // the command and --help
+	if ok && hasVerb(c, args[1]) {
+		n--
+	}
+	if !ok || !c.Text || n <= 0 {
+		return ""
+	}
+	return "nothing was done: --help asks for this help; a message that says --help goes in quotes"
 }
 
 // runHelp prints the index, or one command's help: exit 0, or 2 for an
