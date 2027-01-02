@@ -1,5 +1,6 @@
 # Historical checkpoints
 
+- [2027-01-02: retro bus-ease-reread, a list of who calls a command covers each way a call is written](../retros/2027-01-02-bus-ease-reread.md)
 - [2027-01-02: retro code-of-card-spec, before challenging a spec run every landed acceptance test on the prototype with the new step on](../retros/2027-01-02-code-of-card-spec.md)
 - [2027-01-02: retro merge-box-spec, a landed test adapted for a later step keeps its exact keys, writes and waits while that step is off](../retros/2027-01-02-merge-box-spec.md)
 - [2027-01-01: retro drain-line-spec, a text that promises what a command prints is wrong where it prints nothing](../retros/2027-01-01-drain-line-spec.md)
