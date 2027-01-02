@@ -62,11 +62,14 @@ A test that accepts more than one result (a tolerance, a range, a share of the o
 exact input, and one of its wrong builds is off by the smallest step in the middle only, with both ends right.
 A landed test changed for a step not built yet keeps, while that step is off, the exact keys, writes and waits it had: only the
 branch where the step is on is new. Compare its diff with the base line by line: a split write, a second key or a longer wait hides a regression.
+Before the challenge, run every landed acceptance test of the same program on the prototype with the new step on.
+One that fails contradicts the spec: adapt the test or the rule in the same branch, since a coder may not edit it.
 
 Premises: every "X already does Y" a rule relies on cites the writer/reader (file:line) or the live count that
 shows it; a premise about an external system's output (Redis, git, a CLI) cites a probe run on a throwaway instance; a claim not shown is not a premise.
 A rule built on an existing function cites what that function compares and what it drops or normalizes from its inputs (read in its body, not its name), with an example input for each.
 A list called complete (every reader, caller, writer) states the search that built it (the command and the base sha) and places each hit in the list or excludes it with a reason.
+A list of who calls a command covers each way a call is written: a direct exec, an argument list handed to a runner, a shell script. It includes an older installed version that calls the new one during an upgrade.
 A safety rule proving a negative from outside its owner (nothing running, idle) lists the sources it cannot see; after two review rounds each find a new unseen source, the next revision moves the decision to a fact the owner writes at a clean boundary, not another check.
 A claim that something does not exist (a field, a rule, a cap), including one taken from a review, states the search that found nothing (the command and the base sha).
 A grant of authority (an allow, an auto-approve, a caller check) carries a table before its challenge: who matches it (each member of a set it names, listed by name, e.g. every entry of bus.ACLRoles), each input that names or proves the caller (argv, env, key, process), who can write that input, and whether the check holds under each planned stage (ACL users, sandbox). An input another agent can write proves nothing.

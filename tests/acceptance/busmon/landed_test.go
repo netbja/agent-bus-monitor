@@ -48,6 +48,9 @@ var knownPRs = map[string]bool{
 	// The question of a merge (2027-01-01-merge-box-design.md §7): two facts in the
 	// queue, its window, the same facts on the chat's card.
 	"mb1": true, "mb2": true, "mb3": true,
+	// The chat's marks (2027-01-02-chat-marks-design.md §6): the message in question
+	// with Ctrl+T, then the arrow and the line of what is new.
+	"cm1": true, "cm2": true,
 	// The machine limits in the settings (2026-12-31-machine-limits-settings-design.md).
 	"ml1": true,
 	// The update of the agents on one line (2027-01-01-drain-line-design.md §6): its
