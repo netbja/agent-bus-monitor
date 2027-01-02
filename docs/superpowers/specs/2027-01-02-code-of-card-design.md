@@ -1,6 +1,6 @@
 # The code of a card, and a card in progress that shows the work (code-of-card)
 
-Status: draft, its acceptance tests not written yet. Task `code-of-card-spec`. Base read: `c42c06157` (dev).
+Status: draft, its acceptance tests being written. The person's three answers (ask 1798879571254-0) are in §4.1 and §4.2. Task `code-of-card-spec`. Base read: `c42c06157` (dev).
 Two briefs by Timon, from the person's requests of 31 December and 1 January: `code/BRIEF.md` and `encours/BRIEF.md` in
 `/home/sysnet/.timon/workspace/home/busmon-maquette/`. Their mock-ups are the look; this text is the rule where they differ (§9).
 It keeps the person's answers of 22 December on reading changes in busmon: branch `architect/diff-view-review`,
@@ -84,7 +84,7 @@ Each has its fact and its time. They replace today's list and its order.
 |---|---|---|---|
 | In progress | `accepted` | the request is accepted | its time |
 | | `branch` | a branch is known (§3.1) | the branch. Its time: none |
-| | `code` | at least one file changed, or a commit | `50 files +1761 −2566`, and when a file was last written |
+| | `code` | the review is asked | `50 files +1761 −2566`, and when a file was last written |
 | | `commits` | at least one commit | their number, and the last one's time |
 | Review | `review` | as today (`reviewSteps`) | who reads it, and since when |
 | | `approved` | as today | `by foureyes`, and when |
@@ -93,12 +93,29 @@ Each has its fact and its time. They replace today's list and its order.
 
 - `·` no fact, `?` the source is silent, `✓` done. On a machine without the code, `code` and `commits` are `?`, never a zero. A commit on the bus still makes `commits` done, with no number.
 - **CI is no step.** Green says `CI green`, red `CI red`, not read says nothing.
-- **The bar** is eight cells, as many filled as steps done, in today's shades. Its cells stand still. The inspector's bar is the same eight, as thin marks.
-- **It does not go back in a round.** A step seen done stays done while busmon runs; `code` says `no change now` if the files went back. A round ends when a step's merge sends the request back to its agent (`merged_steps` grows).
+- **`code` is done when the review is asked**, not at the first file: until then it is the step under way. Its fact is shown from the first file.
+- **The step under way** is `branch`, then `code` until the review is asked, then `approved`, `PR`, `merged`: the first of these that is not done.
+- **It does not go back in a round.** A step seen done, and a share seen reached, stay while busmon runs; `code` says `no change now` if the files went back. A round ends when a step's merge sends the request back to its agent (`merged_steps` grows).
+
+**The bar** is eight cells: one `▰` for each step done, in today's shades, then one cell for the step under way, then `▱`. The person asked that it count the step under way (ask 1798879571254-0, question 3).
+How far that step is, is an **estimate**, from what has happened and never from the time: the time was measured and is wrong (the brief, "Why, measured", 2).
+
+| The step under way | A quarter `▎` | Half `▌` | Three quarters `▊` |
+|---|---|---|---|
+| `branch` | | | |
+| `code` | a file changed | one commit, or a commit whose number is not known here | two commits or more |
+| `approved` | a reviewer at work reads it (`pulsing`) | one approval of the two it needs | |
+| `PR` | | | |
+| `merged` | the PR is open | its CI is green | the person's yes is given |
+
+- Nothing of its row has happened: the cell is `▱`. The furthest one that happened decides.
+- **It shows as an estimate**: its cell is in the muted colour, never in a step's green, and its shape is not a step's. So it is told apart with no colour too. In ASCII it is `=`, beside `#` and `-`.
+- **The inspector says it in words**, under its bar: `3 of 8 steps done, code about half (estimate)`. Without a share: `3 of 8 steps done`. Its bar is the same eight, as thin marks, the mark under way filled by the same share in the muted colour.
+- The cells never move with the time alone.
 
 ### 4.2 The mark
 
-After the bar on the card, and on the step under way in the inspector: the first group's `code`, then `review` or `approved`, then `PR`. The first line that applies:
+After the bar on the card, and on the step under way in the inspector. The first line that applies:
 
 | The state | The mark | The inspector says |
 |---|---|---|
@@ -110,13 +127,13 @@ After the bar on the card, and on the step under way in the inspector: the first
 | Nothing moved for 20 minutes | `!`, amber, bold | `Nothing has moved for 33m. w asks coder.` |
 | Anything else | the Agents list's mark, still | `coder is free` or `coder says it is working` |
 
-- **The card it works on** is, of its accepted cards, the one the bus changed last (`updated`). It is a guess, since no agent declares it. With one card there is nothing to guess.
-- **"Nothing moved"** compares now with the newest of: the last file written, the last commit, the accept, and the end of the agent's last turn (`obsSince`). It needs the code to be known and the agent to be observed: otherwise it is not said.
+- **The card it works on** is, of its accepted cards, the one the bus changed last (`updated`). It is a guess, since no agent declares it, and the person chose it (question 1). With one card there is nothing to guess.
+- **"Nothing moved"**, for 20 minutes and never on a busy agent's second card (question 2), compares now with the newest of: the last file written, the last commit, the accept, and the end of the agent's last turn (`obsSince`). It needs the code to be known and the agent to be observed: otherwise it is not said.
 - Nothing else on the card changes with the time alone. With `display.animations` off, no colour or a stopped bus, the mark stands still.
 
 ### 4.3 The card's second line
 
-`coder · ▰▰▰▰▱▱▱▱ ● coding        󰈮 50`
+`coder · ▰▰▰▊▱▱▱▱ ● coding        󰈮 50`
 
 What leaves first when there is no room: the word, then the owner, then the bar with its mark. A word is whole or not there. A quiet card says `! quiet 33m` before its owner, and keeps it when its bar goes.
 The sign (from `cc2`), `⚠`, and `◆` with its word are never cut. When these three do not fit together, `◆` loses its word.
@@ -230,7 +247,8 @@ With `NO_COLOR`, `+` and `−` alone carry the change.
 | One source order for all | A card in progress reads its worktree first | After a review that asks for changes, the recorded head is the old one |
 | A card quiet for 20 minutes | Only when its agent has no other card in hand | The second card of a busy agent is not forgotten, it waits |
 | The mock-up says "4 commits, not merged" | "4 commits" | The brief's own rule: a squash cannot be told by ancestry |
-| Steps and the PR after the approval | The same, and the bar counts the steps done | A PR opened before its approval must not draw three steps as done |
+| The first file fills `code` | It starts it, and the review ends it | The person wants the bar to count the step under way: `code` has to be one while the agent codes |
+| The bar fills up to the last step done (today) | It counts the steps done | A PR opened before its approval must not draw three steps as done |
 
 ## 10. Found on the way, for master
 
